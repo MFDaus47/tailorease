@@ -29,3 +29,8 @@ yarn-error.log
 /.zed
 /.cursor
 /.kilo
+
+/public/models/_backup/
+/public/models/collared_retro2.glb
+/public/templates/collared_retro2.json
+*Zone.Identifier
