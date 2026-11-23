@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use MongoDB\Laravel\Eloquent\Model;
 
 class Product extends Model
@@ -11,6 +12,7 @@ class Product extends Model
         'description',
         'category',
         'image_path',
+        'model_path',
         'base_price',
         'deposit_rate',
         'available',
@@ -33,8 +35,8 @@ class Product extends Model
     /**
      * Seeded products stored availability as 1/0. MongoDB does not treat that as a boolean.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder<Product>  $query
-     * @return \Illuminate\Database\Eloquent\Builder<Product>
+     * @param  Builder<Product>  $query
+     * @return Builder<Product>
      */
     public function scopeAvailable($query)
     {

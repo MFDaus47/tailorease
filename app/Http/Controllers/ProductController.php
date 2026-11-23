@@ -92,6 +92,7 @@ class ProductController extends Controller
             'description' => (string) ($product->description ?? ''),
             'category' => (string) $product->category,
             'image' => (string) ($product->image_path ?? ''),
+            'modelPath' => $product->model_path ? (string) $product->model_path : null,
             'basePrice' => (int) $product->base_price,
             'depositRate' => (float) ($product->deposit_rate ?? 0.5),
             'available' => (bool) $product->available,
@@ -130,6 +131,7 @@ class ProductController extends Controller
             'rating' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'image_path' => ['nullable', 'string', 'max:2048'],
             'image' => ['nullable', 'image', 'max:4096'],
+            'model_path' => ['nullable', 'string', 'max:2048'],
         ]);
 
         $imagePath = $data['image_path'] ?? $product?->image_path;
@@ -148,6 +150,7 @@ class ProductController extends Controller
             'available' => (bool) $data['available'],
             'rating' => (float) ($data['rating'] ?? $product?->rating ?? 0),
             'image_path' => $imagePath ?: '',
+            'model_path' => $data['model_path'] ?? $product?->model_path,
         ];
     }
 }
