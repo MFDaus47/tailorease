@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libzip-dev \
         libicu-dev \
         libonig-dev \
+        ghostscript \
+        poppler-utils \
+        librsvg2-bin \
     && docker-php-ext-install bcmath intl mbstring pcntl zip \
     && rm -rf /var/lib/apt/lists/*
 
@@ -32,7 +35,14 @@ RUN printf '%s\n' \
         'opcache.max_accelerated_files=20000' \
         'opcache.validate_timestamps=1' \
         'opcache.revalidate_freq=0' \
-        > /usr/local/etc/php/conf.d/opcache.ini
+        > /usr/local/etc/php/conf.d/opcache.ini \
+    && printf '%s\n' \
+        'upload_max_filesize=320M' \
+        'post_max_size=320M' \
+        'memory_limit=1024M' \
+        'max_execution_time=300' \
+        'max_input_time=300' \
+        > /usr/local/etc/php/conf.d/uploads.ini
 
 WORKDIR /var/www/html
 

@@ -8,7 +8,7 @@ services:
       - "8000:8000"
       - "5173:5173"
     volumes:
-      - .:/var/www/html
+      - ${TAILOR_VOLUME:-.}:/var/www/html
     environment:
       HOME: /tmp
       APP_URL: http://localhost:8000
@@ -28,7 +28,7 @@ services:
       npm install --no-audit --no-fund &&
       php artisan migrate --force &&
       npx concurrently -c '#93c5fd,#c4b5fd,#fdba74'
-      'php artisan serve --host=0.0.0.0 --port=8000'
+      'php -d upload_max_filesize=320M -d post_max_size=320M -d memory_limit=1024M -d max_execution_time=300 -d max_input_time=300 artisan serve --host=0.0.0.0 --port=8000'
       'php artisan queue:listen --tries=1'
       'npm run dev -- --host 0.0.0.0 --port 5173'"
 

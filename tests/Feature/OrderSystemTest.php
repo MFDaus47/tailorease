@@ -6,6 +6,8 @@ use App\Models\Product;
 use App\Models\Sticker;
 use App\Models\User;
 use App\Support\Notifier;
+use App\Support\VectorRasterizer;
+use Illuminate\Http\UploadedFile;
 
 function makeProduct(): Product
 {
@@ -212,6 +214,132 @@ test('notifications stay with the role that should see them', function () {
         ->assertInertia(fn ($page) => $page
             ->has('notifications', 1)
             ->where('notifications.0.title', 'Tailor note'));
+});
+
+test('a sheet upload stores the painted frame and the shop cut files', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + [
+            'has_design' => true,
+            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
+            'design_source' => UploadedFile::fake()->create('source.png', 30, 'image/png'),
+            'design_print' => UploadedFile::fake()->create('print.svg', 2, 'image/svg+xml'),
+            'design_front' => UploadedFile::fake()->create('front-piece.png', 20, 'image/png'),
+            'design_back' => UploadedFile::fake()->create('back-piece.png', 20, 'image/png'),
+            'design_model_path' => '/models/vneck_jersey.glb',
+            'design_edit' => json_encode([
+                'crop' => true,
+                'front' => ['panX' => 12, 'panY' => -4, 'scale' => 1.2],
+                'back' => ['panX' => 0, 'panY' => 3, 'scale' => 1],
+                'pushes' => [['half' => 'front', 'x' => 0.2, 'y' => 0.3, 'dx' => 0.01, 'dy' => -0.02]],
+            ]),
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order = Order::query()->first();
+
+    expect($order->design_file_path)->toStartWith('/storage/designs/')
+        ->and($order->design_source_path)->toStartWith('/storage/designs/')
+        ->and($order->design_print_path)->toStartWith('/storage/designs/')
+        ->and($order->design_front_path)->toStartWith('/storage/designs/')
+        ->and($order->design_back_path)->toStartWith('/storage/designs/')
+        ->and($order->design_model_path)->toBe('/models/vneck_jersey.glb')
+        ->and($order->design_edit['front']['scale'])->toEqual(1.2)
+        ->and($order->has_design)->toBeTrue();
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + ['has_design' => true])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_print_path)->toStartWith('/storage/designs/')
+        ->and($order->design_edit['pushes'][0]['half'])->toBe('front');
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + [
+            'has_design' => false,
+            'sheet_removed' => true,
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_print_path)->toBeNull()
+        ->and($order->design_model_path)->toBeNull()
+        ->and($order->design_file_path)->toBeNull()
+        ->and($order->design_doc)->toBeNull()
+        ->and($order->has_design)->toBeFalse();
+});
+
+test('a vector upload is stored as the authoritative print file', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#112233"/></svg>';
+    $vector = UploadedFile::fake()->createWithContent('jersey.svg', $svg);
+
+    $preview = $this->actingAs($customer)->post(route('designs.rasterize'), [
+        'file' => $vector,
+    ]);
+
+    if (app(VectorRasterizer::class)->supports('svg')) {
+        $preview->assertOk();
+        expect($preview->json('pages'))->toBe(1)
+            ->and($preview->json('raster'))->toStartWith('/storage/designs/');
+    } else {
+        $preview->assertStatus(422);
+    }
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + [
+            'has_design' => true,
+            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
+            'design_vector' => UploadedFile::fake()->createWithContent('jersey.svg', $svg),
+            'design_print' => UploadedFile::fake()->create('layout.svg', 2, 'image/svg+xml'),
+            'design_model_path' => '/models/vneck_jersey.glb',
+            'design_doc' => json_encode([
+                'version' => 1,
+                'garment' => '/models/vneck_jersey.glb',
+                'size' => 'M',
+                'crop' => true,
+                'panels' => [
+                    'front' => ['panX' => 4, 'panY' => 0, 'scale' => 1.5],
+                    'back' => ['panX' => 0, 'panY' => 0, 'scale' => 1],
+                ],
+                'pushes' => [['panel' => 'front', 'x' => 0.2, 'y' => 0.4, 'dx' => 0.01, 'dy' => 0]],
+            ]),
+            'design_panel_labels' => json_encode(['front' => 'Front', 'sleeve_left' => 'Left sleeve']),
+            'design_panels' => [
+                'front' => UploadedFile::fake()->create('front.svg', 2, 'image/svg+xml'),
+                'sleeve_left' => UploadedFile::fake()->create('sleeve.svg', 2, 'image/svg+xml'),
+            ],
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order = $customer->orders()->first();
+    $panelIds = collect($order->design_panels)->map(function ($panel) {
+        if ($panel instanceof Traversable) {
+            $panel = iterator_to_array($panel);
+        }
+
+        return is_array($panel) ? ($panel['id'] ?? null) : null;
+    })->all();
+
+    expect($order->design_vector_path)->toStartWith('/storage/designs/')
+        ->and($order->design_doc['version'])->toEqual(1)
+        ->and($order->design_doc['panels']['front']['scale'])->toEqual(1.5)
+        ->and($order->design_edit['front']['scale'])->toEqual(1.5)
+        ->and($order->design_edit['pushes'][0]['half'])->toBe('front')
+        ->and($order->design_layout_svg_path)->toStartWith('/storage/designs/')
+        ->and($panelIds)->toContain('front')
+        ->and($panelIds)->toContain('sleeve_left');
+
+    if (app(VectorRasterizer::class)->supports('svg')) {
+        expect($order->design_vector_raster_path)->toStartWith('/storage/designs/')
+            ->and($order->design_vector_pages)->toBe(1);
+    }
 });
 
 test('tailors can store an svg sticker and customers can open it in the designer', function () {

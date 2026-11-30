@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Calendar, Check, Eye, Inbox, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import DesignPreview from '@/components/orders/DesignPreview';
+import DesignPreview, { designFileGroups } from '@/components/orders/DesignPreview';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
@@ -30,6 +30,12 @@ type Order = {
     notes: string | null;
     hasDesign: boolean;
     designPreview?: string | null;
+    designPrint?: string | null;
+    designFront?: string | null;
+    designBack?: string | null;
+    designVector?: string | null;
+    designLayout?: string | null;
+    designPanels?: Array<{ id: string; label: string; path: string }> | null;
     items?: OrderItem[];
 };
 
@@ -175,7 +181,7 @@ export default function IncomingOrders() {
 
                                 {order.hasDesign && order.designPreview && (
                                     <div className="mt-3 max-w-xs">
-                                        <DesignPreview src={order.designPreview} label={`${orderNumber(order)} design`} />
+                                        <DesignPreview src={order.designPreview} label={`${orderNumber(order)} design`} groups={designFileGroups(order)} />
                                     </div>
                                 )}
 

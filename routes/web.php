@@ -36,6 +36,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('print-lab', 'PrintLab')->name('print-lab');
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
     Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
+    Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->name('designs.rasterize');
 
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 

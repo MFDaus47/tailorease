@@ -4,7 +4,7 @@ import {
     Package, Scissors, Send, Star, XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import DesignPreview from '@/components/orders/DesignPreview';
+import DesignPreview, { designFileGroups } from '@/components/orders/DesignPreview';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
@@ -56,6 +56,12 @@ type Order = {
     remaining_balance?: number | null;
     due_date?: string | null;
     designPreview?: string | null;
+    designPrint?: string | null;
+    designFront?: string | null;
+    designBack?: string | null;
+    designVector?: string | null;
+    designLayout?: string | null;
+    designPanels?: Array<{ id: string; label: string; path: string }> | null;
 };
 
 type Viewer = {
@@ -419,7 +425,7 @@ export default function OrderTracking() {
                     {order.hasDesign && (
                         <Card className="p-4">
                             <h3 className="mb-3 text-sm font-semibold text-foreground">Design</h3>
-                            <DesignPreview src={order.designPreview} label={`${reference} design`} />
+                            <DesignPreview src={order.designPreview} label={`${reference} design`} groups={designFileGroups(order)} />
                         </Card>
                     )}
 

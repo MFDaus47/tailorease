@@ -9,8 +9,11 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
+use App\Support\VectorRasterizer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -112,6 +115,66 @@ class OrderController extends Controller
             ->with('success', 'Order submitted successfully!');
     }
 
+    public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:307200'],
+        ]);
+
+        $file = $request->file('file');
+        abort_unless($file instanceof UploadedFile, 422);
+
+        if (str_contains((string) $request->header('Accept'), 'application/x-ndjson')) {
+            return response()->stream(function () use ($rasterizer, $file) {
+                while (ob_get_level() > 0) {
+                    ob_end_flush();
+                }
+
+                try {
+                    $raster = $rasterizer->rasterize($file, function (int $page, int $pages, bool $finished): void {
+                        echo json_encode([
+                            'event' => 'prepare',
+                            'page' => $page,
+                            'pages' => $pages,
+                            'done' => $finished ? $page : max(0, $page - 1),
+                        ])."\n";
+                        flush();
+                    });
+
+                    echo json_encode([
+                        'event' => 'done',
+                        'raster' => $raster['path'],
+                        'pages' => $raster['pages'],
+                        'rasters' => $raster['rasters'],
+                    ])."\n";
+                    flush();
+                } catch (\RuntimeException $exception) {
+                    echo json_encode([
+                        'event' => 'error',
+                        'message' => $exception->getMessage(),
+                    ])."\n";
+                    flush();
+                }
+            }, 200, [
+                'Content-Type' => 'application/x-ndjson',
+                'Cache-Control' => 'no-cache',
+                'X-Accel-Buffering' => 'no',
+            ]);
+        }
+
+        try {
+            $raster = $rasterizer->rasterize($file);
+
+            return response()->json([
+                'raster' => $raster['path'],
+                'pages' => $raster['pages'],
+                'rasters' => $raster['rasters'],
+            ]);
+        } catch (\RuntimeException $exception) {
+            abort(422, $exception->getMessage());
+        }
+    }
+
     public function edit(Request $request, Order $order): Response
     {
         $order = $request->user()->orders()->findOrFail($order->id);
@@ -190,28 +253,388 @@ class OrderController extends Controller
      */
     private function payload(StoreOrderRequest $request, ?Order $existing = null): array
     {
-        $validated = $request->safe()->except(['design_file']);
+        $validated = $request->safe()->except([
+            'design_file',
+            'design_source',
+            'design_print',
+            'design_front',
+            'design_back',
+            'design_vector',
+            'design_edit',
+            'design_doc',
+            'design_panels',
+            'design_panel_labels',
+            'sheet_removed',
+            'clear_sheet',
+            'vector_removed',
+        ]);
         $validated['has_design'] = (bool) ($validated['has_design'] ?? false);
         $validated['order_name'] = filled($validated['order_name'] ?? null)
             ? trim((string) $validated['order_name'])
             : null;
 
-        if ($request->hasFile('design_file')) {
-            $stored = $request->file('design_file')->store('designs', 'public');
-            $validated['design_file_path'] = '/storage/'.$stored;
+        $hasPreview = $request->hasFile('design_file');
+        $hasLayout = $request->hasFile('design_print')
+            || $request->hasFile('design_front')
+            || $request->hasFile('design_back')
+            || is_array($request->file('design_panels'));
+
+        if ($hasPreview || $hasLayout) {
+            if ($hasPreview) {
+                $validated['design_file_path'] = $this->storePublic($this->uploaded($request, 'design_file'));
+            }
             $validated['has_design'] = true;
+            $validated['design_source_path'] = $request->hasFile('design_source')
+                ? $this->storePublic($this->uploaded($request, 'design_source'))
+                : $existing?->design_source_path;
+            $validated['design_print_path'] = $request->hasFile('design_print')
+                ? $this->storePublic($this->uploaded($request, 'design_print'))
+                : $existing?->design_print_path;
+            $validated['design_front_path'] = $request->hasFile('design_front')
+                ? $this->storePublic($this->uploaded($request, 'design_front'))
+                : $existing?->design_front_path;
+            $validated['design_back_path'] = $request->hasFile('design_back')
+                ? $this->storePublic($this->uploaded($request, 'design_back'))
+                : $existing?->design_back_path;
+            $this->applyDocument($request, $validated, $existing);
+            $this->applyVector($request, $validated, $existing);
+            $this->applyPanels($request, $validated, $existing);
+            $validated['design_layout_svg_path'] = $validated['design_print_path'] ?: $existing?->design_layout_svg_path;
+            $validated['design_model_path'] = $validated['design_model_path'] ?? $existing?->design_model_path;
+
+            if ($request->boolean('clear_sheet')) {
+                $validated['design_print_path'] = null;
+                $validated['design_front_path'] = null;
+                $validated['design_back_path'] = null;
+                $validated['design_edit'] = null;
+                $validated['design_doc'] = null;
+                $validated['design_model_path'] = null;
+                $validated['design_layout_svg_path'] = null;
+                $validated['design_panels'] = null;
+            }
+        } elseif ($request->boolean('sheet_removed')) {
+            $validated['design_source_path'] = null;
+            $validated['design_print_path'] = null;
+            $validated['design_front_path'] = null;
+            $validated['design_back_path'] = null;
+            $validated['design_edit'] = null;
+            $validated['design_doc'] = null;
+            $validated['design_model_path'] = null;
+            $validated['design_vector_path'] = null;
+            $validated['design_vector_raster_path'] = null;
+            $validated['design_vector_pages'] = null;
+            $validated['design_layout_svg_path'] = null;
+            $validated['design_panels'] = null;
+            $this->applyDesignPreview($request, $validated, $existing, false);
         } elseif (! empty($validated['design_id'])) {
-            $design = Design::query()->find($validated['design_id']);
-            abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
-            $validated['design_file_path'] = $design->preview_path;
-            $validated['has_design'] = true;
+            $this->applyDesignPreview($request, $validated, $existing, false);
+            $this->keepSheet($validated, $existing);
+            $this->applySavedPrint($validated);
         } elseif ($existing) {
+            $this->keepSheet($validated, $existing);
             $validated['design_file_path'] = $existing->design_file_path;
             $validated['design_id'] = $existing->design_id;
             $validated['has_design'] = (bool) $existing->has_design;
         }
 
         return $validated;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applySavedPrint(array &$validated): void
+    {
+        if (empty($validated['design_id'])) {
+            return;
+        }
+
+        $design = Design::query()->find($validated['design_id']);
+
+        if (! $design || ! filled($design->print_path)) {
+            return;
+        }
+
+        $validated['design_print_path'] = $design->print_path;
+        $validated['design_layout_svg_path'] = $design->print_path;
+        $validated['has_design'] = true;
+        $production = $design->production;
+
+        if (is_array($production) && is_string($production['garment'] ?? null) && preg_match('#^/models/[A-Za-z0-9_.-]+\.glb$#', $production['garment']) === 1) {
+            $validated['design_model_path'] = $production['garment'];
+        }
+    }
+
+    private function storePublic(UploadedFile $file): string
+    {
+        return '/storage/'.$file->store('designs', 'public');
+    }
+
+    private function uploaded(Request $request, string $key): UploadedFile
+    {
+        $file = $request->file($key);
+        abort_unless($file instanceof UploadedFile, 422);
+
+        return $file;
+    }
+
+    private function designJson(mixed $value): ?array
+    {
+        if (is_array($value)) {
+            return $value;
+        }
+
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        $decoded = json_decode($value, true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applyDocument(Request $request, array &$validated, ?Order $existing): void
+    {
+        $doc = $this->designJson($request->input('design_doc'));
+        $edit = $this->designJson($request->input('design_edit'));
+
+        if (is_array($doc)) {
+            $validated['design_doc'] = $doc;
+            $validated['design_edit'] = $this->sheetSlice($doc);
+
+            return;
+        }
+
+        if (is_array($edit)) {
+            $validated['design_edit'] = $edit;
+            $validated['design_doc'] = $this->docFromEdit($edit, (string) ($validated['design_model_path'] ?? ''));
+
+            return;
+        }
+
+        $validated['design_edit'] = $existing?->design_edit;
+        $validated['design_doc'] = $existing?->design_doc;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applyVector(Request $request, array &$validated, ?Order $existing): void
+    {
+        if ($request->hasFile('design_vector')) {
+            $file = $this->uploaded($request, 'design_vector');
+            $validated['design_vector_path'] = $this->storePublic($file);
+
+            try {
+                $raster = app(VectorRasterizer::class)->rasterize($file);
+                $validated['design_vector_raster_path'] = $raster['path'];
+                $validated['design_vector_pages'] = $raster['pages'];
+            } catch (\Throwable) {
+                $validated['design_vector_raster_path'] = null;
+                $validated['design_vector_pages'] = null;
+            }
+
+            return;
+        }
+
+        if ($request->boolean('vector_removed')) {
+            $validated['design_vector_path'] = null;
+            $validated['design_vector_raster_path'] = null;
+            $validated['design_vector_pages'] = null;
+
+            return;
+        }
+
+        $validated['design_vector_path'] = $existing?->design_vector_path;
+        $validated['design_vector_raster_path'] = $existing?->design_vector_raster_path;
+        $validated['design_vector_pages'] = $existing?->design_vector_pages;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applyPanels(Request $request, array &$validated, ?Order $existing): void
+    {
+        $files = $request->file('design_panels');
+
+        if (! is_array($files) || $files === []) {
+            $validated['design_panels'] = $existing?->design_panels;
+
+            return;
+        }
+
+        $labels = json_decode((string) $request->input('design_panel_labels', ''), true);
+
+        if (! is_array($labels)) {
+            $labels = [];
+        }
+
+        $panels = [];
+
+        foreach ($files as $id => $file) {
+            if (! is_string($id) || preg_match('/^[a-z_]+$/', $id) !== 1 || ! $file instanceof UploadedFile) {
+                continue;
+            }
+
+            $panels[] = [
+                'id' => $id,
+                'label' => is_string($labels[$id] ?? null) ? $labels[$id] : $id,
+                'path' => $this->storePublic($file),
+            ];
+        }
+
+        $validated['design_panels'] = $panels;
+    }
+
+    /**
+     * @param  array<string, mixed>  $doc
+     * @return array<string, mixed>
+     */
+    private function sheetSlice(array $doc): array
+    {
+        if (isset($doc['front']) && ! isset($doc['version'])) {
+            return $doc;
+        }
+
+        $panels = is_array($doc['panels'] ?? null) ? $doc['panels'] : [];
+        $pushes = [];
+
+        foreach (is_array($doc['pushes'] ?? null) ? $doc['pushes'] : [] as $push) {
+            if (! is_array($push)) {
+                continue;
+            }
+
+            $panel = $push['panel'] ?? $push['half'] ?? null;
+
+            if (! in_array($panel, ['front', 'back'], true)) {
+                continue;
+            }
+
+            $pushes[] = [
+                'half' => $panel,
+                'x' => (float) ($push['x'] ?? 0),
+                'y' => (float) ($push['y'] ?? 0),
+                'dx' => (float) ($push['dx'] ?? 0),
+                'dy' => (float) ($push['dy'] ?? 0),
+            ];
+        }
+
+        return [
+            'crop' => ($doc['crop'] ?? true) !== false,
+            'front' => $this->placement($panels['front'] ?? null),
+            'back' => $this->placement($panels['back'] ?? null),
+            'pushes' => $pushes,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $edit
+     * @return array<string, mixed>
+     */
+    private function docFromEdit(array $edit, string $garment): array
+    {
+        $pushes = [];
+
+        foreach (is_array($edit['pushes'] ?? null) ? $edit['pushes'] : [] as $push) {
+            if (! is_array($push)) {
+                continue;
+            }
+
+            $panel = $push['half'] ?? $push['panel'] ?? null;
+
+            if (! in_array($panel, ['front', 'back'], true)) {
+                continue;
+            }
+
+            $pushes[] = [
+                'panel' => $panel,
+                'x' => (float) ($push['x'] ?? 0),
+                'y' => (float) ($push['y'] ?? 0),
+                'dx' => (float) ($push['dx'] ?? 0),
+                'dy' => (float) ($push['dy'] ?? 0),
+            ];
+        }
+
+        return [
+            'version' => 1,
+            'garment' => $garment,
+            'size' => 'M',
+            'crop' => ($edit['crop'] ?? true) !== false,
+            'panels' => [
+                'front' => $this->placement($edit['front'] ?? null),
+                'back' => $this->placement($edit['back'] ?? null),
+            ],
+            'pushes' => $pushes,
+            'upload' => null,
+        ];
+    }
+
+    /**
+     * @return array{panX: float, panY: float, scale: float}
+     */
+    private function placement(mixed $value): array
+    {
+        $source = is_array($value) ? $value : [];
+        $scale = (float) ($source['scale'] ?? 1);
+
+        return [
+            'panX' => (float) ($source['panX'] ?? 0),
+            'panY' => (float) ($source['panY'] ?? 0),
+            'scale' => $scale > 0 ? $scale : 1,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applyDesignPreview(Request $request, array &$validated, ?Order $existing, bool $keepFile): void
+    {
+        if (! empty($validated['design_id'])) {
+            $design = Design::query()->find($validated['design_id']);
+            abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
+            $validated['design_file_path'] = $design->preview_path;
+            $validated['has_design'] = true;
+
+            return;
+        }
+
+        if ($existing && $keepFile) {
+            $validated['design_file_path'] = $existing->design_file_path;
+            $validated['design_id'] = $existing->design_id;
+            $validated['has_design'] = (bool) $existing->has_design;
+
+            return;
+        }
+
+        $validated['design_file_path'] = null;
+        $validated['design_id'] = $validated['design_id'] ?? null;
+        $validated['has_design'] = false;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function keepSheet(array &$validated, ?Order $existing): void
+    {
+        if (! $existing) {
+            return;
+        }
+
+        $validated['design_source_path'] = $existing->design_source_path;
+        $validated['design_print_path'] = $existing->design_print_path;
+        $validated['design_front_path'] = $existing->design_front_path;
+        $validated['design_back_path'] = $existing->design_back_path;
+        $validated['design_edit'] = $existing->design_edit;
+        $validated['design_doc'] = $existing->design_doc;
+        $validated['design_model_path'] = $existing->design_model_path;
+        $validated['design_vector_path'] = $existing->design_vector_path;
+        $validated['design_vector_raster_path'] = $existing->design_vector_raster_path;
+        $validated['design_vector_pages'] = $existing->design_vector_pages;
+        $validated['design_layout_svg_path'] = $existing->design_layout_svg_path;
+        $validated['design_panels'] = $existing->design_panels;
     }
 
     private function attachDesign(Request $request, Order $order): void

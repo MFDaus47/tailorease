@@ -4,10 +4,71 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { fileNameFromPath, isImagePreview } from '@/lib/order-label';
 
-export default function DesignPreview({ src, label = 'Design' }: { src?: string | null; label?: string }) {
+type DesignFileLink = {
+    href: string;
+    label: string;
+};
+
+export type DesignFileGroup = {
+    title: string;
+    files: DesignFileLink[];
+};
+
+type DesignFiles = {
+    designPrint?: string | null;
+    designFront?: string | null;
+    designBack?: string | null;
+    designVector?: string | null;
+    designLayout?: string | null;
+    designPanels?: Array<{ id: string; label: string; path: string }> | null;
+};
+
+export function designFileGroups(order: DesignFiles): DesignFileGroup[] {
+    const panels = order.designPanels ?? [];
+    const layoutHref = order.designLayout || order.designPrint || null;
+    const layoutFiles = [
+        layoutHref ? { href: layoutHref, label: 'Layout SVG' } : null,
+        ...panels.map((panel) => ({ href: panel.path, label: panel.label })),
+        panels.length === 0 && order.designFront ? { href: order.designFront, label: 'Front piece' } : null,
+        panels.length === 0 && order.designBack ? { href: order.designBack, label: 'Back piece' } : null,
+    ].filter((file): file is DesignFileLink => file !== null && file.href !== '');
+
+    const unique = layoutFiles.filter((file, index) => layoutFiles.findIndex((other) => other.href === file.href) === index);
+    const groups: DesignFileGroup[] = [];
+
+    if (order.designVector) {
+        groups.push({
+            title: 'Authoritative production file',
+            files: [{ href: order.designVector, label: 'Uploaded vector' }],
+        });
+    }
+
+    if (unique.length > 0) {
+        groups.push({
+            title: order.designVector ? 'TailorEase layout' : 'Production layout',
+            files: unique,
+        });
+    }
+
+    return groups;
+}
+
+export default function DesignPreview({
+    src,
+    label = 'Design',
+    files = [],
+    groups = [],
+}: {
+    src?: string | null;
+    label?: string;
+    files?: DesignFileLink[];
+    groups?: DesignFileGroup[];
+}) {
     const [open, setOpen] = useState(false);
     const frame = useRef<HTMLDivElement>(null);
     const image = isImagePreview(src);
+    const sections = groups.length > 0 ? groups : files.length > 0 ? [{ title: 'Files', files }] : [];
+
     const fileName = fileNameFromPath(src);
 
     useGSAP(() => {
@@ -37,6 +98,16 @@ export default function DesignPreview({ src, label = 'Design' }: { src?: string 
             <a href={src} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700">
                 <Download size={13} /> Open file
             </a>
+            {sections.map((group) => (
+                <div key={group.title} className="space-y-1">
+                    <p className="text-xs font-medium text-foreground">{group.title}</p>
+                    {group.files.map((file) => (
+                        <a key={`${group.title}-${file.href}`} href={file.href} download target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                            <Download size={13} /> {file.label}
+                        </a>
+                    ))}
+                </div>
+            ))}
             {image && (
                 <Dialog open={open} onOpenChange={setOpen}>
                     <DialogContent className="sm:max-w-4xl">

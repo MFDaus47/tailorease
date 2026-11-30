@@ -105,8 +105,52 @@ class OrderFormatter
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,
             'designPreview' => $order->design_file_path ?: null,
+            'designPrint' => $order->design_print_path ?: null,
+            'designFront' => $order->design_front_path ?: null,
+            'designBack' => $order->design_back_path ?: null,
+            'designVector' => $order->design_vector_path ?: null,
+            'designVectorRaster' => $order->design_vector_raster_path ?: null,
+            'designVectorPages' => $order->design_vector_pages ? (int) $order->design_vector_pages : null,
+            'designLayout' => $order->design_layout_svg_path ?: ($order->design_print_path ?: null),
+            'designPanels' => self::panels($order),
             'items' => self::items($order),
         ];
+    }
+
+    /**
+     * @return array<int, array{id: string, label: string, path: string}>
+     */
+    private static function panels(Order $order): array
+    {
+        $panels = $order->design_panels;
+
+        if ($panels instanceof \Traversable) {
+            $panels = iterator_to_array($panels);
+        }
+
+        if (! is_array($panels)) {
+            return [];
+        }
+
+        $clean = [];
+
+        foreach ($panels as $panel) {
+            if ($panel instanceof \Traversable) {
+                $panel = iterator_to_array($panel);
+            }
+
+            if (! is_array($panel) || empty($panel['path'])) {
+                continue;
+            }
+
+            $clean[] = [
+                'id' => (string) ($panel['id'] ?? ''),
+                'label' => (string) ($panel['label'] ?? 'Panel'),
+                'path' => (string) $panel['path'],
+            ];
+        }
+
+        return $clean;
     }
 
     /**

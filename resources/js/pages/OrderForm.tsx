@@ -5,7 +5,29 @@ import {
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import ShirtViewer from '@/components/apparel/ShirtViewer';
+import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
+import { loadGarmentTemplate } from '@/lib/garment-template';
+import { emptyDesign } from '@/lib/production-doc';
+import { exportProductionFiles } from '@/lib/production-export';
+import { measurePlacedSheet } from '@/lib/sheet-paint';
+import { isVectorFile, rasterizeForPreview } from '@/lib/vector-preview';
+import { composeSheetPreview } from '@/lib/print-sheet';
+import type { PrintLayout } from '@/components/apparel/ShirtModel';
+
+function UploadMeter({ label, percent }: { label: string; percent: number | null }) {
+    return (
+        <div className="w-full text-left">
+            <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                <span>{label}</span>
+                {percent !== null && <span>{percent}%</span>}
+            </div>
+            <div className="h-1 overflow-hidden rounded-sm bg-muted">
+                <div className="h-full bg-primary" style={{ width: percent === null ? '100%' : `${percent}%` }} />
+            </div>
+        </div>
+    );
+}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -416,6 +438,28 @@ const emptyQtys = (): Record<BulkSize, number> => ({ XS: 0, S: 0, M: 0, L: 0, XL
 let uidCounter = 0;
 const newUid = () => `item-${++uidCounter}`;
 
+function objectUrl(blob: Blob): string {
+    return URL.createObjectURL(blob);
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('The picture could not be read.'));
+        image.src = url;
+    });
+}
+
+async function shopLayout(url: string, modelPath: string | null, name: string | null) {
+    const template = await loadGarmentTemplate(modelPath || DEFAULT_MODEL_PATH);
+    const image = await loadImage(url);
+    const boxes = measurePlacedSheet(image, true);
+    const doc = emptyDesign(template.modelPath, name);
+
+    return exportProductionFiles(image, boxes, doc, template);
+}
+
 function buildInitialItems(product: Product, orderToEdit: any, products: Product[]): OrderItem[] {
     if (orderToEdit?.items && Array.isArray(orderToEdit.items) && orderToEdit.items.length > 0) {
         return orderToEdit.items.map((it: any) => {
@@ -449,10 +493,43 @@ export default function OrderForm({ product, orderToEdit, products = [], design 
     design?: { id: string; preview: string } | null;
     productId?: string | null;
 }) {
-    const [color, setColor] = useState('#ffffff');
+    const [color] = useState('#ffffff');
+    const [trimColor, setTrimColor] = useState('#ffffff');
     const [designFile, setDesignFile] = useState<File | null>(null);
-    const [designUrl, setDesignUrl] = useState<string | null>(design?.preview ?? orderToEdit?.design_file_path ?? null);
-    const [fileName, setFileName] = useState<string | null>(orderToEdit?.design_file_path || null);
+    const [designUrl, setDesignUrl] = useState<string | null>(
+        orderToEdit?.design_vector_raster_path || design?.preview || orderToEdit?.design_file_path || null,
+    );
+    const [fileName, setFileName] = useState<string | null>(orderToEdit?.design_vector_path || orderToEdit?.design_file_path || null);
+    const [vectorFile, setVectorFile] = useState<File | null>(null);
+    const [vectorRemoved, setVectorRemoved] = useState(false);
+    const [designRemoved, setDesignRemoved] = useState(false);
+    const [rasterUrl, setRasterUrl] = useState<string | null>(orderToEdit?.design_vector_raster_path ?? null);
+    const [shirtLayout, setShirtLayout] = useState<PrintLayout>('full');
+    const [mapSleeves, setMapSleeves] = useState(false);
+    const [fileError, setFileError] = useState<string | null>(null);
+    const [fileProgress, setFileProgress] = useState<{ label: string; percent: number | null } | null>(null);
+    const [submitPercent, setSubmitPercent] = useState<number | null>(null);
+    const previewToken = useRef(0);
+    const fileJob = useRef(0);
+    const uploadAbort = useRef<AbortController | null>(null);
+
+    const showOnShirt = (url: string, pages: string[] = [], onPlace?: (done: number, total: number) => void) => {
+        const token = previewToken.current + 1;
+        previewToken.current = token;
+        setDesignUrl(url);
+        setShirtLayout('full');
+        setMapSleeves(false);
+
+        return composeSheetPreview(pages.length > 1 ? pages : url, onPlace).then((atlas) => {
+            if (token !== previewToken.current || !atlas) {
+                return;
+            }
+
+            setDesignUrl(atlas);
+            setShirtLayout('sheet');
+            setMapSleeves(true);
+        }).catch(() => undefined);
+    };
     const [orderName, setOrderName] = useState(orderToEdit?.order_name || '');
     const [notes, setNotes] = useState(orderToEdit?.notes || '');
     const [dueDate, setDueDate] = useState<string | null>(
@@ -482,6 +559,7 @@ return product;
 
     const initialProduct = getInitialProduct();
     const [orderItems, setOrderItems] = useState<OrderItem[]>(() => initialProduct ? buildInitialItems(initialProduct, orderToEdit, products) : []);
+    const modelPath = orderItems[0]?.product?.modelPath || null;
 
     // ── Derived totals ──────────────────────────────────────────────────────
     const allItemTotals = orderItems.map(item => {
@@ -500,12 +578,102 @@ return product;
     // ── Handlers ────────────────────────────────────────────────────────────
     const handleFile = (f?: File) => {
         if (!f) {
-return;
-}
+            return;
+        }
 
+        fileJob.current += 1;
+        const job = fileJob.current;
+        uploadAbort.current?.abort();
+        setFileError(null);
         setFileName(f.name);
+        setDesignRemoved(false);
+        const stillCurrent = () => fileJob.current === job;
+
+        if (isVectorFile(f)) {
+            const controller = new AbortController();
+            uploadAbort.current = controller;
+            setVectorFile(f);
+            setVectorRemoved(false);
+            setFileProgress({ label: 'Uploading', percent: 0 });
+            void rasterizeForPreview(f, (progress) => {
+                if (!stillCurrent()) {
+                    return;
+                }
+
+                setFileProgress({ label: progress.label, percent: progress.percent });
+            }, controller.signal)
+                .then(async (preview) => {
+                    if (!stillCurrent()) {
+                        return;
+                    }
+
+                    const rasterFile = new File([preview.blob], `${f.name}.png`, { type: 'image/png' });
+                    setDesignFile(rasterFile);
+                    setRasterUrl(preview.url);
+                    await showOnShirt(objectUrl(preview.blob), preview.pageUrls, (done, total) => {
+                        if (!stillCurrent()) {
+                            return;
+                        }
+
+                        setFileProgress({
+                            label: 'Placing the pieces',
+                            percent: 80 + Math.round((done / Math.max(1, total)) * 20),
+                        });
+                    });
+                })
+                .catch((error: unknown) => {
+                    if (!stillCurrent() || (error instanceof DOMException && error.name === 'AbortError')) {
+                        return;
+                    }
+
+                    setDesignFile(f);
+                    setDesignUrl(null);
+                    setShirtLayout('full');
+                    setMapSleeves(false);
+                    setRasterUrl(null);
+                    const message = error instanceof Error ? error.message : "";
+                    setFileError(message || "A preview of this file could not be drawn. The original is still saved for the shop.");
+                })
+                .finally(() => {
+                    if (stillCurrent()) {
+                        setFileProgress(null);
+                    }
+                });
+
+            return;
+        }
+
         setDesignFile(f);
-        setDesignUrl(URL.createObjectURL(f));
+        setVectorFile(null);
+        setVectorRemoved(true);
+        setRasterUrl(null);
+        if (f.type.startsWith('image/')) {
+            const slow = window.setTimeout(() => {
+                if (stillCurrent()) {
+                    setFileProgress({ label: 'Preparing the preview', percent: null });
+                }
+            }, 400);
+            void showOnShirt(objectUrl(f), [], (done, total) => {
+                if (!stillCurrent()) {
+                    return;
+                }
+
+                setFileProgress({
+                    label: 'Placing the pieces',
+                    percent: Math.round((done / Math.max(1, total)) * 100),
+                });
+            }).finally(() => {
+                window.clearTimeout(slow);
+                if (stillCurrent()) {
+                    setFileProgress(null);
+                }
+            });
+        } else {
+            setDesignUrl(null);
+            setShirtLayout('full');
+            setMapSleeves(false);
+            setFileProgress(null);
+        }
     };
 
     const handleSizeChange = (uid: string, size: BulkSize, val: number) => {
@@ -520,14 +688,14 @@ return;
         setOrderItems(prev => [...prev, { uid: newUid(), product: p, sizes: emptyQtys() }]);
     };
 
-    const submitOrder = () => {
+    const submitOrder = async () => {
         if (!canCheckout) {
-return;
-}
+            return;
+        }
 
         setProcessing(true);
+        setFileError(null);
 
-        // Build items array
         const items = orderItems.map(it => {
             const qty = Object.values(it.sizes).reduce((a, b) => a + b, 0);
 
@@ -541,9 +709,8 @@ return;
             };
         });
 
-        // Top-level fields — use first item for backward compat
         const firstItem = items[0];
-        const payload = {
+        const payload: Record<string, any> = {
             product_id:        firstItem.product_id,
             product_name:      items.length === 1 ? firstItem.product_name : `${items.length} Products`,
             order_name:        orderName.trim() || null,
@@ -556,11 +723,62 @@ return;
             notes:             notes || null,
             has_design:        !!(design?.id || designFile || fileName),
             design_id:         design?.id ?? orderToEdit?.design_id ?? null,
-            design_file:       designFile,
             items,
+            sheet_removed:     false,
+            clear_sheet:       false,
         };
 
-        const options = { forceFormData: true, onFinish: () => setProcessing(false) };
+        if (designRemoved) {
+            payload.sheet_removed = true;
+        } else if (vectorFile) {
+            if (designFile) {
+                payload.design_file = designFile;
+            }
+            payload.design_vector = vectorFile;
+            payload.clear_sheet = true;
+            payload.has_design = true;
+        } else if (designUrl) {
+            try {
+                const printed = await shopLayout(designUrl, modelPath, fileName);
+                if (designFile) {
+                    payload.design_file = designFile;
+                }
+                payload.design_print = new File([printed.svg], 'print-layout.svg', { type: 'image/svg+xml' });
+                payload.design_front = new File([printed.front], 'front-piece.png', { type: 'image/png' });
+                payload.design_back = new File([printed.back], 'back-piece.png', { type: 'image/png' });
+                payload.design_edit = JSON.stringify(printed.edit);
+                payload.design_doc = JSON.stringify(printed.doc);
+                payload.design_model_path = printed.doc.garment || modelPath || DEFAULT_MODEL_PATH;
+                payload.design_panel_labels = JSON.stringify(Object.fromEntries(printed.panels.map((panel) => [panel.id, panel.label])));
+                for (const panel of printed.panels) {
+                    payload[`design_panels[${panel.id}]`] = new File([panel.svg], `${panel.id}.svg`, { type: 'image/svg+xml' });
+                }
+                payload.has_design = true;
+                if (vectorRemoved) {
+                    payload.vector_removed = true;
+                }
+            } catch {
+                if (designFile) {
+                    payload.design_file = designFile;
+                    payload.clear_sheet = true;
+                    payload.has_design = true;
+                }
+            }
+        }
+
+        setSubmitPercent(0);
+        const options = {
+            forceFormData: true,
+            onProgress: (progress: { percentage?: number } | undefined) => {
+                if (typeof progress?.percentage === 'number') {
+                    setSubmitPercent(progress.percentage);
+                }
+            },
+            onFinish: () => {
+                setProcessing(false);
+                setSubmitPercent(null);
+            },
+        };
 
         if (orderToEdit) {
             router.post(`/orders/${orderToEdit.id}`, { ...payload, _method: 'put' }, options);
@@ -666,7 +884,7 @@ return;
                     {/* Design Upload */}
                     <Card className="p-4">
                         <h3 className="text-sm font-semibold text-foreground mb-1">Design File <span className="text-muted-foreground font-normal">(Optional)</span></h3>
-                        <p className="text-xs text-muted-foreground mb-3">Upload artwork, print files, or embroidery references. Accepted: PNG, JPG, AI, PDF.</p>
+                        <p className="text-xs text-muted-foreground mb-3">Upload a picture. The shop print file is made from it. If you already have an Illustrator, PDF, or SVG file, you can upload that instead.</p>
                         <div
                             onDragOver={e => {
  e.preventDefault(); setDragging(true); 
@@ -685,25 +903,47 @@ return;
                                 onChange={e => {
  const f = e.target.files?.[0]; handleFile(f); 
 }}
-                                accept="image/*,.pdf,.ai"
+                                accept="image/*,.pdf,.ai,.eps,.svg"
                             />
                             {fileName ? (
-                                <div className="flex items-center justify-center gap-3">
-                                    <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center">
-                                        <FileText size={16} className="text-indigo-600" />
+                                <div>
+                                    <div className="flex items-center justify-center gap-3">
+                                        <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center">
+                                            <FileText size={16} className="text-indigo-600" />
+                                        </div>
+                                        <div className="text-left">
+                                            <p className="text-sm font-semibold text-foreground">{fileName}</p>
+                                            <button onClick={e => {
+                                                e.stopPropagation();
+                                                fileJob.current += 1;
+                                                uploadAbort.current?.abort();
+                                                setFileProgress(null);
+                                                if (designUrl?.startsWith('blob:')) {
+                                                    URL.revokeObjectURL(designUrl);
+                                                }
+                                                setFileName(null);
+                                                setDesignFile(null);
+                                                setDesignUrl(null);
+                                                setShirtLayout('full');
+                                                setMapSleeves(false);
+                                                setDesignRemoved(true);
+                                                setVectorFile(null);
+                                                setVectorRemoved(true);
+                                                setRasterUrl(null);
+                                            }} className="text-xs text-red-500 hover:underline mt-0.5">Remove</button>
+                                        </div>
                                     </div>
-                                    <div className="text-left">
-                                        <p className="text-sm font-semibold text-foreground">{fileName}</p>
-                                        <button onClick={e => {
- e.stopPropagation(); setFileName(null); setDesignFile(null); setDesignUrl(null); 
-}} className="text-xs text-red-500 hover:underline mt-0.5">Remove</button>
-                                    </div>
+                                    {fileProgress && (
+                                        <div className="mx-auto mt-3 max-w-sm" onClick={e => e.stopPropagation()}>
+                                            <UploadMeter label={fileProgress.label} percent={fileProgress.percent} />
+                                        </div>
+                                    )}
                                 </div>
                             ) : (
                                 <>
                                     <Upload size={26} className={`mx-auto mb-2.5 ${dragging ? 'text-primary' : 'text-muted-foreground'}`} />
                                     <p className="text-sm font-semibold text-foreground">Drop your design file here</p>
-                                    <p className="text-xs text-muted-foreground mt-1">or <span className="text-indigo-600 font-medium">click to browse</span> · PNG, JPG, AI, PDF up to 20MB</p>
+                                    <p className="text-xs text-muted-foreground mt-1">or <span className="text-indigo-600 font-medium">click to browse</span> · PNG, JPG, AI, PDF, EPS, SVG up to 300MB</p>
                                 </>
                             )}
                         </div>
@@ -712,16 +952,35 @@ return;
                     {/* 3D Viewer */}
                     <Card className="p-4">
                         <h3 className="text-sm font-semibold text-foreground mb-1">3D Viewer <span className="text-muted-foreground font-normal">(Optional)</span></h3>
-                        <p className="text-xs text-muted-foreground mb-3">Preview your shirt color and design placement.</p>
+                        <p className="text-xs text-muted-foreground mb-3">Preview the shirt color and where the uploaded picture sits. Collar, placket, and buttons use the trim color.</p>
+                        <div className="flex items-center gap-2 mb-3">
+                                <span className="text-xs text-muted-foreground">Collar and placket</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setTrimColor('#ffffff')}
+                                    className={`px-3 py-1.5 text-sm border rounded-md ${trimColor === '#ffffff' ? 'border-indigo-600 bg-white text-foreground' : 'border-border bg-muted text-foreground'}`}
+                                >
+                                    White
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setTrimColor('#000000')}
+                                    className={`px-3 py-1.5 text-sm border rounded-md ${trimColor === '#000000' ? 'border-indigo-600 bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
+                                >
+                                    Black
+                                </button>
+                        </div>
                         <OpenDesignerButton
                             orderId={orderToEdit?.id}
                             designId={design?.id ?? orderToEdit?.design_id}
                             campaignName={orderItems[0]?.product?.name ?? "Order Design"}
-                            modelPath={orderItems[0]?.product?.modelPath}
+                            modelPath={modelPath}
+                            rasterUrl={rasterUrl}
                         />
                         <div className="mt-3">
-                            <ShirtViewer color={color} designUrl={designUrl} modelPath={orderItems[0]?.product?.modelPath} />
+                            <ShirtViewer color={color} trimColor={trimColor} designUrl={designUrl} modelPath={modelPath} layout={shirtLayout} mapSleeves={mapSleeves} />
                         </div>
+                        {fileError && <p className="mt-2 text-xs text-red-600">{fileError}</p>}
                     </Card>
 
                     {/* Special Instructions */}
@@ -847,8 +1106,9 @@ return null;
                             disabled={!canCheckout || processing}
                             className="w-full mt-4 py-2.5 bg-primary text-primary-foreground text-sm font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm flex items-center justify-center gap-2"
                         >
-                            {processing ? 'Submitting...' : (orderToEdit ? 'Resubmit Order Request' : 'Submit Order Request')} <ArrowRight size={15} />
+                            {processing ? (submitPercent !== null ? `Submitting ${submitPercent}%` : 'Submitting...') : (orderToEdit ? 'Resubmit Order Request' : 'Submit Order Request')} <ArrowRight size={15} />
                         </button>
+                        {processing && <UploadMeter label="Sending the order" percent={submitPercent} />}
                         {!canCheckout && (
                             <p className="text-xs text-center text-muted-foreground mt-1.5">
                                 {totalQty === 0 ? 'Add quantities to continue' : !dueDate ? 'Select a due date to continue' : 'All products need at least one size'}
