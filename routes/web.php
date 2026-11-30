@@ -33,6 +33,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
 
+    Route::inertia('print-lab', 'PrintLab')->name('print-lab');
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
     Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
 
