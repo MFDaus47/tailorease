@@ -1,6 +1,8 @@
 import { OrbitControls, Environment } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import { useState } from "react";
+import { Canvas, useThree } from "@react-three/fiber";
+import { useEffect } from "react";
+import { reportPreviewRenderer } from "@/lib/preview-renderer-report";
+import { Component, useState, type ReactNode } from "react";
 import CameraController from "../apparel/CameraController";
 import ShirtModel from "../apparel/ShirtModel";
 import type { ProductType } from "../../types/designer";
@@ -9,6 +11,8 @@ interface Studio3DLiveViewProps {
   color: string;
   designUrl: string | null;
   productType?: ProductType;
+  modelPath?: string | null;
+  trimColor?: string;
   height?: string;
   className?: string;
 }
@@ -17,6 +21,8 @@ export default function Studio3DLiveView({
   color,
   designUrl,
   productType = "tshirt",
+  modelPath = null,
+  trimColor = "#ffffff",
   height = "100%",
   className = "",
 }: Studio3DLiveViewProps) {
@@ -80,17 +86,20 @@ export default function Studio3DLiveView({
 
       {/* Three.js Canvas */}
       <div className="w-full flex-1">
-        <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
+        <StudioBoundary>
+          <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
+          <StudioRendererProbe />
           <ambientLight intensity={1.6} />
           <directionalLight position={[2, 5, 3]} intensity={2.2} castShadow />
           <directionalLight position={[-2, -3, -2]} intensity={0.6} />
 
-          <ShirtModel color={color} rotation={0} designUrl={designUrl} />
+          <ShirtModel color={color} rotation={0} designUrl={designUrl} modelPath={modelPath} trimColor={trimColor} />
 
           <Environment preset={envPreset} />
           <OrbitControls makeDefault enableZoom maxPolarAngle={Math.PI / 1.7} minPolarAngle={Math.PI / 4} />
           <CameraController view={view} />
         </Canvas>
+        </StudioBoundary>
       </div>
 
       {/* Orbit hint footer */}
@@ -101,4 +110,35 @@ export default function Studio3DLiveView({
       </div>
     </div>
   );
+}
+
+function StudioRendererProbe() {
+  const gl = useThree((state) => state.gl);
+  const camera = useThree((state) => state.camera);
+  const width = useThree((state) => state.size.width);
+  const height = useThree((state) => state.size.height);
+
+  useEffect(() => {
+    reportPreviewRenderer(gl, camera, "studio-3d");
+  }, [gl, camera, width, height]);
+
+  return null;
+}
+
+class StudioBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
+  state = { message: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    const message = error instanceof Error ? error.message : "The 3D preview failed.";
+
+    return { message };
+  }
+
+  render() {
+    if (this.state.message) {
+      return <p className="p-4 text-sm text-slate-300">{this.state.message}</p>;
+    }
+
+    return this.props.children;
+  }
 }

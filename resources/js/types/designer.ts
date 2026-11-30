@@ -1,3 +1,5 @@
+import type { PanelId } from "../lib/garment-template";
+
 export type ElementType = "text" | "image" | "shape" | "sticker" | "line";
 
 export type ShapeType = "rect" | "circle" | "triangle" | "star" | "diamond" | "hexagon";
@@ -22,6 +24,8 @@ export interface BaseElement {
   name: string;
   scaleX: number;
   scaleY: number;
+  /** Which pattern panel this element belongs to. Older designs omit it and stay on the body. */
+  panel?: ShirtView;
 }
 
 export interface TextElement extends BaseElement {
@@ -93,7 +97,7 @@ export interface DesignZone {
   label: string;
 }
 
-export type ShirtView = "front" | "back";
+export type ShirtView = PanelId;
 
 export interface AlignmentGuide {
   orientation: "horizontal" | "vertical";

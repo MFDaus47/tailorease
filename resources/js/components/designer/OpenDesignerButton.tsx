@@ -4,12 +4,17 @@ interface OpenDesignerButtonProps {
   orderId?: string;
   designId?: string;
   campaignName?: string;
+  /** Product GLB to preview in the designer's 3D view. */
+  modelPath?: string | null;
+  rasterUrl?: string | null;
 }
 
 export default function OpenDesignerButton({
   orderId,
   designId,
   campaignName = "Campaign",
+  modelPath,
+  rasterUrl,
 }: OpenDesignerButtonProps) {
   const handleOpenDesigner = () => {
     const params = new URLSearchParams({
@@ -23,6 +28,14 @@ export default function OpenDesignerButton({
 
     if (designId) {
       params.set("design", designId);
+    }
+
+    if (modelPath) {
+      params.set("model", modelPath);
+    }
+
+    if (rasterUrl && rasterUrl.startsWith("/")) {
+      params.set("raster", rasterUrl);
     }
 
     router.visit(`/designer?${params.toString()}`);

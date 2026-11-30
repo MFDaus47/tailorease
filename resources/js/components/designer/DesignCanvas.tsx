@@ -22,19 +22,30 @@ import type {
   LineElement,
   ShirtView,
 } from "../../types/designer";
+import { elementOnPanel } from "../../lib/production-doc";
 
 // ── Shirt silhouette paths per view ─────────────────────────────────────────
 
-const SHIRT_PATHS = {
+const SHIRT_PATHS: Record<ShirtView, { points: number[] }[]> = {
   front: [
-    // body
     { points: [80, 30, 50, 75, 10, 62, 25, 145, 55, 145, 55, 360, 345, 360, 345, 145, 375, 145, 390, 62, 350, 75, 320, 30] },
-    // collar
-    { points: [160, 30, 145, 70, 200, 85, 255, 70, 240, 30], isCollar: true },
+    { points: [160, 30, 145, 70, 200, 85, 255, 70, 240, 30] },
   ],
   back: [
     { points: [80, 30, 50, 75, 10, 62, 25, 145, 55, 145, 55, 360, 345, 360, 345, 145, 375, 145, 390, 62, 350, 75, 320, 30] },
-    { points: [160, 30, 145, 70, 200, 65, 255, 70, 240, 30], isCollar: true },
+    { points: [160, 30, 145, 70, 200, 65, 255, 70, 240, 30] },
+  ],
+  sleeve_left: [
+    { points: [70, 50, 40, 110, 90, 220, 150, 360, 250, 360, 300, 210, 340, 90, 250, 30, 140, 24] },
+    { points: [150, 48, 190, 78, 240, 58, 210, 36] },
+  ],
+  sleeve_right: [
+    { points: [70, 50, 40, 110, 90, 220, 150, 360, 250, 360, 300, 210, 340, 90, 250, 30, 140, 24] },
+    { points: [150, 48, 190, 78, 240, 58, 210, 36] },
+  ],
+  collar: [
+    { points: [30, 180, 70, 90, 200, 40, 330, 90, 370, 180, 300, 230, 200, 170, 100, 230] },
+    { points: [120, 170, 200, 110, 280, 170, 200, 190] },
   ],
 };
 
@@ -670,7 +681,7 @@ export default function DesignCanvas({
 
         {/* ── Elements layer ── */}
         <Layer>
-          {elements.map((el) => {
+          {elements.filter((el) => elementOnPanel(el, activeView)).map((el) => {
             const isSelected = el.id === selectedId;
             const commonProps = {
               isSelected,

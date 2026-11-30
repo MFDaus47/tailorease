@@ -1,0 +1,57 @@
+{
+  "id": "collarless_short",
+  "label": "Collarless short",
+  "modelPath": "/models/collarless_short.glb",
+  "size": "M",
+  "note": "Nominal adult pattern for placement and the print layout. It is not a graded sewing block.",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "widthMm": 560,
+      "heightMm": 700,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 39.2 700 L 28 224 C 53.2 175 100.8 105 112 28 L 186 42 Q 280 114 374 42 L 448 28 C 459.2 105 506.8 175 532 224 L 520.8 700 Z",
+      "preview": {
+        "target": "atlasLeft"
+      }
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "widthMm": 560,
+      "heightMm": 700,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 39.2 700 L 28 224 C 53.2 175 100.8 105 112 28 L 193.5 42 Q 280 78 366.5 42 L 448 28 C 459.2 105 506.8 175 532 224 L 520.8 700 Z",
+      "preview": {
+        "target": "atlasRight"
+      }
+    },
+    {
+      "id": "sleeve_left",
+      "label": "Left sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "sleeve_right",
+      "label": "Right sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    }
+  ]
+}

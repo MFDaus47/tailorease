@@ -40,7 +40,9 @@ class DesignController extends Controller
             'product_type' => ['required', 'string', 'max:50'],
             'shirt_color' => ['required', 'string', 'max:20'],
             'elements' => ['required', 'array'],
+            'production' => ['nullable', 'array'],
             'preview' => ['required', 'string'],
+            'print_svg' => ['nullable', 'string', 'max:2000000'],
             'order_id' => ['nullable', 'string'],
             'return' => ['nullable', 'string'],
         ]);
@@ -64,7 +66,9 @@ class DesignController extends Controller
             'product_type' => $data['product_type'],
             'shirt_color' => $data['shirt_color'],
             'elements' => $data['elements'],
+            'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
+            'print_path' => $this->storeSvg($data['print_svg'] ?? null) ?? $design?->print_path,
         ];
 
         if ($design) {
@@ -91,6 +95,7 @@ class DesignController extends Controller
             'productType' => (string) $design->product_type,
             'shirtColor' => (string) $design->shirt_color,
             'elements' => $design->elements ?? [],
+            'production' => $design->production ?? null,
             'preview' => (string) $design->preview_path,
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
@@ -133,6 +138,18 @@ class DesignController extends Controller
         Storage::disk('public')->put($path, $raw);
 
         return Storage::disk('public')->url($path);
+    }
+
+    private function storeSvg(mixed $svg): ?string
+    {
+        if (! is_string($svg) || trim($svg) === '' || ! str_contains($svg, '<svg')) {
+            return null;
+        }
+
+        $path = 'designs/'.Str::uuid().'.svg';
+        Storage::disk('public')->put($path, $svg);
+
+        return '/storage/'.$path;
     }
 
     private function safeReturn(mixed $return): string

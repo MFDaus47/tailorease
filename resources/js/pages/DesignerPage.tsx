@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useCallback, useState } from "react";
+import { useEffect, useCallback, useState, useRef } from "react";
 import DesignCanvas from "../components/designer/DesignCanvas";
 import LeftSidebar from "../components/designer/LeftSidebar";
 import RightSidebar from "../components/designer/RightSidebar";
@@ -12,6 +12,9 @@ import MultiSidePreviewDock from "../components/designer/MultiSidePreviewDock";
 import PreflightInspectorModal from "../components/designer/PreflightInspectorModal";
 import KeyboardShortcutsPanel from "../components/designer/KeyboardShortcutsPanel";
 import { useDesigner, type StickerRecord } from "../hooks/use-designer";
+import { loadGarmentTemplate, modelForProduct } from "../lib/garment-template";
+import { designFromElements } from "../lib/production-doc";
+import { buildElementLayoutSvg } from "../lib/production-export";
 import type { DesignElement, ProductType } from "../types/designer";
 import type { LibrarySticker } from "../components/designer/AssetLibrary";
 import "../../css/designer.css";
@@ -49,6 +52,11 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
   const campaignId = searchParams.get("id");
   const campaignName = searchParams.get("campaign") ?? "Your Campaign";
+  // Only accept GLBs served from /models/ so the query string can't point the viewer elsewhere.
+  const requestedModel = searchParams.get("model");
+  const modelPath = requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel) ? requestedModel : null;
+  const raster = searchParams.get("raster");
+  const rasterPlaced = useRef(false);
 
   const storageKey = campaignId
     ? `tailorease_design_url_${campaignId}`
@@ -114,6 +122,19 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     setToast({ message: msg, type });
     setTimeout(() => setToast(null), 3000);
   }, []);
+
+  useEffect(() => {
+    if (!raster || rasterPlaced.current) {
+      return;
+    }
+
+    if (!raster.startsWith("/storage/") && !raster.startsWith("/templates/")) {
+      return;
+    }
+
+    rasterPlaced.current = true;
+    addImage(raster, "Uploaded artwork");
+  }, [addImage, raster]);
 
   // Sync 2D Canvas stage output to 3D texture buffer
   const sync3dTexture = useCallback(() => {
@@ -225,7 +246,25 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
   // ── Export design ────────────────────────────────────────────────────────
   const handleExport = useCallback(
-    (format: "jpeg" | "png") => {
+    (format: "jpeg" | "png" | "svg") => {
+      if (format === "svg") {
+        void loadGarmentTemplate(modelForProduct(state.productType, modelPath))
+          .then((template) => {
+            const svg = buildElementLayoutSvg(template, state.elements, state.shirtColor);
+            const blob = new Blob([svg], { type: "image/svg+xml" });
+            const href = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = href;
+            anchor.download = `tailorease-print-${Date.now()}.svg`;
+            anchor.click();
+            URL.revokeObjectURL(href);
+            showToast("Print layout exported.", "success");
+          })
+          .catch(() => showToast("The print layout could not be built.", "error"));
+
+        return;
+      }
+
       const mime = format === "png" ? "image/png" : "image/jpeg";
       const dataUrl = exportToDataURL(mime);
 
@@ -240,7 +279,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
       a.click();
       showToast(`Design exported as ${format.toUpperCase()}.`, "success");
     },
-    [exportToDataURL, showToast]
+    [exportToDataURL, modelPath, showToast, state.elements, state.productType, state.shirtColor]
   );
 
   const handleBack = useCallback(() => {
@@ -258,13 +297,27 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
     setIsSaving(true);
 
+    let printSvg: string | undefined;
+
+    try {
+      const template = await loadGarmentTemplate(modelForProduct(state.productType, modelPath));
+      const svg = buildElementLayoutSvg(template, state.elements, state.shirtColor);
+      if (svg.length < 1500000) {
+        printSvg = svg;
+      }
+    } catch {
+      printSvg = undefined;
+    }
+
     router.post("/designs", {
       id: savedDesign?.id,
       name: campaignName,
       product_type: state.productType,
       shirt_color: state.shirtColor,
       elements: JSON.parse(JSON.stringify(state.elements)),
+      production: designFromElements(modelForProduct(state.productType, modelPath), null),
       preview: dataUrl,
+      print_svg: printSvg,
       order_id: searchParams.get("order"),
       return: props.returnTo ?? "/order-form",
     }, {
@@ -275,7 +328,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
       onError: () => showToast("The design could not be saved.", "error"),
       onFinish: () => setIsSaving(false),
     });
-  }, [exportToDataURL, savedDesign?.id, campaignName, state.productType, state.shirtColor, state.elements, campaignId, props.returnTo, onSave, showToast]);
+  }, [exportToDataURL, savedDesign?.id, campaignName, state.productType, state.shirtColor, state.elements, campaignId, props.returnTo, onSave, showToast, modelPath]);
 
   const handleUpdateCommit = useCallback(
     (id: string, attrs: Partial<DesignElement>) => {
@@ -395,6 +448,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     color={state.shirtColor}
                     designUrl={state.live3dDataUrl}
                     productType={state.productType}
+                    modelPath={modelPath}
                   />
                 </div>
               </div>
@@ -407,6 +461,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                   color={state.shirtColor}
                   designUrl={state.live3dDataUrl}
                   productType={state.productType}
+                  modelPath={modelPath}
                 />
               </div>
             )}

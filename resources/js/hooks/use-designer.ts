@@ -65,6 +65,8 @@ export function useDesigner(
     snapEnabled: true,
     live3dDataUrl: null,
   });
+  const viewRef = useRef(state.activeView);
+  viewRef.current = state.activeView;
 
   // ── History ──────────────────────────────────────────────────────────────
   const pushHistory = useCallback(
@@ -149,7 +151,7 @@ export function useDesigner(
       shadowOffsetY: 0,
       textTransform: "none",
     };
-    const next = [...state.elements, el];
+    const next = [...state.elements, { ...el, panel: viewRef.current }];
     pushHistory(next);
     setState((prev) => ({ ...prev, selectedId: el.id }));
   }, [state.elements, pushHistory]);
@@ -177,7 +179,7 @@ export function useDesigner(
         strokeWidth: 0,
         cornerRadius: shapeType === "rect" ? 8 : 0,
       };
-      const next = [...state.elements, el];
+      const next = [...state.elements, { ...el, panel: viewRef.current }];
       pushHistory(next);
       setState((prev) => ({ ...prev, selectedId: el.id }));
     },
@@ -204,7 +206,7 @@ export function useDesigner(
         stickerId: sticker.id,
         svg: sticker.svg,
       };
-      const next = [...state.elements, el];
+      const next = [...state.elements, { ...el, panel: viewRef.current }];
       pushHistory(next);
       setState((prev) => ({ ...prev, selectedId: el.id }));
     },
@@ -236,7 +238,7 @@ export function useDesigner(
           scaleX: 1,
           scaleY: 1,
         };
-        const next = [...state.elements, el];
+        const next = [...state.elements, { ...el, panel: viewRef.current }];
         pushHistory(next);
         setState((prev) => ({ ...prev, selectedId: el.id }));
       };
@@ -268,7 +270,7 @@ export function useDesigner(
       lineJoin: "round",
       dash: [],
     };
-    const next = [...state.elements, el];
+    const next = [...state.elements, { ...el, panel: viewRef.current }];
     pushHistory(next);
     setState((prev) => ({ ...prev, selectedId: el.id }));
   }, [state.elements, pushHistory]);
@@ -521,7 +523,9 @@ export function useDesigner(
       ];
     }
 
-    const readyElements = templateElements.filter((element): element is DesignElement => element !== null);
+    const readyElements = templateElements
+      .filter((element): element is DesignElement => element !== null)
+      .map((element) => ({ ...element, panel: element.panel ?? viewRef.current }));
 
     if (readyElements.length > 0) {
       pushHistory(readyElements);

@@ -13,6 +13,8 @@ class Design extends Model
         'product_type',
         'shirt_color',
         'elements',
+        'production',
         'preview_path',
+        'print_path',
     ];
 }

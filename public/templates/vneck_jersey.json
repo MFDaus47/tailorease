@@ -1,0 +1,57 @@
+{
+  "id": "vneck_jersey",
+  "label": "V-neck jersey",
+  "modelPath": "/models/vneck_jersey.glb",
+  "size": "M",
+  "note": "Nominal adult pattern for placement and the print layout. It is not a graded sewing block.",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "widthMm": 580,
+      "heightMm": 760,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 40.6 760 L 29 243.2 C 55.1 190 104.4 114 116 30.4 L 195 45.6 L 290 213.6 L 385 45.6 L 464 30.4 C 475.6 114 524.9 190 551 243.2 L 539.4 760 Z",
+      "preview": {
+        "target": "atlasLeft"
+      }
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "widthMm": 580,
+      "heightMm": 760,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 40.6 760 L 29 243.2 C 55.1 190 104.4 114 116 30.4 L 202.6 45.6 Q 290 112.8 377.4 45.6 L 464 30.4 C 475.6 114 524.9 190 551 243.2 L 539.4 760 Z",
+      "preview": {
+        "target": "atlasRight"
+      }
+    },
+    {
+      "id": "sleeve_left",
+      "label": "Left sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "sleeve_right",
+      "label": "Right sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    }
+  ]
+}

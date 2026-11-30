@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import type { ShirtView, ViewMode, ProductType } from "../../types/designer";
+import { PANEL_VIEWS } from "../../lib/production-doc";
 
 interface TopbarProps {
   campaignName: string;
@@ -26,7 +27,7 @@ interface TopbarProps {
   onOpenShortcuts: () => void;
   onOpenShowcase: () => void;
   onOpenPreflight: () => void;
-  onExport: (format: "jpeg" | "png") => void;
+  onExport: (format: "jpeg" | "png" | "svg") => void;
   onSave: () => void;
   isSaving: boolean;
 }
@@ -165,19 +166,16 @@ export default function Topbar({
 
         {/* Shirt View Toggle (Front / Back) */}
         {viewMode !== "3d" && (
-          <div className="view-toggle" role="group" aria-label="Shirt view">
-            <button
-              className={`view-toggle-btn ${activeView === "front" ? "view-toggle-btn--active" : ""}`}
-              onClick={() => onViewChange("front")}
-            >
-              Front
-            </button>
-            <button
-              className={`view-toggle-btn ${activeView === "back" ? "view-toggle-btn--active" : ""}`}
-              onClick={() => onViewChange("back")}
-            >
-              Back
-            </button>
+          <div className="view-toggle flex flex-wrap" role="group" aria-label="Pattern panel">
+            {PANEL_VIEWS.map((panel) => (
+              <button
+                key={panel.id}
+                className={`view-toggle-btn ${activeView === panel.id ? "view-toggle-btn--active" : ""}`}
+                onClick={() => onViewChange(panel.id)}
+              >
+                {panel.label}
+              </button>
+            ))}
           </div>
         )}
 
@@ -263,6 +261,15 @@ export default function Topbar({
                 }}
               >
                 Export as PNG <span>.png</span>
+              </button>
+              <button
+                className="export-dropdown-item"
+                onClick={() => {
+                  onExport("svg");
+                  setShowExportMenu(false);
+                }}
+              >
+                Print layout <span>.svg</span>
               </button>
             </div>
           )}
