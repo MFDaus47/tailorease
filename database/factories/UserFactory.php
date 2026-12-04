@@ -36,6 +36,11 @@ class UserFactory extends Factory
         ];
     }
 
+    public function tailor(): static
+    {
+        return $this->state(fn (array $attributes) => ['role' => 'tailor']);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

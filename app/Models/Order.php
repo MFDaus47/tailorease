@@ -4,11 +4,16 @@ namespace App\Models;
 
 use App\Support\OrderNumber;
 use App\Support\OrderNumbers;
+use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use MongoDB\Laravel\Eloquent\Model;
 
 class Order extends Model
 {
+    /** @use HasFactory<OrderFactory> */
+    use HasFactory;
+
     protected $fillable = [
         'customer_id',
         'product_id',
