@@ -1,0 +1,69 @@
+{
+  "id": "polo",
+  "label": "Polo",
+  "modelPath": "/models/polo.glb",
+  "size": "M",
+  "note": "Nominal adult pattern for placement and the print layout. It is not a graded sewing block.",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "widthMm": 540,
+      "heightMm": 720,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 37.8 720 L 27 230.4 C 51.3 180 97.2 108 108 28.8 L 186 43.2 Q 270 143.2 354 43.2 L 432 28.8 C 442.8 108 488.7 180 513 230.4 L 502.2 720 Z",
+      "preview": {
+        "target": "atlasLeft"
+      }
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "widthMm": 540,
+      "heightMm": 720,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 37.8 720 L 27 230.4 C 51.3 180 97.2 108 108 28.8 L 192.7 43.2 Q 270 83.2 347.3 43.2 L 432 28.8 C 442.8 108 488.7 180 513 230.4 L 502.2 720 Z",
+      "preview": {
+        "target": "atlasRight"
+      }
+    },
+    {
+      "id": "sleeve_left",
+      "label": "Left sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "sleeve_right",
+      "label": "Right sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "collar",
+      "label": "Collar",
+      "widthMm": 460,
+      "heightMm": 110,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 23 37.4 Q 230 2.2 437 37.4 L 395.6 105.6 Q 230 60.5 64.4 105.6 Z",
+      "preview": {
+        "target": "mesh:Collar"
+      }
+    }
+  ]
+}

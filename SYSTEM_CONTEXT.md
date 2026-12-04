@@ -1,0 +1,1052 @@
+# TailorEase — SYSTEM CONTEXT DOCUMENTATION
+
+> **Purpose:** This is the single source of truth for the entire TailorEase system.
+> Every AI agent, developer, or contributor MUST read this file before modifying the system.
+> When changes are made, the agent MUST update the relevant sections of this file.
+>
+> **Last updated:** 2026-11-30
+> **System version:** Latest (Laravel 13 + React 19 + Inertia 3)
+
+---
+
+## TABLE OF CONTENTS
+
+1. [System Overview](#1-system-overview)
+2. [Tech Stack](#2-tech-stack)
+3. [Project Structure](#3-project-structure)
+4. [Database Architecture](#4-database-architecture)
+5. [Backend Architecture](#5-backend-architecture)
+6. [Frontend Architecture](#6-frontend-architecture)
+7. [Authentication & Authorization](#7-authentication--authorization)
+8. [Order Lifecycle & Status Flow](#8-order-lifecycle--status-flow)
+9. [The Designer System (2D/3D)](#9-the-designer-system-2d3d)
+10. [Routing & Navigation](#10-routing--navigation)
+11. [Data Flow: Request → Response](#11-data-flow-request--response)
+12. [Shared Props & State Management](#12-shared-props--state-management)
+13. [API Contracts: Inertia Shared Data](#13-api-contracts-inertia-shared-data)
+14. [Key Business Logic](#14-key-business-logic)
+15. [File Storage & Media](#15-file-storage--media)
+16. [Build System & Dev Workflow](#16-build-system--dev-workflow)
+17. [Testing & Quality](#17-testing--quality)
+18. [Known Issues & Quirks](#18-known-issues--quirks)
+19. [Future Extension Points](#19-future-extension-points)
+
+---
+
+## 1. SYSTEM OVERVIEW
+
+**TailorEase** is a custom apparel/tailoring order management system (SaaS-style, single-tenant) built with Laravel 13 (backend) + React 19 + Inertia.js 3 (frontend SPA).
+
+### Core Purpose
+- Customers browse apparel catalog, place bulk orders with size breakdowns, upload design files, and track production.
+- Tailors review incoming orders, accept/reject, advance order status through a production pipeline, export orders to CSV, and manage the catalog.
+- An integrated **visual designer** (Studio Pro) allows creating apparel designs on a 2D Konva canvas with live 3D Three.js shirt preview, image filters, templates, and export.
+
+### User Roles
+| Role | Description |
+|------|-------------|
+| `customer` | Default role. Can browse catalog, place orders, track orders, make payments (mocked), use designer. |
+| `tailor` | Staff role. Can accept/reject orders, advance status, view all orders, export CSV, manage catalog. |
+
+> **NOTE:** Role is a non-standard attribute on the `users` table — it is NOT part of the default Laravel Fortify user model. It is accessed via `$user->getAttribute('role')`. There is currently no UI to assign roles — roles are set directly in the database or via seeder.
+
+---
+
+## 2. TECH STACK
+
+### Backend
+| Component | Version | Purpose |
+|-----------|---------|---------|
+| PHP | 8.3+ | Language |
+| Laravel | 13.7 | Framework |
+| Laravel Fortify | 1.37.2 | Authentication (login, register, 2FA, passkeys) |
+| Inertia.js Laravel | 3.0 | Server-side SPA adapter |
+| Laravel Wayfinder | 0.1.14 | Type-safe route generation for frontend |
+| Laravel Chisel | 0.1.0 | Blade component helpers |
+| Laravel Passkeys | 0.2.0 | WebAuthn passkey support |
+| MongoDB | 8 | Database, sessions, cache, and queues. Local server runs in Docker. |
+| Pest | 4.7 | Testing framework |
+| Larastan | 3.9 | PHP static analysis |
+| Laravel Pint | 1.27 | Code style fixer |
+
+### Frontend
+| Component | Version | Purpose |
+|-----------|---------|---------|
+| React | 19.2 | UI framework |
+| TypeScript | 5.7 | Language |
+| Inertia.js React | 3.0 | Client-side SPA adapter |
+| Vite | 8.0 | Build tool |
+| Tailwind CSS | 4.0 | Styling (with `@tailwindcss/vite` plugin) |
+| React Konva | 19.2 | 2D canvas rendering (designer) |
+| Three.js / React Three Fiber / Drei | 0.184 / 9.6 / 10.7 | 3D shirt viewer |
+| React Spring Three | 10.1 | 3D animations |
+| Radix UI | various | Accessible UI primitives (dialog, select, dropdown, checkbox, etc.) |
+| Lucide React | 0.475 | Icon library |
+| Recharts | 3.8 | Charts (reports) |
+| Sonner | 2.0 | Toast notifications |
+| GSAP + @gsap/react | — | Short page motion on orders, checkout, and the design lightbox |
+| clsx + tailwind-merge + CVA | — | Class name utility |
+| Prettier | 3.4 | Code formatter |
+| ESLint | 9.17 | Linter |
+
+---
+
+## 3. PROJECT STRUCTURE
+
+```
+tailorease/
+├── app/
+│   ├── Actions/Fortify/         # Fortify action classes (CreateNewUser, ResetUserPassword)
+│   ├── Concerns/                # (empty or traits)
+│   ├── Console/                 # Artisan commands
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   │   ├── Controller.php           # Abstract base controller
+│   │   │   ├── OrderController.php      # Customer order CRUD + dashboard
+│   │   │   ├── TailorOrderController.php # Tailor-only order management
+│   │   │   └── Settings/
+│   │   │       ├── ProfileController.php
+│   │   │       └── SecurityController.php
+│   │   ├── Middleware/
+│   │   │   ├── HandleAppearance.php     # Shares `appearance` cookie with views
+│   │   │   └── HandleInertiaRequests.php # Inertia shared props (auth, sidebarOpen)
+│   │   └── Requests/
+│   │       ├── StoreOrderRequest.php    # Validation for order create/update
+│   │       └── Settings/
+│   │           ├── ProfileDeleteRequest.php
+│   │           ├── ProfileUpdateRequest.php
+│   │           ├── PasswordUpdateRequest.php
+│   │           └── TwoFactorAuthenticationRequest.php
+│   ├── Models/
+│   │   ├── User.php             # MongoDB user, PasskeyUser, HasMany orders
+│   │   ├── Order.php            # Order document
+│   │   ├── Product.php          # Catalog document
+│   │   └── Passkey.php          # WebAuthn passkey document
+│   └── Providers/               # Service providers
+├── bootstrap/                   # App bootstrap
+├── config/
+│   ├── app.php
+│   ├── auth.php
+│   ├── fortify.php              # Fortify feature flags
+│   ├── inertia.php
+│   └── ...
+├── database/
+│   ├── factories/               # Model factories
+│   ├── migrations/              # MongoDB collection and index migrations
+│   │   ├── 0001_01_01_000000_create_users_table.php
+│   │   ├── 0001_01_01_000001_create_cache_table.php
+│   │   ├── 0001_01_01_000002_create_jobs_table.php
+│   │   ├── 2024_01_01_000000_create_passkeys_table.php
+│   │   ├── 2025_08_14_170933_add_two_factor_columns_to_users_table.php
+│   │   ├── 2026_06_17_000001_create_orders_table.php
+│   │   └── 2026_06_21_035321_create_products_table.php
+│   └── seeders/
+├── public/                      # Public assets
+├── resources/
+│   ├── css/
+│   │   └── designer.css         # Designer-specific dark-theme CSS (1328 lines)
+│   ├── js/
+│   │   ├── app.tsx              # Inertia app bootstrap
+│   │   ├── mockdata.ts          # Frontend mock data (products, orders, categories)
+│   │   ├── actions/             # Client-side action creators
+│   │   ├── assets/              # Images, fonts, etc.
+│   │   ├── components/          # Reusable React components
+│   │   │   ├── apparel/         # 3D shirt viewer (Three.js)
+│   │   │   ├── designer/        # Designer workspace (15 components)
+│   │   │   ├── layouts/         # Layout wrappers
+│   │   │   ├── ui/              # ShadCN-style UI primitives
+│   │   │   └── ...
+│   │   ├── hooks/               # Custom React hooks
+│   │   ├── layouts/             # Page layout components
+│   │   ├── lib/                 # Utility libraries
+│   │   ├── pages/               # Inertia page components (19 pages)
+│   │   ├── routes/              # Wayfinder-generated route helpers
+│   │   ├── types/               # TypeScript type definitions
+│   │   ├── utils/               # Utility functions
+│   │   └── wayfinder/           # Wayfinder runtime types
+│   └── views/
+│       └── app.blade.php        # Inertia root Blade template
+├── routes/
+│   ├── web.php                  # Main web routes
+│   ├── settings.php             # Settings sub-routes
+│   └── console.php              # Console/command routes
+├── storage/                     # Framework storage
+├── tests/                       # Pest tests
+├── composer.json
+├── package.json
+├── vite.config.ts
+├── tailwind.config.ts (via CSS)
+├── tsconfig.json
+├── pint.json
+├── phpstan.neon
+└── .env.example
+```
+
+---
+
+## 4. DATABASE ARCHITECTURE
+
+MongoDB database `tailorease` (tests use `tailorease_testing`). Documents use ObjectId primary keys, exposed to the app and Inertia as strings. There are no foreign keys or column types. Migrations create collections and indexes only. Eloquent models use `mongodb/laravel-mongodb`.
+
+Connection settings: `DB_CONNECTION=mongodb`, `MONGODB_URI`, `MONGODB_DATABASE`. Sessions (`SESSION_DRIVER=mongodb`), cache (`CACHE_STORE=mongodb`), and queues (`QUEUE_CONNECTION=mongodb`) use the same database. Failed jobs are stored with the `file` driver.
+
+### Collections
+
+#### `users`
+Fields: `name`, `email` (unique), `role` (`customer` or `tailor`, default `customer`, indexed), `email_verified_at`, `password`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`, `remember_token`, timestamps. `role` is fillable. Deleting a user deletes that user's orders.
+
+#### `orders`
+Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total`, `deposit`, `remaining_balance`, `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer preview), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
+
+The MongoDB id stays the route key. `number` is assigned in `OrderNumber` from a `counters` document (`_id: orders`) when the order is created. Screens show `number`, and `order_name` when the customer set one. CSV export uses `number`.
+
+`status` is a string. Allowed values, enforced in `TailorOrderController::updateStatus()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, and `rejected`.
+
+#### `products`
+Fields: `name`, `description`, `category` (indexed), `image_path`, `base_price`, `deposit_rate` (default `0.5`), `available` (default true), `rating` (default 0), timestamps. Customer catalog and the order form use `Product::available()`, which matches both boolean `true` and integer `1`. The original seeder wrote `1` and `0`, and MongoDB does not treat those as booleans, so a strict `where('available', true)` returned no products. Manage Catalog lists every product. The seeder now writes real booleans.
+
+#### `passkeys`
+WebAuthn credentials. Unique `credential_id`, index on `user_id`. The app model `App\Models\Passkey` extends Laravel's passkey model and uses the MongoDB document trait. `AppServiceProvider` registers it with `Passkeys::usePasskeyModel()`.
+
+#### Other collections
+- `password_reset_tokens` — unique `email`
+- `sessions` — TTL index on `expires_at`
+- `cache`, `cache_locks` — used by the MongoDB cache driver
+- `jobs`, `job_batches` — used by the MongoDB queue driver
+
+#### `stickers`
+Fields: `name`, `slug` (unique), `category` (indexed), `tags` (array), `svg` (markup string), `active` (indexed, default true), timestamps. The designer loads active stickers. A design element stores a copy of the SVG, so hiding a sticker later does not blank an existing design.
+
+#### `designs`
+Fields: `user_id` (indexed), `order_id` (indexed, nullable until the order is submitted), `name`, `product_type`, `shirt_color`, `elements` (designer JSON, including sticker SVG snapshots and a `panel` of `front`, `back`, `sleeve_left`, `sleeve_right`, or `collar`), `production` (garment path and placement document, without a second copy of the elements), `preview_path`, `print_path` (the panel layout SVG written when the design is saved), timestamps.
+
+#### `payments`
+Fields: `order_id` (indexed), `amount`, `kind` (`deposit` or `balance`), `recorded_by` (user id), timestamps. No card data is stored.
+
+#### `messages`
+Fields: `order_id` (indexed), `user_id`, `body`, `sender_role` (`customer` or `tailor`), timestamps.
+
+#### `notifications`
+Fields: `user_id` (indexed), `audience` (`customer` or `tailor`, indexed), `type` (`order`, `payment`, or `message`), `title`, `body`, `order_id`, `read` (indexed, default false), timestamps. The model is `App\Models\AppNotification`. The header and the notifications page load only rows whose `audience` matches the account's current `role`, so one user who is switched between customer and tailor does not see both inboxes at once.
+
+### Eloquent Relationships
+
+```
+User (1) ──< (N) Order
+Product (1) ──< (N) Order
+```
+
+- `User::orders()` → `hasMany(Order::class, 'customer_id')`
+- `Order::customer()` → `belongsTo(User::class)`
+
+### Order Casts (Order.php)
+- `sizes` and `items` are stored as native BSON arrays (no JSON string cast)
+- `due_date` → `date`
+- `has_design` → `boolean`
+
+---
+
+## 5. BACKEND ARCHITECTURE
+
+### Controllers
+
+#### OrderController (Customer-facing)
+| Method | Route | Purpose |
+|--------|-------|---------|
+| `dashboard()` | GET /dashboard | Shows customer dashboard with their recent orders |
+| `show(Request, Order)` | GET /order-tracking/{order} | Shows single order tracking. Tailors can view any; customers only their own |
+| `myOrders()` | GET /my-orders | Lists all orders for the authenticated customer |
+| `store(StoreOrderRequest)` | POST /orders | Creates new order. Sets `customer_id` = auth user, `status` = `pending` |
+| `edit(Request, Order)` | GET /orders/{order}/edit | Shows order form pre-filled for editing |
+| `update(StoreOrderRequest, Order)` | PUT /orders/{order} | Updates order, resets status to `pending` |
+| `formatOrder(Order)` | (private static) | Normalizes order data for Inertia props. Handles both single-product and multi-product `items` arrays for `sizes` formatting |
+
+**formatOrder() logic:**
+- If `sizes` is a list array: joins non-empty values with commas
+- If `sizes` is an assoc array: formats as `"S ×2, M ×3"` etc.
+- If `items` has >1 entries: `product` field becomes comma-separated product names with quantities
+- Returns a standardized array with keys: `id`, `product`, `customer_name`, `customer_email`, `quantity`, `size`, `total`, `deposit`, `due_date`, `deliveryDate`, `date`, `status`, `notes`, `hasDesign`, `items`
+
+#### TailorOrderController (Tailor-only)
+| Method | Route | Purpose |
+|--------|-------|---------|
+| `ensureTailor(Request)` | (private static) | Aborts 403 if user role !== `tailor` |
+| `incoming()` | GET /incoming | Lists pending orders for tailor review |
+| `dashboard()` | GET /tailor/dashboard | Lists ALL orders for tailor |
+| `allOrders()` | GET /all-orders | Lists all orders (same as dashboard but different view) |
+| `updateStatus(Request, Order)` | POST /all-orders/{order}/status | Updates order status (validated against allowed enum) |
+| `export()` | GET /all-orders/export | Streams CSV export of all orders |
+| `accept(Request, Order)` | POST /incoming/{order}/accept | Sets status to `accepted` (only from `pending`) |
+| `reject(Request, Order)` | POST /incoming/{order}/reject | Sets status to `rejected`, appends reason to notes |
+
+**CSV Export columns:** Order ID, Customer, Email, Product, Size, Quantity, Total, Deposit, Remaining, Order Date, Due Date, Status, Notes
+
+#### Settings Controllers
+- `ProfileController` — edit/update/destroy user profile
+- `SecurityController` — edit security page (2FA, passkeys), update password
+
+### Form Requests
+
+#### StoreOrderRequest
+Validates order creation/update:
+- `product_id` — nullable string
+- `product_name` — required string, max 255
+- `sizes` — required array, min 1
+- `total_quantity` — required integer, min 1
+- `total` — required numeric, min 0
+- `deposit` — required numeric, min 0
+- `remaining_balance` — nullable numeric, min 0
+- `due_date` — required date, after today
+- `notes` — nullable string
+- `has_design` — boolean
+- `design_file` — nullable file, max 300MB. For a sheet image this is the painted frame
+- `design_source` — nullable file, max 300MB, the original picture or the raster used to place a vector
+- `design_print`, `design_front`, `design_back` — nullable files, max 300MB. The layout SVG and the front and back cut PNGs
+- `design_vector` — nullable file, max 300MB. An uploaded AI, PDF, EPS, or SVG. Stored as the authoritative shop file. `POST /designs/rasterize` draws up to eight pages for the shirt preview. A sleeve is chosen by its shoulder-cap shape on any of those pages. PHP allows the request up to 320MB.
+- `design_edit` — nullable JSON string of the front/back slice
+- `design_doc` — nullable JSON string of the production document
+- `design_panels` — nullable array of per-panel SVG files, keys such as `front` and `sleeve_left`
+- `design_panel_labels` — nullable JSON map of panel id to label
+- `design_model_path` — nullable path under `/models/*.glb`
+- `sheet_removed` — nullable boolean. Clears the stored design files when the picture is removed
+- `clear_sheet` — nullable boolean. With a new `design_file`, drops a previously generated layout without removing the new file
+- `vector_removed` — nullable boolean. Clears only the uploaded vector
+- `design_file_path` — nullable string
+- `items` — nullable array (multi-product)
+- `items.*.product_id` — nullable string
+- `items.*.product_name` — required_with:items
+- `items.*.sizes` — required_with:items, array, min 1
+- `items.*.total_quantity` — required_with:items, integer, min 1
+- `items.*.base_price` — required_with:items, numeric, min 0
+- `items.*.subtotal` — required_with:items, numeric, min 0
+
+### Middleware
+
+#### HandleInertiaRequests
+- Shared props: `name` (app name), `auth.user` (current user), `sidebarOpen` (from cookie `sidebar_state`)
+- Root view: `app` (the Blade template)
+
+#### HandleAppearance
+- Shares `appearance` cookie value with all views (for dark/light mode in Blade)
+
+---
+
+## 6. FRONTEND ARCHITECTURE
+
+### App Bootstrap (`app.tsx`)
+- Uses `createInertiaApp` from `@inertiajs/react`
+- **Layout resolution logic:**
+  - `welcome` → no layout
+  - `auth/*` → `AuthLayout`
+  - `settings/*` → `[MainLayout, SettingsLayout]`
+  - Everything else → `MainLayout`
+- Wraps app in `TooltipProvider` and `Toaster` (Sonner)
+- Calls `initializeTheme()` on load (from `use-appearance` hook)
+
+### Layouts
+| Layout | File | Purpose |
+|--------|------|---------|
+| `MainLayout` | `layouts/main-layout.tsx` | Sidebar + Header + content area |
+| `AuthLayout` | `layouts/auth-layout.tsx` | Auth pages layout |
+| `AppLayout` | `layouts/app-layout.tsx` | Settings layout wrapper (with breadcrumbs) |
+| `SettingsLayout` | `layouts/settings/` | Settings sub-layouts |
+
+The shell is a fixed-height row. The sidebar stays in place. The content column is the only region that scrolls, and it does not widen the page.
+
+### MainLayout Structure
+```
+┌──────────────────────────────────────────────┐
+│  Header (app-header.tsx / NewHeader)          │
+├──────────┬───────────────────────────────────┤
+│  Sidebar │  Content Area (children)           │
+│          │  ┌─────────────────────────────┐  │
+│          │  │  Page Component              │  │
+│          │  └─────────────────────────────┘  │
+└──────────┴───────────────────────────────────┘
+```
+
+### Pages (Inertia Page Components)
+
+| Page Component | Route Name | Inertia Page | Purpose |
+|----------------|-----------|--------------|---------|
+| `welcome.tsx` | home | welcome | Landing page |
+| `CustomerDashboard.tsx` | dashboard | CustomerDashboard | Unified customer/tailor dashboard with internal view routing |
+| `ApparelCatalog.tsx` | catalog | ApparelCatalog | Product catalog |
+| `OrderForm.tsx` | order-form | OrderForm | Bulk order form with multi-product support |
+| `OrderTracking.tsx` | order-tracking | OrderTracking | Order detail, progress, and chat. Tailors can accept or reject a pending order here. Customers can pay or edit when the status allows it. |
+| `MyOrders.tsx` | my-orders | MyOrders | Customer's order list |
+| `Checkout.tsx` | checkout | Checkout | Customer payment mock (card or online banking). Card fields never leave the browser. |
+| `PaymentSuccess.tsx` | payment-success | PaymentSuccess | Payment success page |
+| `PaymentFailed.tsx` | payment-failed | PaymentFailed | Payment failed page |
+| `IncomingOrders.tsx` | incoming | IncomingOrders | Tailor's incoming pending orders |
+| `TailorDashboard.tsx` | tailor.dashboard | TailorDashboard | Tailor dashboard (rendered inside CustomerDashboard) |
+| `AllOrders.tsx` | all-orders | AllOrders | All orders table with status editing |
+| `KanbanBoard.tsx` | kanban | KanbanBoard | Production board for `accepted` through `ready`. Columns share the page width. Completing a ready order removes it from the board; the status is still `completed`. |
+| `ManageCatalog.tsx` | manage-catalog | ManageCatalog | Catalog management for tailors |
+| `Reports.tsx` | reports | Reports | Reports/analytics |
+| `Notifications.tsx` | notifications | Notifications | Notification center |
+| `DesignerPage.tsx` | designerPage | DesignerPage | Full-screen 2D/3D design studio |
+| `PrintLab.tsx` | print-lab | PrintLab | Test page at `/print-lab`. The mockup is a white shirt: orange front, blue back, yellow left sleeve, purple right sleeve, green collar, red neck strip. Sleeve colour is only the `FABRIC 2` mesh. The pattern editor is below it and does not recolor that mockup. |
+| `settings/profile.tsx` | profile.edit | settings/profile | Profile settings |
+| `settings/security.tsx` | security.edit | settings/security | Security settings (2FA, passkeys) |
+| `settings/appearance.tsx` | appearance.edit | settings/appearance | Appearance settings |
+
+### CustomerDashboard.tsx
+`/dashboard` renders only the customer home. Tailors who open `/dashboard` are redirected to `/tailor/dashboard`. Catalog, my orders, tracking, checkout, payment results, and the production board are separate Inertia pages. Links use `router.visit` with the product or order id in the URL. Role comes from `auth.user.role`.
+
+The old client-side view switch is gone. Historical note of the views it used to swap:
+
+```tsx
+// Internal View type
+type View =
+  | "dashboard" | "catalog" | "my-orders" | "order-form"
+  | "order-tracking" | "payment-success" | "payment-failed"
+  | "incoming" | "kanban" | "manage-catalog"
+  | "reports" | "notifications" | "checkout";
+```
+
+It has a `role` state (`"customer"` | `"tailor"`) and a `view` state. The `renderView()` function switches between:
+- Customer views: dashboard, catalog, my-orders, order-form, order-tracking, checkout, payment-success, payment-failed
+- Tailor views: dashboard (TailorDashboard), incoming, kanban, manage-catalog
+
+**Key implication:** Inertia navigates to `/dashboard` and `CustomerDashboard` handles ALL sub-navigation client-side. Other "pages" like `OrderForm` are rendered as children of this router, NOT via separate Inertia visits.
+
+### Designer System Files
+
+| File | Purpose |
+|------|---------|
+| `DesignerPage.tsx` | Full-screen designer workspace orchestrator |
+| `DesignCanvas.tsx` | Konva 2D canvas with shirt silhouette, elements layer, transformer |
+| `Studio3DLiveView.tsx` | Three.js 3D shirt live preview |
+| `StudioShowcaseModal.tsx` | Export/showcase modal |
+| `StudioRulers.tsx` | Measurement rulers overlay |
+| `Topbar.tsx` | Designer top toolbar (undo/redo, view mode, product type, export, save) |
+| `LeftSidebar.tsx` | Tools panel (text, shapes, stickers, images, lines, templates, colors) |
+| `RightSidebar.tsx` | Properties panel (transform, typography, layers, image filters) |
+| `MultiSidePreviewDock.tsx` | Panel switcher for front, back, sleeves, and collar, plus the 3D modes |
+| `ZoomToolbar.tsx` | Floating zoom controls |
+| `OpenDesignerButton.tsx` | Button that opens designer from OrderForm (opens in new tab via `window.open`) |
+| `AlignmentToolbar.tsx` | Quick alignment buttons |
+| `AssetLibrary.tsx` | Asset picker |
+| `KeyboardShortcutsPanel.tsx` | Keyboard shortcuts modal |
+| `PreflightInspectorModal.tsx` | Pre-flight quality/cost inspector |
+| `TextEffectsPanel.tsx` | Text styling (stroke, shadow, transform) |
+
+### Apparel 3D Components
+| File | Purpose |
+|------|---------|
+| `ShirtViewer.tsx` | Three.js canvas wrapper with OrbitControls, front/back toggle |
+| `ShirtModel.tsx` | Cloned GLB mesh. A normal picture keeps the GLB UVs. A print sheet puts the front and back panels on the body mesh only. The sleeve print comes only from the mesh whose name contains `FABRIC 2`: that mesh holds both sleeve tubes. Vertices on the left of the body centre read the left sleeve slot, vertices on the right read the right sleeve slot. The shoulder crest takes the light cap. The sleeve piece is drawn at three quarters of its size and anchored at the cuff, so the logo is smaller and sits low on the outer side; the shoulder above that keeps the nearby cap colour instead of stretching the artwork. A body vertex is never a sleeve. A saved design with one sleeve placement is drawn on both sleeves. A collar mesh can take the collar panel texture. Placket, buttons, and lining stay a solid trim color. Meshes far from the garment are dropped. |
+| `CameraController.tsx` | Camera animation between front/back views |
+
+---
+
+## 7. AUTHENTICATION & AUTHORIZATION
+
+### Auth Stack
+- **Laravel Fortify** handles login, registration, password reset, email verification
+- **Passkeys** (WebAuthn) via `@laravel/passkeys` package
+- **Two-Factor Authentication** via Fortify's built-in 2FA
+- Session-based auth with Inertia
+
+### Route Protection
+- `auth` middleware on all authenticated routes (`routes/web.php:11`)
+- `verified` middleware on most routes (requires email verification)
+- Tailor routes use the `tailor` middleware (`EnsureUserIsTailor`), which aborts with 403 unless `role` is `tailor`
+
+### Role-Based Access
+| Feature | Customer | Tailor |
+|---------|----------|--------|
+| Dashboard | Own orders | All orders |
+| Catalog | Browse | Browse + manage |
+| Order Form | Create | — |
+| Incoming Orders | — | Accept/Reject |
+| All Orders | — | View + Update Status + Export |
+| Kanban | — | Yes |
+| Designer | Yes | Yes |
+
+### Shared Auth Props
+Inertia shares `auth.user` globally (from `HandleInertiaRequests`). The `user` object includes:
+- `id`, `name`, `email`
+- `email_verified_at`
+- `two_factor_enabled` (if 2FA is on)
+
+---
+
+## 8. ORDER LIFECYCLE & STATUS FLOW
+
+```
+pending → accepted → deposit_paid → in_production → quality_check → ready → completed
+                                           ↘ rejected (from pending only)
+```
+
+### Status Descriptions
+| Status | Meaning |
+|--------|---------|
+| `pending` | Customer submitted, awaiting tailor review |
+| `accepted` | Tailor accepted, awaiting deposit |
+| `deposit_paid` | Customer paid deposit, production can start |
+| `in_production` | Actively being made |
+| `quality_check` | Finished, QC inspection |
+| `ready` | Ready for customer collection |
+| `completed` | Delivered/collected |
+| `rejected` | Tailor rejected (only from pending) |
+
+### Business Rules
+1. Only `pending` orders can be accepted or rejected
+2. A tailor can move an order only to the next status: `pending → accepted → deposit_paid → in_production → quality_check → ready → completed`. Reject is allowed only from `pending`. A deposit payment is the customer path from `accepted` to `deposit_paid`. A balance payment is recorded while the order is `ready` and does not change the status. The production board shows `accepted` through `ready` in columns that fit the page. `completed` stays a real status and is listed on All Orders, not on the board.
+3. When an order is edited by a customer, status resets to `pending`
+4. Deposit rate is currently hardcoded per product (50% default), but the system supports per-product rates
+5. `remaining_balance = total - deposit`
+
+---
+
+## 9. THE DESIGNER SYSTEM (2D/3D)
+
+### State Management
+The designer uses a single React hook: `useDesigner()` in `hooks/use-designer.ts`.
+
+**DesignerState:**
+```ts
+interface DesignerState {
+  elements: DesignElement[];    // All design elements
+  selectedId: string | null;    // Currently selected element ID
+  shirtColor: string;           // Current shirt color (hex)
+  activeView: ShirtView;        // "front" | "back"
+  viewMode: ViewMode;           // "2d" | "split" | "3d"
+  productType: ProductType;     // "tshirt" | "hoodie" | "polo" | "jersey"
+  printZone: PrintZone;         // "front" | "back" | "left_chest" | "sleeve_left" | "sleeve_right"
+  history: DesignElement[][];   // Undo stack (max 50)
+  historyIndex: number;         // Current position in history
+  zoom: number;                 // Canvas zoom (0.25 – 4)
+  panX: number;                 // Pan offset X
+  panY: number;                 // Pan offset Y
+  showGrid: boolean;            // Grid overlay toggle
+  snapEnabled: boolean;         // Snap-to-center toggle
+  live3dDataUrl: string | null; // Current 2D canvas export for 3D texture
+}
+```
+
+### Element Types
+| Type | Interface | Description |
+|------|-----------|-------------|
+| `text` | `TextElement` | Text with font, size, color, stroke, shadow, alignment, transform |
+| `image` | `ImageElement` | Raster image with src |
+| `shape` | `ShapeElement` | rect, circle, triangle, star, diamond, hexagon |
+| `sticker` | `StickerElement` | SVG from the `stickers` collection, stored on the element as `stickerId` plus `svg`, and drawn as a Konva image. The same pixels are in the canvas export that becomes the 3D shirt texture. |
+| `line` | `LineElement` | Vector line with points, stroke, dash |
+
+### Canvas Architecture
+- **2D Canvas:** React Konva `Stage` (400×420px logical size)
+  - Shirt body rendered as `Line` shapes. Front and back use the body silhouette. Left sleeve, right sleeve, and collar use their own silhouettes. Elements carry a `panel` and only the active panel is drawn. An element with no panel still shows on both front and back.
+  - Print zone overlay (dashed rectangle at x=110, y=80, w=180, h=220)
+  - Optional grid overlay
+  - Elements rendered in a separate `Layer` above the shirt
+  - `Transformer` component handles resize/rotate of selected element
+  - Snap-to-center guides (vertical + horizontal center of print zone)
+
+- **3D View:** React Three Fiber + Drei
+  - Uses `ShirtModel` component (3D mesh). Each view clones the GLB scene and its materials before writing, so collar color and the print do not stick to the cached model.
+  - Meshes whose names match placket, button, or lining get a solid trim material and no texture. A collar mesh uses the collar panel when one is passed, and otherwise uses the trim color. A mesh named `Plane` is a Blender helper and is not drawn. Every other mesh gets the print.
+  - `layout="full"` (a normal picture, and the designer stage export) keeps the GLB's own UVs. `layout="sheet"` on `/print-lab` paints a front-left / back-right frame. Front-facing triangles read the left half and back-facing triangles read the right half, mirrored. Pattern outlines come from `public/templates/<garment>.json` (front, back, both sleeves, and a collar when the garment has one). They are nominal size M shapes, not a graded sewing block and not a trace of the mesh. On that test page, drag and per-panel scale move the picture. Points on the front and back outlines slide nearby pixels and leave the outline where it is. The shirt is given that painted frame with `fit` scale 1, offset 0, and crop off. “Start from the drawing, not the white margin” only changes which source pixels first fill the front and back frames, then the placement resets. A collar mesh reads the collar panel. Sleeve regions of the body mesh are tinted from the sleeve panels; the models do not have a separate sleeve unwrap. Placket, buttons, and lining stay a solid trim color. Print meshes use white as `material.color` so the shirt color does not tint a full-color print.
+  - `production-export.ts` writes an Illustrator SVG in millimetres: every panel on one sheet, the outline as the cut, a red media box, and a blue safe inset, plus one SVG per panel. The order form does not show the editor. Submitting a picture builds that layout in the background. Saving in the designer stores the same kind of SVG on the design, and the order uses it when that design is selected. An uploaded AI, PDF, EPS, or SVG is kept as the shop file and is not cut into new panels. Its preview finds the separate pieces on the page. The panel with the deeper neck curve is the front; the flatter panel is the back. A piece with a domed shoulder cap is a sleeve, on whichever page it is drawn. It keeps its own proportions: the tile is cropped to the area inside the cut line and the preview stores its width-to-height ratio. The body panel keeps its real shape, including the curved armhole and the side stripe, and is not stretched into a rectangle. Only the art inside the cut line is shown on the shirt. What lies outside the line (page white, the line itself, the bleed) is replaced by the colour of the nearest art inside it, so no white or line reaches the hem or a seam. A solid line of any colour is traced, including where it curves in at the neck, armhole, and hem. A mark inside that line, such as a chest logo, stays. A dashed line uses the strong ring just inside the outer edge and is trimmed further in so the dashes do not show. White page and the colour outside the line are bleed: they are printed on the shop file and cut away, so they are not drawn on the mockup. A single picture, with no separate sleeve piece, stays on the GLB UVs.
+  - A sheet order stores the original image, `design_doc`, the front/back `design_edit`, the painted frame on `design_file_path`, the model path, the layout SVG, and the per-panel SVGs. Reopening the order paints from the original plus `design_doc` (or `design_edit` on older orders). The draft also sits in IndexedDB. An AI, PDF, EPS, or SVG upload is stored on `design_vector_path` and is the file the shop should print. `POST /designs/rasterize` (Ghostscript, Poppler, or librsvg in the app image) makes a PNG so that file can still be placed in the editor and on the mockup. If the server cannot read it, an SVG can still be rasterized in the browser; other vector types stay as a download without a mockup.
+  - A mesh whose center is more than twice the main garment's size away from that garment is removed before centering. That hid an experimental export whose `Button_2` was at scale 100, outside the shirt, and the centering box followed it.
+  - `OrbitControls` for interaction
+  - The studio viewer loads an environment map. The order-form viewer uses the scene lights, so a failed environment download does not take down the form.
+  - `CameraController` for front/back animation
+  - Live texture updates via `live3dDataUrl` state. The designer preview stays `layout="full"` and still gets the solid trim. Front and back from the 2D canvas are not split into the atlas.
+
+### Design Flow
+1. User opens designer from OrderForm (new tab or inline)
+2. `DesignerPage` loads, reads `?id=` (campaign/order ID) and `?campaign=` params
+3. `useDesigner()` initializes state (default: dark shirt, front view, split mode)
+4. User adds elements via left sidebar tools
+5. Each mutation pushes to history stack (max 50 entries)
+6. On element changes, `sync3dTexture()` exports canvas to PNG and updates 3D texture
+7. Save posts the element JSON and a PNG/JPEG preview to `POST /designs`. The preview file is stored on the `public` disk. The browser returns to the `return` path with `?design={id}`.
+8. Submitting the order stores `design_id` and copies the preview path onto `design_file_path`.
+
+### Templates
+Built-in presets: `esports`, `varsity`, `cyberpunk`, `vintage`. Each is a predefined array of `DesignElement` objects.
+
+### Image Filters
+- `removeBackground()` — client-side background removal (uses canvas processing)
+- `applyVintageDistress()` — applies vintage/distress filter
+
+### Keyboard Shortcuts
+| Shortcut | Action |
+|----------|--------|
+| Ctrl/Cmd + Z | Undo |
+| Ctrl/Cmd + Y / Ctrl/Cmd + Shift + Z | Redo |
+| Ctrl/Cmd + G | Toggle grid |
+| Ctrl/Cmd + 0 | Fit to canvas |
+| Ctrl/Cmd + A | Select all |
+| Delete/Backspace | Delete selected |
+| Ctrl/Cmd + D | Duplicate |
+| Shift + H | Flip horizontal |
+| Shift + V | Flip vertical |
+| Arrow keys | Nudge (1px, Shift = 10px) |
+| Escape | Deselect |
+
+### Designer CSS
+- Separate stylesheet: `resources/css/designer.css`
+- Dark theme with CSS custom properties
+- Scoped class names prefixed with `ds-` or `designer-`
+- Not using Tailwind classes — pure CSS with design tokens
+
+---
+
+## 10. ROUTING & NAVIGATION
+
+### Laravel Routes (`routes/web.php`)
+```php
+// Public
+Route::inertia('/', 'welcome')->name('home');
+
+// Authenticated + Verified
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('dashboard', [OrderController::class, 'dashboard'])->name('dashboard');
+    Route::get('catalog', [ProductController::class, 'catalog'])->name('catalog');
+    Route::get('my-orders', [OrderController::class, 'myOrders'])->name('my-orders');
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications');
+    
+    // Tailor-only (enforced in controller)
+    Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
+    Route::post('incoming/{order}/accept', ...)->name('incoming.accept');
+    Route::post('incoming/{order}/reject', ...)->name('incoming.reject');
+    Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
+    Route::post('all-orders/{order}/status', ...)->name('all-orders.update-status');
+    Route::get('all-orders/export', ...)->name('all-orders.export');
+    Route::get('kanban', [TailorOrderController::class, 'kanban'])->name('kanban');
+    Route::get('manage-catalog', [ProductController::class, 'manage'])->name('manage-catalog');
+    Route::get('reports', [ReportController::class, 'index'])->name('reports');
+    Route::get('tailor/dashboard', [TailorOrderController::class, 'dashboard'])->name('tailor.dashboard');
+    
+    // Orders
+    Route::get('order-form', [OrderController::class, 'create'])->name('order-form');
+    Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+    Route::get('orders/{order}/edit', [OrderController::class, 'edit'])->name('orders.edit');
+    Route::put('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+    Route::get('order-tracking/{order}', [OrderController::class, 'show'])->name('order-tracking');
+    
+    // Payments (mocked)
+    Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
+    Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
+    Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
+    Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
+    Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
+    
+    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+});
+
+// Designer (separate middleware group, no verified required)
+Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
+Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
+
+// Settings (from routes/settings.php)
+// Profile, Security, Appearance routes
+
+// Passkey endpoints
+Route::get('.well-known/passkey-endpoints', ...)->name('well-known.passkeys');
+```
+
+### Frontend Routes (Wayfinder)
+Generated in `resources/js/routes/index.ts` via `@laravel/vite-plugin-wayfinder`.
+Each route exports: `routeName()`, `routeName.url()`, `routeName.get()`, `routeName.post()`, etc.
+Form variants are enabled: `routeName.form` provides Inertia form helpers.
+
+### Navigation Pattern
+- **Main app:** Each screen is its own URL. The sidebar and page links call `router.visit()`.
+- **Designer page:** Same-tab visit to `/designer?campaign=...&return=...&design=...`. Save redirects back to `return` with the design id.
+- **Checkout:** `/orders/{order}/checkout`, then `/orders/{order}/payment-success` or `/orders/{order}/payment-failed`.
+
+---
+
+## 11. DATA FLOW: REQUEST → RESPONSE
+
+### Typical Order Placement Flow
+```
+1. Customer visits /catalog
+   → Inertia renders ApparelCatalog with auth props
+
+2. Customer clicks "Order Now" on a product
+   → navigate("order-form") sets selectedProduct
+   → OrderForm renders with product prop
+
+3. Customer fills sizes, due date, uploads design
+   → All state is local React state
+   → No API calls until submit
+
+4. Customer clicks "Submit Order Request"
+   → router.post('/orders', payload)
+   → Payload includes:
+      - product_id, product_name (first item for backward compat)
+      - sizes (first item's sizes)
+      - total_quantity, total, deposit, remaining_balance
+      - due_date, notes, has_design, design_file_path
+      - items: [{ product_id, product_name, sizes, total_quantity, base_price, subtotal }]
+
+5. Laravel receives POST /orders
+   → StoreOrderRequest validates
+   → OrderController::store()
+   → Sets customer_id = Auth::id(), status = 'pending'
+   → Order::create($validated)
+   → Redirects to /my-orders with success flash
+
+6. Inertia processes redirect
+   → CustomerDashboard renders with "my-orders" view
+   → usePage().props.orders contains the new order
+```
+
+### Designer Save Flow
+```
+1. OrderForm renders OpenDesignerButton
+   → onClick: window.open('/designer?id=123&campaign=MyOrder')
+
+2. DesignerPage opens in new tab
+   → Reads ?id= and ?campaign= from URL
+   → storageKey = 'tailorease_design_url_123'
+
+3. User designs, clicks "Save Design"
+   → exportToDataURL("image/jpeg") captures canvas
+   → sessionStorage.setItem(storageKey, dataUrl)
+   → If onSave callback: onSave(dataUrl) → updates OrderForm's designUrl state
+   → Else: window.history.back()
+
+4. Back in OrderForm tab
+   → ShirtViewer shows the design on 3D shirt
+   → On form submit: fileName = extracted from sessionStorage or passed via onSave
+```
+
+### Tailor Order Management Flow
+```
+1. Tailor visits /incoming
+   → TailorOrderController::incoming()
+   → Ensures role === 'tailor'
+   → Fetches pending orders with customer relationship
+   → formatOrder() normalizes data
+   → Renders IncomingOrders with orders prop
+
+2. Tailor clicks "Accept"
+   → router.post('/incoming/{id}/accept')
+   → Status → 'accepted'
+   → Order removed from incoming list (frontend filter)
+
+3. Tailor clicks "Reject"
+   → Opens modal with reason options
+   → router.post('/incoming/{id}/reject', { reason })
+   → Status → 'rejected', reason appended to notes
+
+4. Tailor visits /all-orders
+   → Can update status via dropdown + "Update Status" button
+   → router.post('/all-orders/{id}/status', { status })
+```
+
+---
+
+## 12. SHARED PROPS & STATE MANAGEMENT
+
+### Inertia Shared Props (every page gets these)
+```ts
+{
+  name: string;              // App name from config
+  auth: {
+    user: User | null;       // Authenticated user or null
+  };
+  sidebarOpen: boolean;      // Sidebar collapsed state from cookie
+  // Plus any flashes, errors, etc. from session
+}
+```
+
+### Flash Messages
+- Success/error flashes via `->with('success', '...')` on redirects
+- Inertia automatically provides `flash` prop on next request
+- App uses `sonner` Toaster for toast notifications (in `app.tsx`)
+
+### Client-Side State
+- **No global state manager** (no Redux, no Zustand, no Context API for app state)
+- State is localized to each page component
+- `CustomerDashboard` holds the master `view` state and passes it down
+- `OrderForm` holds all form state locally
+- Designer state is encapsulated in `useDesigner()` hook
+
+---
+
+## 13. API CONTRACTS: INERTIA SHARED DATA
+
+### Page Props Contracts
+
+#### OrderController::formatOrder() → Used by dashboard, my-orders, order-tracking
+```ts
+{
+  id: string;
+  product: string;           // Single product name or comma-separated multi-product
+  customer_name: string;
+  customer_email: string;
+  quantity: number;
+  size: string;              // Human-readable size breakdown
+  total: number;
+  deposit: number;
+  due_date: string;          // YYYY-MM-DD
+  deliveryDate: string;      // e.g. "Jun 28, 2026"
+  date: string;              // e.g. "May 28, 2026"
+  status: string;
+  notes: string | null;
+  hasDesign: boolean;
+  items: any[] | null;       // Multi-product items array
+}
+```
+
+#### TailorOrderController::formatOrder() → Used by tailor pages
+```ts
+{
+  id: string;
+  customer: string;
+  customerEmail: string;
+  avatar: string;            // Two-letter initials
+  product: string;
+  productId: string;
+  size: string;
+  quantity: number;
+  total: number;
+  deposit: number;
+  remaining: number;
+  deliveryDate: string;      // YYYY-MM-DD
+  date: string;              // e.g. "Jun 2, 2026"
+  status: string;
+  notes: string | null;
+  hasDesign: boolean;
+}
+```
+
+---
+
+## 14. KEY BUSINESS LOGIC
+
+### Who can act on an order
+`OrderController::show` passes a `viewer` object. A tailor looking at a `pending` order gets Accept and Reject on the order page and on Incoming. Pay Deposit and Pay Balance are only for the customer who owns the order, and only at `accepted` and `ready`. Edit and resubmit is only for that customer while the order is `pending` or `rejected`. Checkout and recording a payment return 403 for a tailor. Back from the order page goes to My Orders, Incoming (if the tailor is still reviewing a pending order), or All Orders.
+
+### Messages
+The order page thread aligns each bubble to the person viewing it. While that page is open, `usePoll` reloads the `messages` prop every 4 seconds and throttles that reload when the tab is in the background. The poll stops when the page unmounts. There is no websocket. WhatsApp is not connected.
+
+### Order Totals Calculation (Frontend, OrderForm.tsx)
+```ts
+const depositRate = orderItems[0]?.product.depositRate ?? 0.5;
+const deposit = Math.round(subtotal * depositRate);
+const remaining = Math.max(0, Math.round(subtotal - deposit));
+```
+- Deposit rate comes from the first product in the order
+- All products currently share 50% deposit rate in mock data
+
+### Size Handling
+- Frontend uses `BulkSize` type: `'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'`
+- Backend `sizes` field is an array. It can be either:
+  - List: `["M", "L", "XL"]` (just size names with quantities implied by separate field?)
+  - Assoc: `{"M": 2, "L": 1, "XL": 3}` (size → quantity mapping)
+- `total_quantity` is stored separately as integer
+
+### Multi-Product Orders
+- `items` array stores per-product breakdown:
+  ```json
+  [
+    {
+      "product_id": "p1",
+      "product_name": "Collarless T-Shirt",
+      "sizes": {"S": 2, "M": 3},
+      "total_quantity": 5,
+      "base_price": 35,
+      "subtotal": 175
+    }
+  ]
+  ```
+- Top-level `sizes`, `product_id`, `product_name`, `total_quantity` are set from the FIRST item for backward compatibility
+
+### Design File Handling
+- The designer saves a `designs` document and a preview image on the `public` disk. Export as SVG builds the same millimetre panel layout from the elements on each panel. `?raster=` on `/designer` places an uploaded preview image on the current panel when the path is under `/storage/` or `/templates/`.
+- `orders.design_id` points at that document. `design_file_path` is the preview URL when the order uses that designer save.
+- A PNG or JPG dropped on the order form stays the shirt preview. On submit the browser also builds the panel layout (front, back, sleeves, and collar when the garment has one) and stores that SVG as `design_print_path`, with one SVG per panel. The customer does not have to supply an Illustrator file. An AI, PDF, EPS, or SVG is stored on `design_vector_path` as the shop file and is not split into new production panels. When that file is several pieces on one page, the shirt preview puts the collared panel (the deeper neck curve) on the front, the flatter panel on the back, and a sleeve, recognised by its shoulder cap on any page, on the arms. The mockup draws only the art inside the cut line. The shop file still prints the bleed outside that line, and the outline is where it is cut. A single picture is not rearranged. A raster is stored for the preview when the server can read it. `clear_sheet` drops an older generated layout when a finished vector replaces it. The visible pattern editor lives only at `/print-lab`.
+- An AI, PDF, EPS, or SVG from the order form is stored on `design_vector_path`. That file is the authoritative production file. A raster is stored beside it when the container can read the format. Removing the picture sends `sheet_removed` and clears the stored design files. While a design file is uploading, the order form shows how much has been sent. Preparing the preview then counts pages as they are drawn, and placing the pieces fills the rest of the bar. Submitting the order shows the same kind of bar for the form upload.
+- Garment patterns live in `public/templates/*.json`. `scripts/build-garment-templates.mjs` regenerates them.
+- Product images uploaded from Manage Catalog are stored under `products/` on the same disk.
+
+---
+
+## 15. FILE STORAGE & MEDIA
+
+### Current Setup
+- `config/filesystems.php` — uses default `local` disk
+- Product images referenced by the `image_path` field
+- Design files stored via standard file upload (no disk configuration visible)
+- No S3/cloud storage configured in `.env.example`
+
+### Product Images
+- Mock data uses both local paths (`/products-images/...`) and Unsplash URLs
+- Product documents store `image_path`
+
+### Design Exports
+- Designer exports are JPEG/PNG data URLs
+- Stored in `sessionStorage` (client-side only)
+- When passed to `ShirtViewer` from a saved design, the image is the texture (`layout="full"`)
+- An image dropped on the order form is shown on the normal shirt preview. Trim color stays in component state and is not stored on the order.
+
+---
+
+## 16. BUILD SYSTEM & DEV WORKFLOW
+
+### Local development
+The whole stack runs in Docker. The files live on the Ubuntu filesystem at `/home/user/tailorease`, which is what makes page loads fast. On Windows, `C:\Users\USER\Herd\tailorease` is a directory symlink to `\\wsl.localhost\Ubuntu\home\user\tailorease`, so Cursor can keep opening that `C:\` path and every save writes the Ubuntu files. Docker Desktop's WSL integration must be on for Ubuntu. A real NTFS copy of the project, bind-mounted into Docker, makes every PHP and Vite file read cross a slow file share (Laravel boot took about 5 seconds per request).
+
+From a Windows terminal in that folder, start the stack with `dev.cmd` (it runs Compose inside Ubuntu). From an Ubuntu terminal, `docker compose up` in `/home/user/tailorease` does the same thing.
+
+```bash
+docker compose up --build
+docker compose exec app php artisan db:seed
+docker compose exec app php artisan test
+```
+
+- App: `http://localhost:8000` (PHP, queue listener, and Vite in one container)
+- The `app` container runs as UID/GID 1000 (the WSL user) with `HOME=/tmp`, so `vendor`, `node_modules`, logs, and Wayfinder output stay owned by you, not root.
+- Vite: port 5173, HMR host `localhost`, native file watching. `node_modules` is in the project folder (Linux builds of the native packages).
+- Inertia server rendering is off in this dev setup (`inertia({ ssr: false })` and `INERTIA_SSR_ENABLED` defaults to false).
+- The PHP dev server enables OPcache for CLI with `revalidate_freq=0` (`docker/php/Dockerfile`), so code changes show on the next request.
+- `.env` uses the container URI. Compose sets the same MongoDB settings, so the app always talks to the `mongodb` service.
+- MongoDB 8: `mongodb://localhost:27017` from the host, database `tailorease`
+- The container connection string is `mongodb://mongodb:27017/?replicaSet=rs0` (single-node replica set so Laravel transactions and `RefreshDatabase` work)
+- Seed once after the first boot. `docker compose up` migrates, and it does not seed on every start.
+
+`composer dev` is not the dev entry point. The `app` container runs the same three processes (bound to `0.0.0.0`) from its Compose command.
+
+### Build Pipeline
+1. **Vite** bundles `resources/css/app.css` + `resources/js/app.tsx`
+2. **Laravel Vite Plugin** handles Blade `@vite` directives
+3. **Inertia Vite Plugin** bundles the page component dynamically:
+   ```
+   resources/js/pages/{pageName}.tsx
+   ```
+4. **Wayfinder Plugin** generates `resources/js/routes/index.ts` with type-safe route helpers
+5. **Tailwind CSS Vite Plugin** processes CSS
+
+### Production Build
+```bash
+npm run build    # Vite production build
+composer install --no-dev --optimize-autoloader
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+### Code Quality
+```bash
+npm run lint              # ESLint --fix
+npm run lint:check        # ESLint check only
+npm run format            # Prettier --write
+npm run format:check      # Prettier check only
+npm run types:check       # TypeScript tsc --noEmit
+composer pint             # Laravel Pint (code style)
+composer phpstan          # Static analysis
+composer test             # Pest tests
+composer ci:check         # All checks combined
+```
+
+---
+
+## 17. TESTING & QUALITY
+
+### Test Framework
+- **Pest PHP** (v4) with Laravel plugin
+- Test directory: `tests/`
+- PHPUnit config: `phpunit.xml` (MongoDB database `tailorease_testing`, `RefreshDatabase` on feature tests). `tests/bootstrap.php` writes that database name into `$_SERVER` as well as `$_ENV`, because Docker Compose already sets `MONGODB_DATABASE=tailorease` and Laravel reads `$_SERVER` first. `tests/TestCase.php` purges the `mongodb` connection on `DatabaseRefreshed`, because `db:wipe` (run by `migrate:fresh` once the migrations collection exists) disconnects it and the MongoDB connection doesn't reconnect before `RefreshDatabase` starts its transaction.
+- Run tests inside the app container: `docker compose exec app php artisan test`
+
+### Static Analysis
+- **Larastan** (PHPStan for Laravel) — config in `phpstan.neon`
+- **TypeScript** strict checking via `tsc --noEmit`
+
+### Code Style
+- **Laravel Pint** for PHP (PSR-12 based)
+- **Prettier** for JS/TS/CSS/JSON
+- **ESLint** with React, import, TypeScript plugins
+
+### CI
+GitHub Actions workflow exists in `.github/` (not fully explored, but `composer ci:check` is the local equivalent).
+
+---
+
+## 18. KNOWN ISSUES & QUIRKS
+
+1. **`resources/mockdata.ts` is still in the repo.** Catalog, orders, reports, notifications, and the designer sticker library no longer read it. A leftover file can still be imported by an old component.
+
+2. **Duplicate `STATUS_CONFIG`:** Still defined in more than one page. Shared status labels are not a single module yet.
+
+3. **Duplicate `CalendarPicker`:** Still defined inside `OrderForm.tsx` rather than a shared component.
+
+4. **Payments are records, not a card charge.** Checkout shows a card or online-banking form, but the browser posts only `kind` (`deposit` or `balance`) and writes a `payments` document. Card numbers are not sent or stored. There is no Stripe or other gateway. Only the customer who owns the order can open checkout.
+
+5. **Notifications are not live.** They are written when an order, payment, or message changes, and the next page visit shows the ones for the current role. The order thread polls for new messages. There is no websocket. WhatsApp is not integrated.
+
+6. **Fortify settings routes mixed with custom routes:** `routes/settings.php` is required from `routes/web.php` but uses a different middleware structure.
+
+7. **The first Pest test in a process can fail** with `startSession() on null` while MongoDB is opening the client for `RefreshDatabase`. The following tests in that process pass. This was already true of `DashboardTest`.
+
+8. **The pattern editor is only on `/print-lab`.** The order form shows the shirt preview. A normal picture uses the GLB UVs. A print file made of separate pieces is split for that preview only: the deeper neck curve is the front, the flatter panel is the back, and a sleeve piece, recognised by its shoulder cap even on a later page, goes on the two sleeve slots. The left sleeve and the right sleeve are separate. A design that has only one sleeve placement is drawn on both. Only the `FABRIC 2` mesh receives a sleeve print; the body mesh is never a sleeve. The body panel keeps its curved armhole and side stripe instead of being stretched into a rectangle. The mockup keeps the art inside the cut line and drops the page and the bleed outside it. The shop file still prints that bleed, and the outline is the cut. The shop still receives the original file when one was uploaded. On `/print-lab`, a sheet layout is painted into two fixed frames and projected: front faces take the left frame and back faces take the right frame. Curve handles move pixels inside a frame and leave the pattern outline in place. The outline is the authored template, not the mesh silhouette. Placket, buttons, and lining stay a solid trim color. A collar mesh uses the collar panel when that panel exists. In the lab, sleeve triangles stay on the body projection and only pick up a tint from the sleeve panels. `vneck_jersey.glb` has no separate collar mesh, so its neckband takes the body print. The shop SVG from the lab is in millimetres on the nominal size M panels. It is not a graded sewing block. An uploaded vector file, when present, is the file to print.
+
+---
+
+## 19. FUTURE EXTENSION POINTS
+
+### Recommended Improvements
+1. **Extract shared components:**
+   - `CalendarPicker` → `resources/js/components/shared/CalendarPicker.tsx`
+   - `STATUS_CONFIG` → `resources/js/constants/orderStatus.ts`
+   - `urgencyMeta()` → `resources/js/utils/dateUtils.ts`
+2. **Replace the deposit record with a payment gateway** when a merchant account exists. The checkout form is only a mock.
+3. **WhatsApp (or another outside channel) for order messages**, if in-app chat is not enough. The current thread is the working draft.
+4. **Add a role management UI** (roles are still set in the database or seeder)
+5. **Send email** for order confirmations and status changes
+6. **Add inventory counts** for products
+7. **Push notifications live** instead of showing them on the next visit
+
+---
+
+## APPENDIX: QUICK REFERENCE — WHERE IS X?
+
+### Controllers
+- Order CRUD: `app/Http/Controllers/OrderController.php`
+- Tailor operations: `app/Http/Controllers/TailorOrderController.php`
+- Settings: `app/Http/Controllers/Settings/ProfileController.php`, `SecurityController.php`
+
+### Models
+- User: `app/Models/User.php`
+- Order: `app/Models/Order.php`
+- Product: `app/Models/Product.php`
+- Passkey: `app/Models/Passkey.php`
+
+### Migrations
+- Users: `database/migrations/0001_01_01_000000_create_users_table.php`
+- Orders: `database/migrations/2026_06_17_000001_create_orders_table.php`
+- Products: `database/migrations/2026_06_21_035321_create_products_table.php`
+- Passkeys: `database/migrations/2024_01_01_000000_create_passkeys_table.php`
+
+### Key Frontend Files
+- App bootstrap: `resources/js/app.tsx`
+- Main router/dashboard: `resources/js/pages/CustomerDashboard.tsx`
+- Order form: `resources/js/pages/OrderForm.tsx`
+- Designer: `resources/js/pages/DesignerPage.tsx`
+- Designer hook: `resources/js/hooks/use-designer.ts`
+- Designer types: `resources/js/types/designer.ts`
+- Designer CSS: `resources/css/designer.css`
+- Mock data: `resources/mockdata.ts`
+- Route helpers: `resources/js/routes/index.ts`
+
+### Configuration
+- Fortify features: `config/fortify.php`
+- Inertia: `config/inertia.php`
+- Vite: `vite.config.ts`
+- TypeScript: `tsconfig.json`
+- ESLint: `eslint.config.js`
+- Prettier: `.prettierrc`
+
+---
+
+*End of SYSTEM_CONTEXT.md. Update this document whenever system architecture, data models, routing, or key business logic changes.*

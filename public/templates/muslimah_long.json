@@ -1,0 +1,57 @@
+{
+  "id": "muslimah_long",
+  "label": "Muslimah",
+  "modelPath": "/models/muslimah_long.glb",
+  "size": "M",
+  "note": "Nominal adult pattern for placement and the print layout. It is not a graded sewing block.",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "widthMm": 640,
+      "heightMm": 920,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 44.8 920 L 32 294.4 C 60.8 230 115.2 138 128 36.8 L 240 55.2 Q 320 103.2 400 55.2 L 512 36.8 C 524.8 138 579.2 230 608 294.4 L 595.2 920 Z",
+      "preview": {
+        "target": "atlasLeft"
+      }
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "widthMm": 640,
+      "heightMm": 920,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 44.8 920 L 32 294.4 C 60.8 230 115.2 138 128 36.8 L 246.4 55.2 Q 320 91.2 393.6 55.2 L 512 36.8 C 524.8 138 579.2 230 608 294.4 L 595.2 920 Z",
+      "preview": {
+        "target": "atlasRight"
+      }
+    },
+    {
+      "id": "sleeve_left",
+      "label": "Left sleeve",
+      "widthMm": 400,
+      "heightMm": 740,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 64 740 L 28 340.4 C 4 222 96 118.4 200 11.1 C 304 118.4 396 222 372 340.4 L 336 740 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "sleeve_right",
+      "label": "Right sleeve",
+      "widthMm": 400,
+      "heightMm": 740,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 64 740 L 28 340.4 C 4 222 96 118.4 200 11.1 C 304 118.4 396 222 372 340.4 L 336 740 Z",
+      "preview": {
+        "target": "none"
+      }
+    }
+  ]
+}

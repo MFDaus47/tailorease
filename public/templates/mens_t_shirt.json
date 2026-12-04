@@ -1,0 +1,57 @@
+{
+  "id": "mens_t_shirt",
+  "label": "Mens t-shirt",
+  "modelPath": "/models/mens_t_shirt.glb",
+  "size": "M",
+  "note": "Nominal adult pattern for placement and the print layout. It is not a graded sewing block.",
+  "panels": [
+    {
+      "id": "front",
+      "label": "Front",
+      "widthMm": 560,
+      "heightMm": 740,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 39.2 740 L 28 236.8 C 53.2 185 100.8 111 112 29.6 L 190 44.4 Q 280 124.4 370 44.4 L 448 29.6 C 459.2 111 506.8 185 532 236.8 L 520.8 740 Z",
+      "preview": {
+        "target": "atlasLeft"
+      }
+    },
+    {
+      "id": "back",
+      "label": "Back",
+      "widthMm": 560,
+      "heightMm": 740,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 39.2 740 L 28 236.8 C 53.2 185 100.8 111 112 29.6 L 197.2 44.4 Q 280 80.4 362.8 44.4 L 448 29.6 C 459.2 111 506.8 185 532 236.8 L 520.8 740 Z",
+      "preview": {
+        "target": "atlasRight"
+      }
+    },
+    {
+      "id": "sleeve_left",
+      "label": "Left sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    },
+    {
+      "id": "sleeve_right",
+      "label": "Right sleeve",
+      "widthMm": 440,
+      "heightMm": 250,
+      "bleedMm": 10,
+      "safeMm": 12,
+      "outline": "M 70.4 250 L 30.8 115 C 4.4 75 105.6 40 220 3.8 C 334.4 40 435.6 75 409.2 115 L 369.6 250 Z",
+      "preview": {
+        "target": "none"
+      }
+    }
+  ]
+}
