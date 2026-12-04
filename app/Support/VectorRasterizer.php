@@ -19,9 +19,10 @@ class VectorRasterizer
     {
         set_time_limit(300);
 
-        $extension = strtolower($file->getClientOriginalExtension());
+        // What the file is comes from its bytes. An .ai is a PDF or PostScript file underneath.
+        $extension = UploadKind::detect((string) $file->getRealPath());
 
-        if (! in_array($extension, ['ai', 'pdf', 'eps', 'svg'], true)) {
+        if (! in_array($extension, ['pdf', 'eps', 'svg'], true)) {
             throw new \RuntimeException('Upload an AI, PDF, EPS, or SVG file.');
         }
 

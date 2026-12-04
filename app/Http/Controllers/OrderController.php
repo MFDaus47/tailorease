@@ -11,7 +11,9 @@ use App\Models\Product;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
+use App\Rules\IsUploadKind;
 use App\Support\PaymentFormatter;
+use App\Support\UploadKind;
 use App\Support\VectorRasterizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -143,7 +146,7 @@ class OrderController extends Controller
     public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:307200'],
+            'file' => ['required', 'file', 'max:51200', new IsUploadKind(['pdf', 'eps', 'svg'])],
         ]);
 
         $file = $request->file('file');
@@ -438,7 +441,8 @@ class OrderController extends Controller
 
     private function storePublic(UploadedFile $file): string
     {
-        return '/storage/'.$file->store('designs', 'public');
+        // A server-made name and the extension of what the file really is.
+        return '/storage/'.$file->storeAs('designs', Str::uuid().'.'.UploadKind::extensionFor($file), 'public');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile

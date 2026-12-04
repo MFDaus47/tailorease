@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,9 +40,9 @@ class DesignController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'product_type' => ['required', 'string', 'max:50'],
             'shirt_color' => ['required', 'string', 'max:20'],
-            'elements' => ['required', 'array'],
+            'elements' => ['required', 'array', 'max:500'],
             'production' => ['nullable', 'array'],
-            'preview' => ['required', 'string'],
+            'preview' => ['required', 'string', 'max:4400000'],
             'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
             'print_svg' => ['nullable', 'string', 'max:2000000'],
             'order_id' => ['nullable', 'string'],
@@ -127,13 +128,24 @@ class DesignController extends Controller
     private function storePreview(string $dataUrl): string
     {
         if (! preg_match('#^data:image/(png|jpeg|jpg);base64,#', $dataUrl, $matches)) {
-            abort(422, 'Preview must be a PNG or JPEG.');
+            throw ValidationException::withMessages(['preview' => 'Preview must be a PNG or JPEG.']);
         }
 
         $raw = base64_decode(substr($dataUrl, (int) strpos($dataUrl, ',') + 1), true);
 
         if ($raw === false) {
-            abort(422, 'Preview could not be read.');
+            throw ValidationException::withMessages(['preview' => 'Preview could not be read.']);
+        }
+
+        if (strlen($raw) > 3 * 1024 * 1024) {
+            throw ValidationException::withMessages(['preview' => 'Preview is larger than 3 MB.']);
+        }
+
+        // It has to be a picture of the kind it says, not just text with an image header on the front.
+        $info = @getimagesizefromstring($raw);
+
+        if ($info === false || ! in_array($info['mime'], ['image/png', 'image/jpeg'], true)) {
+            throw ValidationException::withMessages(['preview' => 'Preview must be a PNG or JPEG.']);
         }
 
         $extension = $matches[1] === 'png' ? 'png' : 'jpg';

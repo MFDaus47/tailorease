@@ -30,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            // The vector preview asks for ndjson so it can show progress, and still needs a readable JSON error.
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson() || str_contains((string) $request->header('Accept'), 'ndjson'),
         );
     })->create();

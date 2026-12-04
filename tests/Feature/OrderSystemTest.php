@@ -219,11 +219,11 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
     $this->actingAs($customer)
         ->post(route('orders.store'), orderPayload($product) + [
             'has_design' => true,
-            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
-            'design_source' => UploadedFile::fake()->create('source.png', 30, 'image/png'),
-            'design_print' => UploadedFile::fake()->create('print.svg', 2, 'image/svg+xml'),
-            'design_front' => UploadedFile::fake()->create('front-piece.png', 20, 'image/png'),
-            'design_back' => UploadedFile::fake()->create('back-piece.png', 20, 'image/png'),
+            'design_file' => pngFile('print-frame.png'),
+            'design_source' => pngFile('source.png'),
+            'design_print' => svgFile('print.svg'),
+            'design_front' => pngFile('front-piece.png'),
+            'design_back' => pngFile('back-piece.png'),
             'design_model_path' => '/models/vneck_jersey.glb',
             'design_edit' => json_encode([
                 'crop' => true,
@@ -291,9 +291,9 @@ test('a vector upload is stored as the authoritative print file', function () {
     $this->actingAs($customer)
         ->post(route('orders.store'), orderPayload($product) + [
             'has_design' => true,
-            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
+            'design_file' => pngFile('print-frame.png'),
             'design_vector' => UploadedFile::fake()->createWithContent('jersey.svg', $svg),
-            'design_print' => UploadedFile::fake()->create('layout.svg', 2, 'image/svg+xml'),
+            'design_print' => svgFile('layout.svg'),
             'design_model_path' => '/models/vneck_jersey.glb',
             'design_doc' => json_encode([
                 'version' => 1,
@@ -308,8 +308,8 @@ test('a vector upload is stored as the authoritative print file', function () {
             ]),
             'design_panel_labels' => json_encode(['front' => 'Front', 'sleeve_left' => 'Left sleeve']),
             'design_panels' => [
-                'front' => UploadedFile::fake()->create('front.svg', 2, 'image/svg+xml'),
-                'sleeve_left' => UploadedFile::fake()->create('sleeve.svg', 2, 'image/svg+xml'),
+                'front' => svgFile('front.svg'),
+                'sleeve_left' => svgFile('sleeve.svg'),
             ],
         ])
         ->assertRedirect(route('my-orders'));
@@ -345,10 +345,10 @@ test('a studio design replaces an uploaded sheet and brings its own print layout
     $this->actingAs($customer)
         ->post(route('orders.store'), orderPayload($product) + [
             'has_design' => true,
-            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
-            'design_print' => UploadedFile::fake()->create('layout.svg', 2, 'image/svg+xml'),
-            'design_front' => UploadedFile::fake()->create('front.png', 2, 'image/png'),
-            'design_back' => UploadedFile::fake()->create('back.png', 2, 'image/png'),
+            'design_file' => pngFile('print-frame.png'),
+            'design_print' => svgFile('layout.svg'),
+            'design_front' => pngFile('front.png'),
+            'design_back' => pngFile('back.png'),
             'design_model_path' => '/models/polo.glb',
         ])
         ->assertRedirect(route('my-orders'));

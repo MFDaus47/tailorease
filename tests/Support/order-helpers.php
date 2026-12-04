@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Product;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 function numbersProduct(): Product
@@ -56,4 +57,36 @@ function pricingPayload(array $items, array $extra = []): array
 function pricedItem(Product $product, array $sizes): array
 {
     return ['product_id' => (string) $product->id, 'sizes' => $sizes];
+}
+
+/** A real file on disk, so validation sees the real bytes and the name the browser sent. */
+function upload(string $name, string $bytes): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'up');
+    file_put_contents($path, $bytes);
+
+    return new UploadedFile($path, $name, null, null, true);
+}
+
+/** A 1x1 PNG. `$padKb` adds trailing bytes to reach a size without changing what the file is. */
+function pngFile(string $name = 'art.png', int $padKb = 0): UploadedFile
+{
+    return upload($name, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==').str_repeat("\0", $padKb * 1024));
+}
+
+function svgFile(string $name = 'layout.svg'): UploadedFile
+{
+    return upload($name, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>');
+}
+
+/** A file that starts with `$header` and is `$kb` KB long, made sparse so it costs no memory. */
+function bigFile(string $name, string $header, int $kb): UploadedFile
+{
+    $path = tempnam(sys_get_temp_dir(), 'big');
+    $handle = fopen($path, 'wb');
+    fwrite($handle, $header);
+    ftruncate($handle, $kb * 1024);
+    fclose($handle);
+
+    return new UploadedFile($path, $name, null, null, true);
 }

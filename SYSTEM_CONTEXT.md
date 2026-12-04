@@ -301,13 +301,13 @@ Validates order creation/update. `OrderController::payload()` prices the items w
 - `notes` — nullable string, max 2000
 - `order_name` — nullable string, max 80
 - `has_design` — boolean, accepted but ignored: the server sets it from the stored design paths
-- `design_file` — nullable file, max 300MB. For a sheet image this is the painted frame
-- `design_source` — nullable file, max 300MB, the original picture or the raster used to place a vector
-- `design_print`, `design_front`, `design_back` — nullable files, max 300MB. The layout SVG and the front and back cut PNGs
-- `design_vector` — nullable file, max 300MB. An uploaded AI, PDF, EPS, or SVG. Stored as the authoritative shop file. `POST /designs/rasterize` draws up to eight pages for the shirt preview. A sleeve is chosen by its shoulder-cap shape on any of those pages. PHP allows the request up to 320MB.
+- `design_file` — nullable PNG, JPG or WebP, max 15MB. For a sheet image this is the painted frame
+- `design_source` — nullable PNG, JPG or WebP, max 15MB, the original picture or the raster used to place a vector
+- `design_print` — nullable SVG, max 5MB, the layout. `design_front`, `design_back` — nullable PNG, JPG or WebP, max 15MB, the front and back cut pieces
+- `design_vector` — nullable PDF, AI, EPS or SVG, max 50MB. An uploaded AI, PDF, EPS, or SVG. Stored as the authoritative shop file. `POST /designs/rasterize` draws up to eight pages for the shirt preview. A sleeve is chosen by its shoulder-cap shape on any of those pages. PHP allows a request up to 100MB (`upload_max_filesize=60M`, `post_max_size=100M`, `memory_limit=512M`, `max_execution_time=60`; set in `docker/php/Dockerfile` and the compose `artisan serve` command).
 - `design_edit` — nullable JSON string of the front/back slice
 - `design_doc` — nullable JSON string of the production document
-- `design_panels` — nullable array of per-panel SVG files, keys such as `front` and `sleeve_left`
+- `design_panels` — nullable array of per-panel SVG or PNG files, max 5MB each, keys such as `front` and `sleeve_left`
 - `design_panel_labels` — nullable JSON map of panel id to label
 - `design_model_path` — nullable path under `/models/*.glb`
 - `sheet_removed` — nullable boolean. Clears the stored design files when the picture is removed
@@ -906,8 +906,16 @@ The order page thread aligns each bubble to the person viewing it. While that pa
 ### Current Setup
 - `config/filesystems.php` — uses default `local` disk
 - Product images referenced by the `image_path` field
-- Design files stored via standard file upload (no disk configuration visible)
+- Design files are stored on the `public` disk under `designs/` (moving them to a private disk is open, see Upload Rules)
 - No S3/cloud storage configured in `.env.example`
+
+### Upload Rules
+- **A file is what its bytes say.** `App\Support\UploadKind::detect()` reads magic bytes: PNG, JPEG, WebP, PDF (`%PDF-` in the first 1 KB), EPS (`%!PS` or the DOS EPS header), and SVG (well-formed XML whose root is `svg`, with no `<!ENTITY`). The browser's claimed type and the file name are ignored. `App\Rules\IsUploadKind` is the validation rule; each order field lists the kinds it takes (above). HTML, PHP, programs, or HTML renamed `.svg` or `.ai` fail with a 422 and nothing is stored.
+- **Server-made names.** `OrderController::storePublic()` names a file `designs/{uuid}.{ext}` where the extension is the detected kind. An `.ai` that is really a PDF or PostScript file keeps `.ai`.
+- `VectorRasterizer` also decides the file kind from its bytes, not from the client extension.
+- **Designer saves** (`DesignController::store`): `elements` up to 500; `preview` up to 3 MB decoded and checked with `getimagesizefromstring` to be a real PNG or JPEG. Failures are validation errors on `preview`.
+- **JSON errors.** `bootstrap/app.php` renders JSON errors for `api/*`, for requests that expect JSON, and for requests that ask for `application/x-ndjson` (the vector preview, which needs a readable 422 message).
+- Not done yet (rest of P0-5): SVG sanitising, the private disk with an authorised file route, and rasterizer throttling, locking and timeouts.
 
 ### Product Images
 - Mock data uses both local paths (`/products-images/...`) and Unsplash URLs

@@ -37,11 +37,11 @@ RUN printf '%s\n' \
         'opcache.revalidate_freq=0' \
         > /usr/local/etc/php/conf.d/opcache.ini \
     && printf '%s\n' \
-        'upload_max_filesize=320M' \
-        'post_max_size=320M' \
-        'memory_limit=1024M' \
-        'max_execution_time=300' \
-        'max_input_time=300' \
+        'upload_max_filesize=60M' \
+        'post_max_size=100M' \
+        'memory_limit=512M' \
+        'max_execution_time=60' \
+        'max_input_time=60' \
         > /usr/local/etc/php/conf.d/uploads.ini
 
 WORKDIR /var/www/html
