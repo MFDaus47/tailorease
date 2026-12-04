@@ -34,3 +34,5 @@ yarn-error.log
 /public/models/collared_retro2.glb
 /public/templates/collared_retro2.json
 *Zone.Identifier
+
+/tailorease_db

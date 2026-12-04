@@ -150,7 +150,6 @@ tailorease/
 │   │   └── designer.css         # Designer-specific dark-theme CSS (1328 lines)
 │   ├── js/
 │   │   ├── app.tsx              # Inertia app bootstrap
-│   │   ├── mockdata.ts          # Frontend mock data (products, orders, categories)
 │   │   ├── actions/             # Client-side action creators
 │   │   ├── assets/              # Images, fonts, etc.
 │   │   ├── components/          # Reusable React components
@@ -343,7 +342,6 @@ Validates order creation/update. `OrderController::payload()` prices the items w
 |--------|------|---------|
 | `MainLayout` | `layouts/main-layout.tsx` | Sidebar + Header + content area |
 | `AuthLayout` | `layouts/auth-layout.tsx` | Auth pages layout |
-| `AppLayout` | `layouts/app-layout.tsx` | Settings layout wrapper (with breadcrumbs) |
 | `SettingsLayout` | `layouts/settings/` | Settings sub-layouts |
 
 The shell is a fixed-height row. The sidebar stays in place. The content column is the only region that scrolls, and it does not widen the page.
@@ -351,7 +349,7 @@ The shell is a fixed-height row. The sidebar stays in place. The content column 
 ### MainLayout Structure
 ```
 ┌──────────────────────────────────────────────┐
-│  Header (app-header.tsx / NewHeader)          │
+│  Header (NewHeader)                           │
 ├──────────┬───────────────────────────────────┤
 │  Sidebar │  Content Area (children)           │
 │          │  ┌─────────────────────────────┐  │
@@ -1022,7 +1020,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 
 ## 18. KNOWN ISSUES & QUIRKS
 
-1. **`resources/mockdata.ts` is still in the repo.** Catalog, orders, reports, notifications, and the designer sticker library no longer read it. A leftover file can still be imported by an old component.
+1. **Repo leftovers were removed (P1-16):** `mockdata.ts`, the committed SQLite file `tailorease_db`, `pnpm-workspace.yaml` (npm is the package manager), the unused starter-kit shell (`app-layout`, `app-header`, `app-sidebar`, `nav-*`, `breadcrumbs`, `user-info`, `user-menu-content`, `app-logo`, `layouts/app/*`) and the dead `DashboardLayout.tsx`. The shadcn `components/ui/*` kit and the alternate auth layouts are still there, unused.
 
 2. **Duplicate `STATUS_CONFIG`:** Still defined in more than one page. Shared status labels are not a single module yet.
 
@@ -1083,7 +1081,6 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 - Designer hook: `resources/js/hooks/use-designer.ts`
 - Designer types: `resources/js/types/designer.ts`
 - Designer CSS: `resources/css/designer.css`
-- Mock data: `resources/mockdata.ts`
 - Route helpers: `resources/js/routes/index.ts`
 
 ### Configuration

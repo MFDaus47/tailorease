@@ -11,7 +11,6 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StickerController;
 use App\Http\Controllers\TailorOrderController;
 use Illuminate\Support\Facades\Route;
-use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 
 Route::inertia('/', 'welcome')->name('home');
 
@@ -42,8 +41,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
     Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
     Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->middleware('throttle:rasterize')->name('designs.rasterize');
-
-    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 
     Route::middleware('tailor')->group(function () {
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');

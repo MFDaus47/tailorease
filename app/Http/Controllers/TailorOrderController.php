@@ -235,7 +235,7 @@ class TailorOrderController extends Controller
 
         Notifier::to(
             (string) $order->customer_id,
-            $order->status === 'rejected' ? 'order' : 'order',
+            'order',
             'Order '.$status,
             $body,
             (string) $order->id,
