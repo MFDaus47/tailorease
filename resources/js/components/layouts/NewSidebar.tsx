@@ -1,5 +1,5 @@
 import { usePage, router } from '@inertiajs/react';
-import { LayoutDashboard, ShoppingBag, Package, Bell, Inbox, List, Layers, Tag, BarChart2, Settings, Scissors } from "lucide-react";
+import { LayoutDashboard, ShoppingBag, Package, Bell, Inbox, List, Layers, Tag, BarChart2, Settings, Scissors, CreditCard } from "lucide-react";
 import type { View } from '@/types';
 
 type SidebarItemData = {
@@ -22,6 +22,7 @@ const tailorItems: SidebarItemData[] = [
     { view: "incoming" as View, path: "/incoming", icon: <Inbox size={17} />, label: "Incoming Orders" },
     { view: "all-orders" as View, path: "/all-orders", icon: <List size={17} />, label: "All Orders" },
     { view: "kanban" as View, path: "/kanban", icon: <Layers size={17} />, label: "Production Board" },
+    { view: "payments" as View, path: "/payments", icon: <CreditCard size={17} />, label: "Payments to Verify" },
     { view: "manage-catalog" as View, path: "/manage-catalog", icon: <Tag size={17} />, label: "Manage Catalog" },
     { view: "reports" as View, path: "/reports", icon: <BarChart2 size={17} />, label: "Reports" },
     { view: "notifications" as View, path: "/notifications", icon: <Bell size={17} />, label: "Notifications" },

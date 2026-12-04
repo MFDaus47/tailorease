@@ -48,7 +48,6 @@ return new class extends Migration
                 ['active_key' => 1],
                 options: ['unique' => true, 'partialFilterExpression' => ['active_key' => ['$type' => 'string']]],
             );
-            $collection->index('status');
         });
     }
 
@@ -56,7 +55,6 @@ return new class extends Migration
     {
         Schema::table('payments', function (Blueprint $collection) {
             $collection->dropIndex('active_key_1');
-            $collection->dropIndex('status_1');
         });
     }
 };

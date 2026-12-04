@@ -320,3 +320,77 @@ test('payments made before verification existed become verified legacy payments'
         ->and($rows->pluck('submitted_by')->unique()->all())->toBe(['u1'])
         ->and($rows->pluck('active_key')->filter()->count())->toBe(1);
 });
+
+test('the balance is the total less what has been verified', function () {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->ready()->create();
+    // A deposit that was verified for less than the order's own deposit figure.
+    Payment::factory()->create(['order_id' => (string) $order->id, 'kind' => 'deposit', 'amount_sen' => 1000]);
+
+    $this->actingAs($customer)
+        ->post(route('orders.payments.store', $order), ['kind' => 'balance', 'method' => 'cash'])
+        ->assertRedirect(route('orders.payment-success', $order));
+
+    expect(Payment::query()->where('kind', 'balance')->firstOrFail()->amount_sen)->toBe($order->total_sen - 1000);
+});
+
+test('an order that is fully paid takes no more payments', function () {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->ready()->create();
+    Payment::factory()->create(['order_id' => (string) $order->id, 'kind' => 'deposit', 'amount_sen' => $order->total_sen]);
+
+    $this->actingAs($customer)
+        ->post(route('orders.payments.store', $order), ['kind' => 'balance', 'method' => 'cash'])
+        ->assertRedirect(route('orders.payment-failed', $order));
+
+    expect(Payment::query()->where('kind', 'balance')->count())->toBe(0);
+});
+
+test('a tailor can record cash at the shop and it counts at once', function () {
+    $customer = User::factory()->create();
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+
+    $this->actingAs($customer)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertForbidden();
+
+    $this->actingAs($tailor)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertRedirect();
+
+    $payment = Payment::query()->firstOrFail();
+
+    expect($payment->method)->toBe('cash')
+        ->and($payment->status)->toBe('verified')
+        ->and($payment->amount_sen)->toBe($order->deposit_sen)
+        ->and($payment->verified_by)->toBe((string) $tailor->id)
+        ->and($order->fresh()->status)->toBe('deposit_paid');
+
+    $this->actingAs($tailor)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertRedirect()->assertSessionHas('error');
+    expect(Payment::query()->count())->toBe(1);
+});
+
+test('tailors get a list of payments waiting to be verified', function () {
+    $customer = User::factory()->create();
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+    Payment::factory()->pending()->create(['order_id' => (string) $order->id, 'amount_sen' => $order->deposit_sen]);
+    Payment::factory()->create(['order_id' => (string) Order::factory()->create()->id]);
+
+    $this->actingAs($customer)->get(route('payments.index'))->assertForbidden();
+
+    $this->actingAs($tailor)
+        ->get(route('payments.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('PaymentsToVerify')
+            ->has('payments', 1)
+            ->where('payments.0.orderId', (string) $order->id)
+            ->where('payments.0.orderNumber', $order->number)
+            ->where('payments.0.status', 'pending'));
+});
+
+test('payments are indexed by order and status', function () {
+    $keys = collect(iterator_to_array(DB::connection('mongodb')->getCollection('payments')->listIndexes()))
+        ->map(fn ($index) => array_keys((array) $index['key']))
+        ->all();
+
+    expect($keys)->toContain(['order_id', 'status'])->toContain(['status', 'created_at']);
+});

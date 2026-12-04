@@ -47,6 +47,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');
         Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
         Route::post('all-orders/{order}/status', [TailorOrderController::class, 'updateStatus'])->name('all-orders.update-status');
+        Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
         Route::post('payments/{payment}/verify', [PaymentController::class, 'verify'])->name('payments.verify');
         Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
         Route::get('all-orders/export', [TailorOrderController::class, 'export'])->name('all-orders.export');

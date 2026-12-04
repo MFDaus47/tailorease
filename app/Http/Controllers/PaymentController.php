@@ -32,6 +32,7 @@ class PaymentController extends Controller
         return Inertia::render('Checkout', [
             'order' => OrderFormatter::forCustomer($order),
             'kind' => $kind,
+            'amount' => $kind ? Money::toRm($this->amountFor($order, $kind)) : 0,
             'methods' => config('payment.methods'),
             'instructions' => config('payment.instructions'),
             'pending' => $pending ? PaymentFormatter::present($pending) : null,
@@ -50,16 +51,8 @@ class PaymentController extends Controller
         ]);
         $kind = $data['kind'];
 
-        if ($kind === 'deposit' && $order->status !== 'accepted') {
-            return $this->redirectFailed($order, 'The deposit can be paid after the tailor accepts the order.');
-        }
-
-        if ($kind === 'balance' && $order->status !== 'ready') {
-            return $this->redirectFailed($order, 'The balance can be paid when the order is ready.');
-        }
-
-        if ($this->livePayment($order, $kind)) {
-            return $this->redirectFailed($order, 'A payment for this is already waiting for the tailor or has been verified.');
+        if ($problem = $this->problem($order, $kind)) {
+            return $this->redirectFailed($order, $problem);
         }
 
         $receiptPath = $request->file('receipt')?->store('payment-receipts', 'local');
@@ -70,7 +63,7 @@ class PaymentController extends Controller
                 'kind' => $kind,
                 'method' => $data['method'],
                 // Always the server's figure. The customer cannot choose what they owe.
-                'amount_sen' => $kind === 'deposit' ? (int) $order->deposit_sen : (int) $order->remaining_balance_sen,
+                'amount_sen' => $this->amountFor($order, $kind),
                 'status' => Payment::PENDING,
                 'reference' => $data['method'] === 'cash' ? null : ($data['reference'] ?? null),
                 'receipt_path' => $receiptPath ?: null,
@@ -109,6 +102,85 @@ class PaymentController extends Controller
         return redirect()
             ->route('orders.payment-success', $order)
             ->with('payment', ['kind' => $kind, 'amount' => Money::toRm((int) $payment->amount_sen)]);
+    }
+
+    /**
+     * A tailor records money handed over at the shop. It counts at once.
+     */
+    public function record(Request $request, Order $order): RedirectResponse
+    {
+        $kind = $request->validate(['kind' => ['required', 'in:deposit,balance']])['kind'];
+        $order = Order::with('customer')->findOrFail($order->id);
+
+        if ($problem = $this->problem($order, $kind)) {
+            return back()->with('error', $problem);
+        }
+
+        try {
+            $payment = Payment::create([
+                'order_id' => (string) $order->id,
+                'kind' => $kind,
+                'method' => 'cash',
+                'amount_sen' => $this->amountFor($order, $kind),
+                'status' => Payment::VERIFIED,
+                'submitted_by' => (string) $request->user()->id,
+                'verified_by' => (string) $request->user()->id,
+                'verified_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            if (! str_contains($e->getMessage(), 'E11000')) {
+                throw $e;
+            }
+
+            return back()->with('error', 'A payment for this is already waiting or has been verified.');
+        }
+
+        if ($kind === 'deposit') {
+            try {
+                $order->transitionTo('deposit_paid', $request->user(), 'Deposit received in cash');
+            } catch (\Throwable $e) {
+                $payment->delete();
+
+                throw $e;
+            }
+        }
+
+        $label = ucfirst($kind);
+        Notifier::to(
+            (string) $order->customer_id,
+            'payment',
+            "{$label} received",
+            "Your {$kind} of ".Money::format((int) $payment->amount_sen).' for '.($order->number ?: 'your order').' was received in cash.',
+            (string) $order->id,
+        );
+
+        return back()->with('success', "{$label} recorded.");
+    }
+
+    /**
+     * Every payment still waiting for a tailor, oldest first.
+     */
+    public function index(): Response
+    {
+        $payments = Payment::query()->where('status', Payment::PENDING)->orderBy('created_at')->get();
+        $orders = Order::with('customer')->whereIn('_id', $payments->pluck('order_id')->all())->get()->keyBy(fn (Order $order) => (string) $order->id);
+
+        return Inertia::render('PaymentsToVerify', [
+            'payments' => $payments
+                ->filter(fn (Payment $payment) => $orders->has((string) $payment->order_id))
+                ->map(function (Payment $payment) use ($orders) {
+                    $order = $orders[(string) $payment->order_id];
+
+                    return [
+                        ...PaymentFormatter::present($payment),
+                        'orderId' => (string) $order->id,
+                        'orderNumber' => (string) $order->number,
+                        'customer' => $order->customer?->name ?? 'Unknown Customer',
+                    ];
+                })
+                ->values()
+                ->all(),
+        ]);
     }
 
     public function verify(Request $request, Payment $payment): RedirectResponse
@@ -245,6 +317,46 @@ class PaymentController extends Controller
             'ready' => 'balance',
             default => null,
         };
+    }
+
+    /**
+     * What the customer owes for this kind: the deposit, or the total less what a tailor
+     * has verified so far. Never negative.
+     */
+    private function amountFor(Order $order, string $kind): int
+    {
+        if ($kind === 'deposit') {
+            return (int) $order->deposit_sen;
+        }
+
+        $verified = (int) Payment::query()
+            ->where('order_id', (string) $order->id)
+            ->where('status', Payment::VERIFIED)
+            ->sum('amount_sen');
+
+        return max((int) $order->total_sen - $verified, 0);
+    }
+
+    /** Why a payment of this kind cannot be taken right now, or null when it can. */
+    private function problem(Order $order, string $kind): ?string
+    {
+        if ($kind === 'deposit' && $order->status !== 'accepted') {
+            return 'The deposit can be paid after the tailor accepts the order.';
+        }
+
+        if ($kind === 'balance' && $order->status !== 'ready') {
+            return 'The balance can be paid when the order is ready.';
+        }
+
+        if ($this->livePayment($order, $kind)) {
+            return 'A payment for this is already waiting for the tailor or has been verified.';
+        }
+
+        if ($this->amountFor($order, $kind) <= 0) {
+            return 'Nothing is left to pay on this order.';
+        }
+
+        return null;
     }
 
     private function livePayment(Order $order, string $kind): ?Payment

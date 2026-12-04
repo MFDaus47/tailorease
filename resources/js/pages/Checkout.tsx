@@ -27,15 +27,15 @@ type Instructions = {
 type Props = {
     order: Order;
     kind: 'deposit' | 'balance' | null;
+    amount: number;
     methods: string[];
     instructions: Instructions;
     pending: Payment | null;
     errors?: Record<string, string>;
 };
 
-export default function Checkout({ order, kind, methods, instructions, pending, errors = {} }: Props) {
+export default function Checkout({ order, kind, amount, methods, instructions, pending, errors = {} }: Props) {
     const root = useRef<HTMLDivElement>(null);
-    const amount = kind === 'balance' ? order.remaining : order.deposit;
     const [method, setMethod] = useState(methods[0] ?? 'bank_transfer');
     const [reference, setReference] = useState('');
     const [receipt, setReceipt] = useState<File | null>(null);

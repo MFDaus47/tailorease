@@ -735,6 +735,10 @@ class OrderController extends Controller
             'canPayDeposit' => $owns && ! $isTailor && $status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'),
             'canPayBalance' => $owns && ! $isTailor && $status === 'ready' && ! $this->hasLivePayment($order, 'balance'),
             'canVerifyPayments' => $isTailor,
+            'canRecordCash' => $isTailor && (
+                ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'))
+                || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
+            ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
         ];
     }

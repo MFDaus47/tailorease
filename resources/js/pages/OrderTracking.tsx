@@ -84,6 +84,7 @@ type Viewer = {
     canPayDeposit: boolean;
     canPayBalance: boolean;
     canVerifyPayments: boolean;
+    canRecordCash: boolean;
     canEdit: boolean;
 };
 
@@ -249,6 +250,14 @@ export default function OrderTracking() {
         });
     };
 
+    const recordCash = () => {
+        const kind = order.status === 'ready' ? 'balance' : 'deposit';
+
+        if (window.confirm(`Record the ${kind} as received in cash? It counts as paid straight away.`)) {
+            router.post(`/orders/${encodeURIComponent(order.id)}/payments/record`, { kind }, { preserveScroll: true });
+        }
+    };
+
     const reject = (reason: string, notes: string) => {
         setDeciding(true);
         router.post(`/incoming/${encodeURIComponent(order.id)}/reject`, { reason, notes }, {
@@ -284,6 +293,11 @@ export default function OrderTracking() {
                 {viewer.canPayDeposit && (
                     <button onClick={() => router.visit(`/orders/${order.id}/checkout`)} className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground">
                         <CreditCard size={15} /> Pay Deposit
+                    </button>
+                )}
+                {viewer.canRecordCash && (
+                    <button onClick={recordCash} className="flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-foreground">
+                        <CreditCard size={15} /> Record cash received
                     </button>
                 )}
                 {viewer.canDecide && (

@@ -16,6 +16,10 @@ export type Payment = {
     note: string | null;
     submittedAt: string | null;
     verifiedAt: string | null;
+    // Only on the tailor's list of payments to verify.
+    orderId?: string;
+    orderNumber?: string;
+    customer?: string;
 };
 
 export const METHOD_LABELS: Record<string, string> = {
@@ -31,7 +35,7 @@ const STATUS_LABELS: Record<Payment['status'], { label: string; className: strin
     rejected: { label: 'Not accepted', className: 'border-red-200 bg-red-50 text-red-700' },
 };
 
-export default function PaymentsCard({ payments, canVerify }: { payments: Payment[]; canVerify: boolean }) {
+export default function PaymentsCard({ payments, canVerify, title = 'Payments' }: { payments: Payment[]; canVerify: boolean; title?: string }) {
     const [busy, setBusy] = useState<string | null>(null);
     const [rejecting, setRejecting] = useState<string | null>(null);
     const [reason, setReason] = useState('');
@@ -75,13 +79,18 @@ export default function PaymentsCard({ payments, canVerify }: { payments: Paymen
 
     return (
         <Card className="p-5">
-            <h3 className="mb-3 text-sm font-semibold text-foreground">Payments</h3>
+            <h3 className="mb-3 text-sm font-semibold text-foreground">{title}</h3>
             <ul className="space-y-3">
                 {payments.map((payment) => {
                     const status = STATUS_LABELS[payment.status];
 
                     return (
                         <li key={payment.id} className="rounded-lg border border-border p-3 text-sm">
+                            {payment.orderId && (
+                                <button onClick={() => router.visit(`/order-tracking/${payment.orderId}`)} className="mb-1 text-xs font-semibold text-indigo-600">
+                                    {payment.orderNumber} · {payment.customer}
+                                </button>
+                            )}
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="font-medium capitalize text-foreground">
                                     {payment.kind} · {formatRM(payment.amount)}
