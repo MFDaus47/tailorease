@@ -8,6 +8,18 @@ use MongoDB\BSON\UTCDateTime;
 
 class OrderFormatter
 {
+    /** The order columns that hold a stored file, and the key each one is served under. */
+    private const FILE_KEYS = [
+        'design_file_path' => 'preview',
+        'design_source_path' => 'source',
+        'design_print_path' => 'print',
+        'design_front_path' => 'front',
+        'design_back_path' => 'back',
+        'design_layout_svg_path' => 'layout',
+        'design_vector_path' => 'vector',
+        'design_vector_raster_path' => 'raster',
+    ];
+
     public static function sizeLabel(mixed $sizes): string
     {
         if (! is_array($sizes) || count($sizes) === 0) {
@@ -60,10 +72,20 @@ class OrderFormatter
         unset($data['design_doc'], $data['design_edit']);
 
         $data = OrderNumbers::order($data);
+        $id = (string) $order->id;
+
+        // The page gets file routes, never a path on the private disk.
+        foreach (self::FILE_KEYS as $column => $key) {
+            if (array_key_exists($column, $data)) {
+                $data[$column] = StoredFile::orderUrl($id, $key, $data[$column]);
+            }
+        }
+
+        $data['design_panels'] = self::panels($order);
 
         return [
             ...$data,
-            'id' => (string) $order->id,
+            'id' => $id,
             'total' => Money::toRm((int) ($data['total_sen'] ?? 0)),
             'deposit' => Money::toRm((int) ($data['deposit_sen'] ?? 0)),
             'remaining_balance' => Money::toRm((int) ($data['remaining_balance_sen'] ?? 0)),
@@ -131,17 +153,32 @@ class OrderFormatter
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,
-            'designPreview' => $order->design_file_path ?: null,
-            'designPrint' => $order->design_print_path ?: null,
-            'designFront' => $order->design_front_path ?: null,
-            'designBack' => $order->design_back_path ?: null,
-            'designVector' => $order->design_vector_path ?: null,
-            'designVectorRaster' => $order->design_vector_raster_path ?: null,
+            'designPreview' => self::fileUrl($order, 'preview', $order->design_file_path),
+            'designPrint' => self::fileUrl($order, 'print', $order->design_print_path),
+            'designFront' => self::fileUrl($order, 'front', $order->design_front_path),
+            'designBack' => self::fileUrl($order, 'back', $order->design_back_path),
+            'designVector' => self::fileUrl($order, 'vector', $order->design_vector_path),
+            'designVectorRaster' => self::fileUrl($order, 'raster', $order->design_vector_raster_path),
             'designVectorPages' => $order->design_vector_pages ? (int) $order->design_vector_pages : null,
-            'designLayout' => $order->design_layout_svg_path ?: ($order->design_print_path ?: null),
+            'designLayout' => self::layoutUrl($order),
             'designPanels' => self::panels($order),
             'items' => self::items($order),
         ];
+    }
+
+    private static function fileUrl(Order $order, string $key, mixed $path): ?string
+    {
+        return StoredFile::orderUrl((string) $order->id, $key, $path);
+    }
+
+    /** The layout is usually the print file itself, so it shares that route. */
+    private static function layoutUrl(Order $order): ?string
+    {
+        $layout = $order->design_layout_svg_path ?: $order->design_print_path;
+
+        return $layout === $order->design_print_path
+            ? self::fileUrl($order, 'print', $layout)
+            : self::fileUrl($order, 'layout', $layout);
     }
 
     /**
@@ -173,7 +210,7 @@ class OrderFormatter
             $clean[] = [
                 'id' => (string) ($panel['id'] ?? ''),
                 'label' => (string) ($panel['label'] ?? 'Panel'),
-                'path' => (string) $panel['path'],
+                'path' => (string) StoredFile::orderUrl((string) $order->id, 'panel.'.($panel['id'] ?? ''), $panel['path']),
             ];
         }
 

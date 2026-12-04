@@ -14,6 +14,7 @@ use App\Support\OrderPricing;
 use App\Rules\IsUploadKind;
 use App\Support\PaymentFormatter;
 use App\Support\RasterizerBusy;
+use App\Support\StoredFile;
 use App\Support\SvgSanitizer;
 use App\Support\UploadKind;
 use App\Support\VectorRasterizer;
@@ -23,7 +24,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -156,8 +156,11 @@ class OrderController extends Controller
         $file = $request->file('file');
         abort_unless($file instanceof UploadedFile, 422);
 
+        // Pictures drawn before any order exists are kept in a folder only this person can read.
+        $directory = 'designs/previews/'.$request->user()->id;
+
         if (str_contains((string) $request->header('Accept'), 'application/x-ndjson')) {
-            return response()->stream(function () use ($rasterizer, $file) {
+            return response()->stream(function () use ($rasterizer, $file, $directory) {
                 while (ob_get_level() > 0) {
                     ob_end_flush();
                 }
@@ -171,13 +174,13 @@ class OrderController extends Controller
                             'done' => $finished ? $page : max(0, $page - 1),
                         ])."\n";
                         flush();
-                    });
+                    }, $directory);
 
                     echo json_encode([
                         'event' => 'done',
-                        'raster' => $raster['path'],
+                        'raster' => $this->previewUrl($raster['path']),
                         'pages' => $raster['pages'],
-                        'rasters' => $raster['rasters'],
+                        'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
                     ])."\n";
                     flush();
                 } catch (\RuntimeException $exception) {
@@ -195,12 +198,12 @@ class OrderController extends Controller
         }
 
         try {
-            $raster = $rasterizer->rasterize($file);
+            $raster = $rasterizer->rasterize($file, null, $directory);
 
             return response()->json([
-                'raster' => $raster['path'],
+                'raster' => $this->previewUrl($raster['path']),
                 'pages' => $raster['pages'],
-                'rasters' => $raster['rasters'],
+                'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
             ]);
         } catch (RasterizerBusy $exception) {
             // Plain JSON on purpose: abort() adds the exception, file and trace when debug is on.
@@ -324,20 +327,20 @@ class OrderController extends Controller
 
         if ($hasPreview || $hasLayout) {
             if ($hasPreview) {
-                $validated['design_file_path'] = $this->storePublic($this->uploaded($request, 'design_file'));
+                $validated['design_file_path'] = $this->storePrivate($this->uploaded($request, 'design_file'));
             }
             $validated['has_design'] = true;
             $validated['design_source_path'] = $request->hasFile('design_source')
-                ? $this->storePublic($this->uploaded($request, 'design_source'))
+                ? $this->storePrivate($this->uploaded($request, 'design_source'))
                 : $existing?->design_source_path;
             $validated['design_print_path'] = $request->hasFile('design_print')
-                ? $this->storePublic($this->uploaded($request, 'design_print'))
+                ? $this->storePrivate($this->uploaded($request, 'design_print'))
                 : $existing?->design_print_path;
             $validated['design_front_path'] = $request->hasFile('design_front')
-                ? $this->storePublic($this->uploaded($request, 'design_front'))
+                ? $this->storePrivate($this->uploaded($request, 'design_front'))
                 : $existing?->design_front_path;
             $validated['design_back_path'] = $request->hasFile('design_back')
-                ? $this->storePublic($this->uploaded($request, 'design_back'))
+                ? $this->storePrivate($this->uploaded($request, 'design_back'))
                 : $existing?->design_back_path;
             $this->applyDocument($request, $validated, $existing);
             $this->applyVector($request, $validated, $existing);
@@ -446,24 +449,30 @@ class OrderController extends Controller
         }
     }
 
-    private function storePublic(UploadedFile $file): string
+    private function previewUrl(string $path): string
     {
-        // A server-made name and the extension of what the file really is.
-        $name = Str::uuid().'.'.UploadKind::extensionFor($file);
+        return '/designs/previews/'.basename($path);
+    }
 
-        if (str_ends_with($name, '.svg')) {
+    /**
+     * Keeps an upload on the private disk under a server-made name, with the extension of
+     * what the file really is, and returns its path on that disk.
+     */
+    private function storePrivate(UploadedFile $file): string
+    {
+        $extension = UploadKind::extensionFor($file);
+
+        if ($extension === 'svg') {
             $clean = SvgSanitizer::clean((string) file_get_contents((string) $file->getRealPath()));
 
             if ($clean === null) {
                 throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);
             }
 
-            Storage::disk('public')->put('designs/'.$name, $clean);
-
-            return '/storage/designs/'.$name;
+            return StoredFile::put('designs', 'svg', $clean);
         }
 
-        return '/storage/'.$file->storeAs('designs', $name, 'public');
+        return (string) $file->storeAs('designs', Str::uuid().'.'.$extension, 'local');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile
@@ -522,7 +531,7 @@ class OrderController extends Controller
     {
         if ($request->hasFile('design_vector')) {
             $file = $this->uploaded($request, 'design_vector');
-            $validated['design_vector_path'] = $this->storePublic($file);
+            $validated['design_vector_path'] = $this->storePrivate($file);
 
             try {
                 $raster = app(VectorRasterizer::class)->rasterize($file);
@@ -578,7 +587,7 @@ class OrderController extends Controller
             $panels[] = [
                 'id' => $id,
                 'label' => is_string($labels[$id] ?? null) ? $labels[$id] : $id,
-                'path' => $this->storePublic($file),
+                'path' => $this->storePrivate($file),
             ];
         }
 

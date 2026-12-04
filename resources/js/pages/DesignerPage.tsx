@@ -145,7 +145,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
       return;
     }
 
-    if (!raster.startsWith("/storage/") && !raster.startsWith("/templates/")) {
+    if (!raster.startsWith("/storage/") && !raster.startsWith("/designs/previews/") && !raster.startsWith("/templates/")) {
       return;
     }
 

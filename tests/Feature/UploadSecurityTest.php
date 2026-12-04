@@ -30,7 +30,8 @@ test('an order refuses files that are not what their field expects', function (s
     placeOrder($this, User::factory()->create(), [$field => upload($name, $bytes)])
         ->assertSessionHasErrors($field);
 
-    expect(Storage::disk('public')->allFiles())->toBe([]);
+    expect(Storage::disk('public')->allFiles())->toBe([])
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
 })->with([
     'html as a preview' => ['design_file', 'art.png', HTML_PAGE],
     'html named html' => ['design_file', 'page.html', HTML_PAGE],
@@ -48,7 +49,8 @@ test('html pretending to be a panel is refused', function () {
     placeOrder($this, User::factory()->create(), ['design_panels' => ['front' => upload('front.svg', HTML_PAGE)]])
         ->assertSessionHasErrors('design_panels.front');
 
-    expect(Storage::disk('public')->allFiles())->toBe([]);
+    expect(Storage::disk('public')->allFiles())->toBe([])
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
 });
 
 test('real pictures and layouts are stored under a server-made name with the real extension', function () {
@@ -63,7 +65,7 @@ test('real pictures and layouts are stored under a server-made name with the rea
     $order = Order::query()->firstOrFail();
 
     foreach (['design_file_path' => 'png', 'design_print_path' => 'svg', 'design_front_path' => 'png'] as $field => $extension) {
-        expect($order->{$field})->toMatch('#^/storage/designs/[0-9a-f-]{36}\.'.$extension.'$#');
+        expect($order->{$field})->toMatch('#^designs/[0-9a-f-]{36}\.'.$extension.'$#');
     }
 });
 

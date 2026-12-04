@@ -4,11 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Design;
 use App\Models\Sticker;
+use App\Support\StoredFile;
+use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use App\Support\SvgSanitizer;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -100,7 +99,7 @@ class DesignController extends Controller
             'shirtColor' => (string) $design->shirt_color,
             'elements' => $design->elements ?? [],
             'production' => $design->production ?? null,
-            'preview' => (string) $design->preview_path,
+            'preview' => (string) StoredFile::designUrl((string) $design->id, 'preview', $design->preview_path),
             'previewLayout' => $design->preview_layout === 'sheet' ? 'sheet' : 'full',
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
@@ -149,11 +148,7 @@ class DesignController extends Controller
             throw ValidationException::withMessages(['preview' => 'Preview must be a PNG or JPEG.']);
         }
 
-        $extension = $matches[1] === 'png' ? 'png' : 'jpg';
-        $path = 'designs/'.Str::uuid().'.'.$extension;
-        Storage::disk('public')->put($path, $raw);
-
-        return Storage::disk('public')->url($path);
+        return StoredFile::put('designs', $matches[1] === 'png' ? 'png' : 'jpg', $raw);
     }
 
     private function storeSvg(mixed $svg): ?string
@@ -164,10 +159,7 @@ class DesignController extends Controller
             return null;
         }
 
-        $path = 'designs/'.Str::uuid().'.svg';
-        Storage::disk('public')->put($path, $clean);
-
-        return '/storage/'.$path;
+        return StoredFile::put('designs', 'svg', $clean);
     }
 
     private function safeReturn(mixed $return): string

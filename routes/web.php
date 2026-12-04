@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DesignController;
+use App\Http\Controllers\FileController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
@@ -31,6 +32,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
+    Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');
+    Route::get('designs/{design}/files/{key}', [FileController::class, 'design'])->where('key', '[a-z_]+')->name('designs.files');
+    Route::get('designs/previews/{name}', [FileController::class, 'preview'])->where('name', '[0-9a-f-]{36}\.png')->name('designs.previews');
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
 

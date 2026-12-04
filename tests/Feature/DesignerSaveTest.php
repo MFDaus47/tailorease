@@ -28,6 +28,7 @@ function designPayload(array $overrides = []): array
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('local');
 });
 
 it('stores the print atlas, its layout, and the millimetre elements', function () {

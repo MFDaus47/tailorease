@@ -20,6 +20,7 @@ function expectClean(string $svg): void
 
 beforeEach(function () {
     Storage::fake('public');
+    Storage::fake('local');
 });
 
 test('an uploaded print layout and panels are stored clean', function () {
@@ -35,8 +36,8 @@ test('an uploaded print layout and panels are stored clean', function () {
 
     $order = Order::query()->firstOrFail();
 
-    expectClean(Storage::disk('public')->get(str_replace('/storage/', '', $order->design_print_path)));
-    expectClean(Storage::disk('public')->get(str_replace('/storage/', '', $order->design_panels[0]['path'])));
+    expectClean(Storage::disk('local')->get($order->design_print_path));
+    expectClean(Storage::disk('local')->get($order->design_panels[0]['path']));
 });
 
 test('an uploaded svg shop file is stored clean', function () {
@@ -50,7 +51,7 @@ test('an uploaded svg shop file is stored clean', function () {
         'design_vector' => upload('shirt.svg', BAD_SVG),
     ])->assertSessionHasNoErrors();
 
-    expectClean(Storage::disk('public')->get(str_replace('/storage/', '', Order::query()->firstOrFail()->design_vector_path)));
+    expectClean(Storage::disk('local')->get(Order::query()->firstOrFail()->design_vector_path));
 });
 
 test('a design saved in the designer stores a clean print layout', function () {
@@ -65,7 +66,7 @@ test('a design saved in the designer stores a clean print layout', function () {
 
     $path = Design::query()->firstOrFail()->print_path;
 
-    expectClean(Storage::disk('public')->get(str_replace('/storage/', '', $path)));
+    expectClean(Storage::disk('local')->get($path));
 });
 
 test('a design whose layout is not an svg keeps no layout', function () {

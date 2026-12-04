@@ -6,8 +6,6 @@ use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
@@ -29,14 +27,14 @@ class VectorRasterizer
      * @throws RasterizerBusy When every drawing slot is taken.
      * @throws \RuntimeException With a message that is safe to show. Tool output only goes to the log.
      */
-    public function rasterize(UploadedFile $file, ?callable $onPage = null): array
+    public function rasterize(UploadedFile $file, ?callable $onPage = null, string $storeIn = 'designs'): array
     {
         set_time_limit(90);
 
         $slot = $this->claimSlot();
 
         try {
-            return $this->draw($file, $onPage);
+            return $this->draw($file, $onPage, $storeIn);
         } finally {
             $slot->release();
         }
@@ -60,7 +58,7 @@ class VectorRasterizer
      * @param  (callable(int, int, bool): void)|null  $onPage
      * @return array{path: string, pages: int, rasters: list<string>}
      */
-    private function draw(UploadedFile $file, ?callable $onPage): array
+    private function draw(UploadedFile $file, ?callable $onPage, string $storeIn): array
     {
         // What the file is comes from its bytes. An .ai is a PDF or PostScript file underneath.
         $extension = UploadKind::detect((string) $file->getRealPath());
@@ -133,9 +131,7 @@ class VectorRasterizer
             $stored = [];
 
             foreach ($rendered as $page) {
-                $name = 'designs/'.Str::uuid().'.png';
-                Storage::disk('public')->put($name, (string) file_get_contents($page));
-                $stored[] = '/storage/'.$name;
+                $stored[] = StoredFile::put($storeIn, 'png', (string) file_get_contents($page));
             }
 
             return [

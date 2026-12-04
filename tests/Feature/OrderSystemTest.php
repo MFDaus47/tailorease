@@ -3,6 +3,7 @@
 use App\Models\AppNotification;
 use App\Models\Design;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sticker;
 use App\Models\User;
@@ -128,7 +129,7 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
 
     expect($order->fresh()->status)->toBe('accepted');
 
-    $payment = App\Models\Payment::query()->where('order_id', (string) $order->id)->firstOrFail();
+    $payment = Payment::query()->where('order_id', (string) $order->id)->firstOrFail();
     expect($payment->amount_sen)->toBe(4000)->and($order->fresh()->deposit_sen)->toBe(4000);
 
     $this->actingAs($tailor)->post(route('payments.verify', $payment))->assertRedirect();
@@ -236,11 +237,11 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
 
     $order = Order::query()->first();
 
-    expect($order->design_file_path)->toStartWith('/storage/designs/')
-        ->and($order->design_source_path)->toStartWith('/storage/designs/')
-        ->and($order->design_print_path)->toStartWith('/storage/designs/')
-        ->and($order->design_front_path)->toStartWith('/storage/designs/')
-        ->and($order->design_back_path)->toStartWith('/storage/designs/')
+    expect($order->design_file_path)->toStartWith('designs/')
+        ->and($order->design_source_path)->toStartWith('designs/')
+        ->and($order->design_print_path)->toStartWith('designs/')
+        ->and($order->design_front_path)->toStartWith('designs/')
+        ->and($order->design_back_path)->toStartWith('designs/')
         ->and($order->design_model_path)->toBe('/models/vneck_jersey.glb')
         ->and($order->design_edit['front']['scale'])->toEqual(1.2)
         ->and($order->has_design)->toBeTrue();
@@ -251,7 +252,7 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
 
     $order->refresh();
 
-    expect($order->design_print_path)->toStartWith('/storage/designs/')
+    expect($order->design_print_path)->toStartWith('designs/')
         ->and($order->design_edit['pushes'][0]['half'])->toBe('front');
 
     $this->actingAs($customer)
@@ -283,7 +284,7 @@ test('a vector upload is stored as the authoritative print file', function () {
     if (app(VectorRasterizer::class)->supports('svg')) {
         $preview->assertOk();
         expect($preview->json('pages'))->toBe(1)
-            ->and($preview->json('raster'))->toStartWith('/storage/designs/');
+            ->and($preview->json('raster'))->toStartWith('/designs/previews/');
     } else {
         $preview->assertStatus(422);
     }
@@ -323,17 +324,17 @@ test('a vector upload is stored as the authoritative print file', function () {
         return is_array($panel) ? ($panel['id'] ?? null) : null;
     })->all();
 
-    expect($order->design_vector_path)->toStartWith('/storage/designs/')
+    expect($order->design_vector_path)->toStartWith('designs/')
         ->and($order->design_doc['version'])->toEqual(1)
         ->and($order->design_doc['panels']['front']['scale'])->toEqual(1.5)
         ->and($order->design_edit['front']['scale'])->toEqual(1.5)
         ->and($order->design_edit['pushes'][0]['half'])->toBe('front')
-        ->and($order->design_layout_svg_path)->toStartWith('/storage/designs/')
+        ->and($order->design_layout_svg_path)->toStartWith('designs/')
         ->and($panelIds)->toContain('front')
         ->and($panelIds)->toContain('sleeve_left');
 
     if (app(VectorRasterizer::class)->supports('svg')) {
-        expect($order->design_vector_raster_path)->toStartWith('/storage/designs/')
+        expect($order->design_vector_raster_path)->toStartWith('designs/')
             ->and($order->design_vector_pages)->toBe(1);
     }
 });
@@ -354,7 +355,7 @@ test('a studio design replaces an uploaded sheet and brings its own print layout
         ->assertRedirect(route('my-orders'));
 
     $order = $customer->orders()->first();
-    expect($order->design_front_path)->toStartWith('/storage/designs/');
+    expect($order->design_front_path)->toStartWith('designs/');
 
     $design = Design::create([
         'user_id' => (string) $customer->id,
