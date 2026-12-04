@@ -8,10 +8,10 @@ use App\Models\Message;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Rules\IsUploadKind;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
-use App\Rules\IsUploadKind;
 use App\Support\PaymentFormatter;
 use App\Support\RasterizerBusy;
 use App\Support\StoredFile;
@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
@@ -147,7 +148,7 @@ class OrderController extends Controller
             ->with('success', 'Order submitted successfully!');
     }
 
-    public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|StreamedResponse
     {
         $request->validate([
             'file' => ['required', 'file', 'max:51200', new IsUploadKind(['pdf', 'eps', 'svg'])],
