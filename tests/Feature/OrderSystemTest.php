@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AppNotification;
+use App\Models\Design;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sticker;
@@ -340,6 +341,89 @@ test('a vector upload is stored as the authoritative print file', function () {
         expect($order->design_vector_raster_path)->toStartWith('/storage/designs/')
             ->and($order->design_vector_pages)->toBe(1);
     }
+});
+
+test('a studio design replaces an uploaded sheet and brings its own print layout', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + [
+            'has_design' => true,
+            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
+            'design_print' => UploadedFile::fake()->create('layout.svg', 2, 'image/svg+xml'),
+            'design_front' => UploadedFile::fake()->create('front.png', 2, 'image/png'),
+            'design_back' => UploadedFile::fake()->create('back.png', 2, 'image/png'),
+            'design_model_path' => '/models/polo.glb',
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order = $customer->orders()->first();
+    expect($order->design_front_path)->toStartWith('/storage/designs/');
+
+    $design = Design::create([
+        'user_id' => (string) $customer->id,
+        'name' => 'Studio polo',
+        'product_type' => 'polo',
+        'shirt_color' => '#112233',
+        'elements' => [],
+        'production' => ['garment' => '/models/polo.glb'],
+        'preview_path' => '/storage/designs/atlas.jpg',
+        'preview_layout' => 'sheet',
+        'print_path' => '/storage/designs/studio-layout.svg',
+    ]);
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + [
+            'has_design' => true,
+            'design_id' => (string) $design->id,
+            'sheet_removed' => true,
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_id)->toBe((string) $design->id)
+        ->and($order->design_file_path)->toBe('/storage/designs/atlas.jpg')
+        ->and($order->design_print_path)->toBe('/storage/designs/studio-layout.svg')
+        ->and($order->design_layout_svg_path)->toBe('/storage/designs/studio-layout.svg')
+        ->and($order->design_model_path)->toBe('/models/polo.glb')
+        ->and($order->design_front_path)->toBeNull()
+        ->and($order->design_back_path)->toBeNull()
+        ->and($order->has_design)->toBeTrue();
+});
+
+test('dropping a studio design from an order clears it', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+    $design = Design::create([
+        'user_id' => (string) $customer->id,
+        'name' => 'Studio polo',
+        'product_type' => 'polo',
+        'shirt_color' => '#112233',
+        'elements' => [],
+        'preview_path' => '/storage/designs/atlas.jpg',
+        'preview_layout' => 'sheet',
+        'print_path' => '/storage/designs/studio-layout.svg',
+    ]);
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + ['has_design' => true, 'design_id' => (string) $design->id])
+        ->assertRedirect(route('my-orders'));
+
+    $order = $customer->orders()->first();
+    expect($order->design_print_path)->toBe('/storage/designs/studio-layout.svg');
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + ['sheet_removed' => true])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_id)->toBeNull()
+        ->and($order->design_file_path)->toBeNull()
+        ->and($order->design_print_path)->toBeNull()
+        ->and($order->has_design)->toBeFalse();
 });
 
 test('tailors can store an svg sticker and customers can open it in the designer', function () {

@@ -15,6 +15,7 @@ class Design extends Model
         'elements',
         'production',
         'preview_path',
+        'preview_layout',
         'print_path',
     ];
 }

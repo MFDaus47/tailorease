@@ -326,6 +326,8 @@ class OrderController extends Controller
             $validated['design_layout_svg_path'] = null;
             $validated['design_panels'] = null;
             $this->applyDesignPreview($request, $validated, $existing, false);
+            // A studio design that replaces older artwork brings its own print layout. With no design id this does nothing.
+            $this->applySavedPrint($validated);
         } elseif (! empty($validated['design_id'])) {
             $this->applyDesignPreview($request, $validated, $existing, false);
             $this->keepSheet($validated, $existing);

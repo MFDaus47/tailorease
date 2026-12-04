@@ -42,6 +42,7 @@ class DesignController extends Controller
             'elements' => ['required', 'array'],
             'production' => ['nullable', 'array'],
             'preview' => ['required', 'string'],
+            'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
             'print_svg' => ['nullable', 'string', 'max:2000000'],
             'order_id' => ['nullable', 'string'],
             'return' => ['nullable', 'string'],
@@ -68,6 +69,7 @@ class DesignController extends Controller
             'elements' => $data['elements'],
             'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
+            'preview_layout' => ($data['preview_layout'] ?? null) === 'sheet' ? 'sheet' : ($design?->preview_layout ?: 'full'),
             'print_path' => $this->storeSvg($data['print_svg'] ?? null) ?? $design?->print_path,
         ];
 
@@ -97,6 +99,7 @@ class DesignController extends Controller
             'elements' => $design->elements ?? [],
             'production' => $design->production ?? null,
             'preview' => (string) $design->preview_path,
+            'previewLayout' => $design->preview_layout === 'sheet' ? 'sheet' : 'full',
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
     }
