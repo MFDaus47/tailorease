@@ -48,7 +48,7 @@
 | `customer` | Default role. Can browse catalog, place orders, track orders, submit payments for a tailor to verify, use designer. |
 | `tailor` | Staff role. Can accept/reject orders, advance status, view all orders, export CSV, manage catalog. |
 
-> **NOTE:** Role is a non-standard attribute on the `users` table — it is NOT part of the default Laravel Fortify user model. It is accessed via `$user->getAttribute('role')`. There is currently no UI to assign roles — roles are set directly in the database or via seeder.
+> **NOTE:** Role is a non-standard attribute on the `users` table — it is NOT part of the default Laravel Fortify user model. It is accessed via `$user->getAttribute('role')`. There is currently no UI to assign roles. A tailor is made with `php artisan tailor:create {email}` (see Seeding), or in the database.
 
 ---
 
@@ -942,11 +942,12 @@ From a Windows terminal in that folder, start the stack with `dev.cmd` (it runs 
 
 ```bash
 docker compose up --build
-docker compose exec app php artisan db:seed
+docker compose exec app php artisan db:seed   # catalog, plus demo accounts in local/testing only
 docker compose exec app php artisan test
 ```
 
 - App: `http://localhost:8000` (PHP, queue listener, and Vite in one container)
+- **Seeding.** `DatabaseSeeder` always runs `CatalogSeeder` (`ProductSeeder` and `StickerSeeder`: no users, no pictures hosted elsewhere, safe to repeat). Only when the environment is `local` or `testing` it also runs `DemoSeeder`, which creates `tailor@tailorease.test` and `customer@tailorease.test` (password `12345678`) and throws in production. So `APP_ENV=production php artisan db:seed --force` creates no users. On a real server make the first tailor with `php artisan tailor:create {email} [--name=]`, which prompts for the password twice (hidden) and applies the app's password rules; `--promote` turns an existing, not-deleted account into a tailor and leaves its password alone. The old `UserSeeder` (which held a real email and a shared password) is gone.
 - Compose publishes ports 8000 (app), 5173 (Vite), and 27017 (MongoDB) on `127.0.0.1` only, so other machines on the same Wi-Fi cannot reach them (MongoDB has no auth in dev). Use `docker compose exec mongodb mongosh` or `localhost` from the host. Re-run `docker compose up -d` to apply a change to the bindings.
 - The `app` container runs as UID/GID 1000 (the WSL user) with `HOME=/tmp`, so `vendor`, `node_modules`, logs, and Wayfinder output stay owned by you, not root.
 - Vite: port 5173, HMR host `localhost`, native file watching. `node_modules` is in the project folder (Linux builds of the native packages).
@@ -1047,7 +1048,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
    - `urgencyMeta()` → `resources/js/utils/dateUtils.ts`
 2. **Add a payment gateway** when a merchant account exists. Manual verification (section 14) would stay as the fallback for cash and transfers.
 3. **WhatsApp (or another outside channel) for order messages**, if in-app chat is not enough. The current thread is the working draft.
-4. **Add a role management UI** (roles are still set in the database or seeder)
+4. **Add a role management UI** (roles are still set with `tailor:create` or in the database)
 5. **Send email** for order confirmations and status changes
 6. **Add inventory counts** for products
 7. **Push notifications live** instead of showing them on the next visit

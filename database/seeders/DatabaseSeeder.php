@@ -7,14 +7,14 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed the application's database.
+     * The catalog everywhere; demo accounts only on a developer's machine or in tests.
      */
     public function run(): void
     {
-        $this->call([
-            UserSeeder::class,
-            ProductSeeder::class,
-            StickerSeeder::class,
-        ]);
+        $this->call(CatalogSeeder::class);
+
+        if (app()->environment(['local', 'testing'])) {
+            $this->call(DemoSeeder::class);
+        }
     }
 }

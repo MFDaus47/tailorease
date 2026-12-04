@@ -72,7 +72,7 @@ class ProductSeeder extends Seeder
                 'name' => 'Tailored Blazer',
                 'description' => 'Smart casual blazer with structured shoulders and clean lines for modern professionals.',
                 'category' => 'Suits',
-                'image_path' => 'https://images.unsplash.com/photo-1617137968427-85924c800a22?w=400&h=280&fit=crop&auto=format',
+                'image_path' => '/products-images/Collared-retro.jpg',
                 'base_price_sen' => 24000,
                 'deposit_rate' => 0.5,
                 'available' => false,
