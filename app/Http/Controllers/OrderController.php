@@ -215,7 +215,13 @@ class OrderController extends Controller
             abort(409, 'This order can no longer be edited.');
         }
 
-        $order->update($this->payload($request, $order) + ['status' => 'pending']);
+        $order->update($this->payload($request, $order));
+
+        // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
+        if ($order->status === 'rejected') {
+            $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+        }
+
         $this->attachDesign($request, $order);
 
         Notifier::toTailors(

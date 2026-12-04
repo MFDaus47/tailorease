@@ -44,16 +44,17 @@ class PaymentController extends Controller
 
         $amountSen = $kind === 'deposit' ? (int) $order->deposit_sen : (int) $order->remaining_balance_sen;
 
+        // Move the order first. A second request for the same deposit finds it already moved and stops here.
+        if ($kind === 'deposit') {
+            $order->transitionTo('deposit_paid', $request->user(), 'Deposit recorded');
+        }
+
         Payment::create([
             'order_id' => (string) $order->id,
             'amount_sen' => $amountSen,
             'kind' => $kind,
             'recorded_by' => (string) $request->user()->id,
         ]);
-
-        if ($kind === 'deposit') {
-            $order->update(['status' => 'deposit_paid']);
-        }
 
         $label = $kind === 'deposit' ? 'Deposit' : 'Balance';
         $reference = (string) $order->number;

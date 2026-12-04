@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Exceptions\InvalidOrderTransition;
+use App\Exceptions\StaleOrderTransition;
 use App\Support\OrderNumber;
 use App\Support\OrderNumbers;
+use App\Support\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use MongoDB\BSON\UTCDateTime;
 use MongoDB\Laravel\Eloquent\Model;
 
 class Order extends Model
@@ -44,6 +48,8 @@ class Order extends Model
         'design_panels',
         'items',
         'status',
+        'status_history',
+        'rejection_reason',
     ];
 
     protected $attributes = [
@@ -65,6 +71,10 @@ class Order extends Model
         static::creating(function (Order $order): void {
             if (! filled($order->number)) {
                 $order->number = OrderNumber::next();
+            }
+
+            if (empty($order->status_history)) {
+                $order->status_history = [self::historyEntry(null, (string) ($order->status ?: 'pending'), (string) $order->customer_id, 'customer')];
             }
         });
 
@@ -109,6 +119,56 @@ class Order extends Model
     private static function encode(mixed $value): string
     {
         return (string) json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /**
+     * The only way an order's status changes. It checks the move against OrderStatus, then
+     * writes the new status and its history entry in one update that only matches while the
+     * order is still in the status the caller saw. A second tab, or two requests at once,
+     * therefore cannot repeat a step, add a second entry or send a second notification.
+     *
+     * @param  array<string, mixed>  $extra  Other fields to set in the same write, such as `rejection_reason`
+     *
+     * @throws InvalidOrderTransition when the order may not make this move
+     * @throws StaleOrderTransition when its status changed since it was loaded
+     */
+    public function transitionTo(string $to, ?User $by = null, ?string $note = null, array $extra = []): static
+    {
+        $from = (string) $this->status;
+
+        if (! OrderStatus::canTransition($from, $to)) {
+            throw new InvalidOrderTransition($from, $to);
+        }
+
+        $changed = static::query()
+            ->where('_id', $this->getKey())
+            ->where('status', $from)
+            ->toBase()
+            ->update([
+                '$set' => [...$extra, 'status' => $to, 'updated_at' => new UTCDateTime(now())],
+                '$push' => ['status_history' => self::historyEntry($from, $to, $by ? (string) $by->id : null, (string) ($by?->getAttribute('role') ?? 'system'), $note)],
+            ]);
+
+        if ($changed !== 1) {
+            throw new StaleOrderTransition($from, $to);
+        }
+
+        return $this->refresh();
+    }
+
+    /**
+     * @return array{from: ?string, to: string, at: UTCDateTime, by_user_id: ?string, by_role: string, note: ?string}
+     */
+    public static function historyEntry(?string $from, string $to, ?string $userId, string $role, ?string $note = null): array
+    {
+        return [
+            'from' => $from,
+            'to' => $to,
+            'at' => new UTCDateTime(now()),
+            'by_user_id' => $userId,
+            'by_role' => $role,
+            'note' => $note,
+        ];
     }
 
     public function customer(): BelongsTo

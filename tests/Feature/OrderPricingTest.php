@@ -6,20 +6,6 @@ use App\Models\User;
 use App\Support\OrderPricing;
 use Illuminate\Validation\ValidationException;
 
-/** A customer's post: only what they choose. Prices are the server's job. */
-function pricingPayload(array $items, array $extra = []): array
-{
-    return [
-        'due_date' => now()->addDays(14)->toDateString(),
-        'items' => $items,
-    ] + $extra;
-}
-
-function pricedItem(Product $product, array $sizes): array
-{
-    return ['product_id' => (string) $product->id, 'sizes' => $sizes];
-}
-
 test('the server prices the order from the catalog and ignores tampered values', function () {
     $customer = User::factory()->create();
     $product = Product::factory()->create(['base_price_sen' => 4000, 'deposit_rate' => 0.5]);

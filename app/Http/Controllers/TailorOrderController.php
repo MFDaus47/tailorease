@@ -80,7 +80,7 @@ class TailorOrderController extends Controller
             abort(422, 'That status change is not allowed.');
         }
 
-        $order->update(['status' => $next]);
+        $order->transitionTo($next, $request->user());
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order status updated.');
@@ -159,9 +159,7 @@ class TailorOrderController extends Controller
             abort(409, 'Only pending orders can be accepted.');
         }
 
-        $order->update([
-            'status' => 'accepted',
-        ]);
+        $order->transitionTo('accepted', $request->user());
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order accepted.');
@@ -182,10 +180,7 @@ class TailorOrderController extends Controller
 
         $reason = trim($data['reason'].(filled($data['notes'] ?? null) ? ' — '.$data['notes'] : ''));
 
-        $order->update([
-            'status' => 'rejected',
-            'notes' => trim(($order->notes ?: '')."\n\nRejected: ".$reason),
-        ]);
+        $order->transitionTo('rejected', $request->user(), $reason, ['rejection_reason' => $reason]);
         $this->notifyStatus($order, $reason);
 
         return back()->with('success', 'Order rejected.');

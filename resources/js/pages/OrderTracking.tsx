@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import DesignPreview, { designFileGroups } from '@/components/orders/DesignPreview';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
+import { formatMyt } from '@/lib/datetime';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { formatRM } from '@/lib/money';
 import { activeSizes, orderNumber, orderTitle } from '@/lib/order-label';
@@ -37,6 +38,14 @@ type OrderItem = {
     subtotal: number;
 };
 
+type HistoryEntry = {
+    from: OrderStatus | null;
+    to: OrderStatus;
+    at: string | null;
+    by_role: string;
+    note: string | null;
+};
+
 type Order = {
     id: string;
     number?: string | null;
@@ -51,6 +60,8 @@ type Order = {
     deliveryDate: string;
     status: OrderStatus;
     notes: string | null;
+    rejectionReason?: string | null;
+    history?: HistoryEntry[];
     hasDesign: boolean;
     items?: OrderItem[] | null;
     remaining?: number | null;
@@ -189,6 +200,15 @@ export default function OrderTracking() {
     }
 
     const currentStepIdx = STEP_ORDER.indexOf(order.status);
+    const history = order.history ?? [];
+    // The latest time each status was reached, in Malaysia time.
+    const reachedAt: Partial<Record<OrderStatus, string>> = {};
+
+    for (const entry of history) {
+        reachedAt[entry.to] = formatMyt(entry.at);
+    }
+
+    const rejectedAt = reachedAt.rejected ?? null;
     const depositRecorded = DEPOSIT_RECORDED.includes(order.status);
     const reference = orderNumber(order);
     const title = orderTitle(order);
@@ -281,7 +301,10 @@ export default function OrderTracking() {
                                     <XCircle size={20} className="text-red-500" />
                                     <div>
                                         <p className="text-sm font-semibold text-red-700">Order Rejected</p>
-                                        <p className="mt-0.5 text-xs text-red-500">Review the notes and resubmit if this is your order.</p>
+                                        <p className="mt-0.5 text-xs text-red-500">
+                                            {order.rejectionReason ? `Reason: ${order.rejectionReason}` : 'Review the notes and resubmit if this is your order.'}
+                                        </p>
+                                        {rejectedAt && <p className="mt-0.5 text-[11px] text-red-400">{rejectedAt}</p>}
                                     </div>
                                 </div>
                                 {viewer.canEdit && (
@@ -311,6 +334,9 @@ export default function OrderTracking() {
                                                     <p className={`text-sm font-medium ${active ? 'text-indigo-600' : done ? 'text-foreground' : 'text-muted-foreground'}`}>
                                                         {step.label}
                                                     </p>
+                                                    {reachedAt[step.key] && (
+                                                        <p className="text-[11px] text-muted-foreground">{reachedAt[step.key]}</p>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -324,6 +350,24 @@ export default function OrderTracking() {
                             </button>
                         )}
                     </Card>
+
+                    {viewer.role === 'tailor' && history.length > 0 && (
+                        <Card className="p-5">
+                            <h3 className="mb-3 text-sm font-semibold text-foreground">Status history</h3>
+                            <ol className="space-y-2">
+                                {history.map((entry, index) => (
+                                    <li key={`${entry.to}-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
+                                        <span className="font-medium text-foreground">
+                                            {entry.from ? `${STATUS_CONFIG[entry.from]?.label ?? entry.from} → ` : ''}{STATUS_CONFIG[entry.to]?.label ?? entry.to}
+                                            <span className="ml-1.5 font-normal text-muted-foreground">by {entry.by_role}</span>
+                                        </span>
+                                        <span className="text-muted-foreground">{formatMyt(entry.at)}</span>
+                                        {entry.note && <span className="basis-full text-muted-foreground">{entry.note}</span>}
+                                    </li>
+                                ))}
+                            </ol>
+                        </Card>
+                    )}
 
                     <Card className="flex h-[380px] flex-col">
                         <div className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">

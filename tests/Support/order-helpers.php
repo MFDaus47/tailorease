@@ -43,3 +43,17 @@ function rawOrder(): array
 {
     return rawRow('orders');
 }
+
+/** A customer's post: only what they choose. Prices are the server's job. */
+function pricingPayload(array $items, array $extra = []): array
+{
+    return [
+        'due_date' => now()->addDays(14)->toDateString(),
+        'items' => $items,
+    ] + $extra;
+}
+
+function pricedItem(Product $product, array $sizes): array
+{
+    return ['product_id' => (string) $product->id, 'sizes' => $sizes];
+}

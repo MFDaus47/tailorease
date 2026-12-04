@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Models\Order;
+use Illuminate\Support\Carbon;
+use MongoDB\BSON\UTCDateTime;
 
 class OrderFormatter
 {
@@ -124,6 +126,8 @@ class OrderFormatter
             'date' => $order->created_at?->format('M d, Y') ?? '',
             'createdAt' => $order->created_at?->format('Y-m-d') ?? '',
             'status' => (string) $order->status,
+            'rejectionReason' => $order->rejection_reason ?: null,
+            'history' => self::history($order),
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,
@@ -188,6 +192,31 @@ class OrderFormatter
         }
 
         return array_map(self::presentItem(...), is_array($items) ? array_values($items) : []);
+    }
+
+    /**
+     * Every status change, oldest first. Times are UTC in ISO 8601; the page shows them in Malaysia time.
+     *
+     * @return array<int, array{from: ?string, to: string, at: ?string, by_role: string, note: ?string}>
+     */
+    private static function history(Order $order): array
+    {
+        $entries = $order->status_history;
+        $entries = $entries instanceof \Traversable ? iterator_to_array($entries) : $entries;
+
+        return array_map(function ($entry): array {
+            $entry = $entry instanceof \Traversable ? iterator_to_array($entry) : (array) $entry;
+            $at = $entry['at'] ?? null;
+            $at = $at instanceof UTCDateTime ? Carbon::instance($at->toDateTime()) : ($at ? Carbon::parse($at) : null);
+
+            return [
+                'from' => $entry['from'] ?? null,
+                'to' => (string) ($entry['to'] ?? ''),
+                'at' => $at?->utc()->toIso8601ZuluString(),
+                'by_role' => (string) ($entry['by_role'] ?? 'system'),
+                'note' => $entry['note'] ?? null,
+            ];
+        }, is_array($entries) ? array_values($entries) : []);
     }
 
     /**

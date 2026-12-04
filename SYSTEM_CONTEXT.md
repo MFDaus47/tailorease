@@ -199,11 +199,11 @@ Connection settings: `DB_CONNECTION=mongodb`, `MONGODB_URI`, `MONGODB_DATABASE`.
 Fields: `name`, `email` (unique), `role` (`customer` or `tailor`, default `customer`, indexed), `email_verified_at`, `password`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`, `remember_token`, timestamps. `role` is fillable. Deleting a user deletes that user's orders.
 
 #### `orders`
-Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total_sen`, `deposit_sen`, `remaining_balance_sen` (whole sen), `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer atlas when the saved design uses `preview_layout` `sheet`), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
+Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total_sen`, `deposit_sen`, `remaining_balance_sen` (whole sen), `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer atlas when the saved design uses `preview_layout` `sheet`), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), `status_history` (array of `{from, to, at, by_user_id, by_role, note}`), `rejection_reason`, timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
 
 The MongoDB id stays the route key. `number` is assigned in `OrderNumber` from a `counters` document (`_id: orders`) when the order is created. Screens show `number`, and `order_name` when the customer set one. CSV export uses `number`.
 
-`status` is a string. Allowed values, enforced in `TailorOrderController::updateStatus()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, and `rejected`.
+`status` is a string. Allowed values, enforced by `Order::transitionTo()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, and `rejected`.
 
 #### `products`
 Fields: `name`, `description`, `category` (indexed), `image_path`, `base_price_sen` (whole sen), `deposit_rate` (default `0.5`), `available` (default true), `rating` (default 0), timestamps. Customer catalog and the order form use `Product::available()`, which matches both boolean `true` and integer `1`. The original seeder wrote `1` and `0`, and MongoDB does not treat those as booleans, so a strict `where('available', true)` returned no products. Manage Catalog lists every product. The seeder now writes real booleans.
@@ -284,7 +284,7 @@ Product (1) ──< (N) Order
 | `updateStatus(Request, Order)` | POST /all-orders/{order}/status | Updates order status (validated against allowed enum) |
 | `export()` | GET /all-orders/export | Streams CSV export of all orders |
 | `accept(Request, Order)` | POST /incoming/{order}/accept | Sets status to `accepted` (only from `pending`) |
-| `reject(Request, Order)` | POST /incoming/{order}/reject | Sets status to `rejected`, appends reason to notes |
+| `reject(Request, Order)` | POST /incoming/{order}/reject | Sets status to `rejected` and stores the reason in `rejection_reason` (notes are not changed) |
 
 **CSV Export columns:** Order ID, Customer, Email, Product, Size, Quantity, Total, Deposit, Remaining, Order Date, Due Date, Status, Notes
 
@@ -741,7 +741,7 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 3. Tailor clicks "Reject"
    → Opens modal with reason options
    → router.post('/incoming/{id}/reject', { reason })
-   → Status → 'rejected', reason appended to notes
+   → Status → 'rejected', reason stored in rejection_reason and the history entry
 
 4. Tailor visits /all-orders
    → Can update status via dropdown + "Update Status" button
@@ -834,6 +834,13 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 
 ### Messages
 The order page thread aligns each bubble to the person viewing it. While that page is open, `usePoll` reloads the `messages` prop every 4 seconds and throttles that reload when the tab is in the background. The poll stops when the page unmounts. There is no websocket. WhatsApp is not connected.
+
+### Status History and Transitions
+- Every status change goes through `Order::transitionTo($to, ?User $by, ?string $note, array $extra)`. Nothing else writes `status`. It checks the move with `OrderStatus::canTransition()` (one step forward, `pending → rejected`, and `rejected → pending` when the customer resubmits), then runs one update that matches only while the order is still in the status the caller loaded, setting the new status and pushing a history entry together. An illegal move throws `InvalidOrderTransition` (HTTP 422). A second tab or a parallel request throws `StaleOrderTransition` (HTTP 409), writes nothing, and the caller sends no notification, so accepting twice records one entry and one notification.
+- `status_history` is an array of `{from, to, at (UTC), by_user_id, by_role, note}`. The order's `creating` hook writes the first entry (`from: null, to: pending, by customer`). Migration `2026_12_05_000003_backfill_status_history` gave older orders a single `system` entry ("Status when history began"); their earlier steps were never recorded, so none are invented.
+- Writers: `TailorOrderController::updateStatus`, `accept`, `reject`; `PaymentController::store` (the deposit moves the order first, then the payment is recorded, so a repeated request stops before a second deposit exists); `OrderController::update` (a rejected order goes back to `pending` and clears `rejection_reason`; editing a pending order is not a status change).
+- Rejecting stores the reason in `rejection_reason` and as the history note. `notes` is never changed.
+- Pages get `order.history` (`from`, `to`, `at` as UTC ISO 8601, `by_role`, `note`) and `order.rejectionReason`. `OrderTracking` shows when each step was reached in Malaysia time and the rejection reason, and tailors also see a "Status history" list. `resources/js/lib/datetime.ts` has `formatMyt()` and `formatMytDate()` (`en-MY`, `Asia/Kuala_Lumpur`).
 
 ### Money and Pricing
 - **Whole sen everywhere in storage.** RM 1.00 = 100. `products.base_price_sen`, `orders.total_sen`, `deposit_sen`, `remaining_balance_sen`, `orders.items.*.base_price_sen`, `subtotal_sen`, and `payments.amount_sen` are integers. `App\Support\Money` converts (`toSen`, `toRm`, `format`, `rate`) and avoids float drift (1.005 * 100 is 100.49999999999999). Migration `2026_12_05_000002_money_to_sen` converted the old ringgit floats and removed `base_price`, `total`, `deposit`, `remaining_balance`, `items.*.base_price`, `items.*.subtotal`, and `amount`. It is safe to run again.
@@ -967,7 +974,7 @@ composer ci:check         # All checks combined
 - PHPUnit config: `phpunit.xml` (MongoDB database `tailorease_testing`, `RefreshDatabase` on feature tests). `tests/bootstrap.php` writes that database name into `$_SERVER` as well as `$_ENV`, because Docker Compose already sets `MONGODB_DATABASE=tailorease` and Laravel reads `$_SERVER` first. `tests/TestCase.php` purges the `mongodb` connection on `DatabaseRefreshed`, because `db:wipe` (run by `migrate:fresh` once the migrations collection exists) disconnects it and the MongoDB connection doesn't reconnect before `RefreshDatabase` starts its transaction.
 - Run tests inside the app container: `docker compose exec app php artisan test`
 - Factories: `Product`, `Order`, `Payment`, `Message`, `Design`, and `User` (`->tailor()`). `Order::factory()` builds numeric sizes, items and money the way the app stores them. States: `pending`, `accepted`, `depositPaid`, `inProduction`, `qualityCheck`, `ready`, `completed`, `rejected`, `multiItem`, `forCustomer($user)`, `forProduct($product, ['M' => 3])`. `tests/Support/order-helpers.php` has the shared string-form payload helpers. Prices in factories are whole sen.
-- **Vitest** runs frontend unit tests (`resources/js/**/*.test.ts`) with `npm test`, configured in `vitest.config.ts` (separate from `vite.config.ts` so tests skip the Laravel and font plugins). Tests so far: `lib/sizes.test.ts`, `lib/money.test.ts`.
+- **Vitest** runs frontend unit tests (`resources/js/**/*.test.ts`) with `npm test`, configured in `vitest.config.ts` (separate from `vite.config.ts` so tests skip the Laravel and font plugins). Tests so far: `lib/sizes.test.ts`, `lib/money.test.ts`, `lib/datetime.test.ts`.
 - `tests/Feature/OrderNumbersTest.php` posts string form values and checks what MongoDB really holds. Its helpers read through the query builder, because raw collection calls run outside the `RefreshDatabase` transaction and cannot see the test's data.
 
 ### Static Analysis

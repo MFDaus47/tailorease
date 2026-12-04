@@ -18,6 +18,17 @@ class OrderStatus
         return (self::FLOW[$from] ?? null) === $to;
     }
 
+    /**
+     * Every move an order may make: one step forward, a pending order rejected, and a
+     * rejected order sent back to pending when the customer edits and resubmits it.
+     */
+    public static function canTransition(string $from, string $to): bool
+    {
+        return self::canAdvance($from, $to)
+            || ($from === 'pending' && $to === 'rejected')
+            || ($from === 'rejected' && $to === 'pending');
+    }
+
     public static function next(string $from): ?string
     {
         return self::FLOW[$from] ?? null;
