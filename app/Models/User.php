@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\OrderStatus;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -20,6 +23,7 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  * @property string $email
  * @property string $role
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $deleted_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -42,13 +46,6 @@ class User extends Authenticatable implements PasskeyUser
         'role' => 'customer',
     ];
 
-    protected static function booted(): void
-    {
-        static::deleting(function (User $user): void {
-            $user->orders()->delete();
-        });
-    }
-
     /**
      * Get the attributes that should be cast.
      *
@@ -58,6 +55,7 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'deleted_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
         ];
@@ -66,5 +64,57 @@ class User extends Authenticatable implements PasskeyUser
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class, 'customer_id');
+    }
+
+    public function isDeleted(): bool
+    {
+        return $this->deleted_at !== null;
+    }
+
+    /**
+     * Why this account cannot be deleted right now, or null when it can. Orders, payments and
+     * messages belong to the shop's books, so deleting never removes them. An order still in
+     * progress needs its customer, and the shop needs one tailor.
+     */
+    public function deletionBlockedReason(): ?string
+    {
+        $active = $this->orders()->get(['status'])
+            ->contains(fn (Order $order) => OrderStatus::isActive((string) $order->status));
+
+        if ($active) {
+            return 'You still have an order in progress. You can delete your account once every order is completed or rejected.';
+        }
+
+        if ($this->role === 'tailor' && ! static::query()->where('role', 'tailor')->where('_id', '!=', $this->getKey())->exists()) {
+            return 'You are the only tailor. Make someone else a tailor before deleting this account.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Turns the account into an anonymous record. The row stays so that orders, payments and
+     * messages still point at somebody, but nothing personal is left and nobody can sign in to it.
+     * The role drops to customer so a deleted tailor is no longer counted or notified.
+     */
+    public function anonymise(): void
+    {
+        $this->forceFill([
+            'name' => $this->role === 'tailor' ? 'Deleted tailor' : 'Deleted customer',
+            'email' => 'deleted+'.$this->getKey().'@invalid',
+            'password' => Hash::make(Str::random(64)),
+            'role' => 'customer',
+            'phone' => null,
+            'address' => null,
+            'email_verified_at' => null,
+            'remember_token' => null,
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+            'deleted_at' => now(),
+        ])->save();
+
+        $this->passkeys()->delete();
+        AppNotification::query()->where('user_id', (string) $this->getKey())->delete();
     }
 }

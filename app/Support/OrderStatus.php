@@ -13,6 +13,14 @@ class OrderStatus
         'ready' => 'completed',
     ];
 
+    /** An order in one of these has nothing left to do. Every other status is work in progress. */
+    public const FINISHED = ['completed', 'rejected'];
+
+    public static function isActive(string $status): bool
+    {
+        return ! in_array($status, self::FINISHED, true);
+    }
+
     public static function canAdvance(string $from, string $to): bool
     {
         return (self::FLOW[$from] ?? null) === $to;

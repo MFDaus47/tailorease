@@ -44,15 +44,20 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Delete the user's account. The person is anonymised and their orders, payments and
+     * messages are kept, because they are the shop's records.
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
         $user = $request->user();
 
+        if (($reason = $user->deletionBlockedReason()) !== null) {
+            return back()->withErrors(['account' => $reason]);
+        }
+
         Auth::logout();
 
-        $user->delete();
+        $user->anonymise();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
