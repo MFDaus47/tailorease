@@ -5,8 +5,8 @@ services:
       dockerfile: Dockerfile
     user: "${UID:-1000}:${GID:-1000}"
     ports:
-      - "8000:8000"
-      - "5173:5173"
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ${TAILOR_VOLUME:-.}:/var/www/html
     environment:
@@ -36,7 +36,7 @@ services:
     image: mongo:8
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - tailorease_mongo:/data/db
 
