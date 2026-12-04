@@ -58,16 +58,19 @@
 | Component | Version | Purpose |
 |-----------|---------|---------|
 | PHP | 8.3+ | Language |
-| Laravel | 13.7 | Framework |
-| Laravel Fortify | 1.37.2 | Authentication (login, register, 2FA, passkeys) |
-| Inertia.js Laravel | 3.0 | Server-side SPA adapter |
-| Laravel Wayfinder | 0.1.14 | Type-safe route generation for frontend |
+| Laravel | 13.45 | Framework |
+| Laravel Fortify | 1.44 | Authentication (login, register, 2FA, passkeys) |
+| Inertia.js Laravel | 3.8 | Server-side SPA adapter |
+| Laravel Wayfinder | 0.1.23 | Type-safe route generation for frontend |
 | Laravel Chisel | 0.1.0 | Blade component helpers |
 | Laravel Passkeys | 0.2.0 | WebAuthn passkey support |
 | MongoDB | 8 | Database, sessions, cache, and queues. Local server runs in Docker. |
 | Pest | 4.7 | Testing framework |
-| Larastan | 3.9 | PHP static analysis |
-| Laravel Pint | 1.27 | Code style fixer |
+| Vitest | 5.1 | Frontend unit tests (`npm test`) |
+| Larastan | 3.16 | PHP static analysis |
+| Laravel Pint | 1.32 | Code style fixer |
+
+**Dependency security (5 Dec 2026):** `composer audit` and `npm audit` both report no advisories after `composer update` and `npm audit fix` inside the current version constraints (the lock files were from 2 Nov and had 109 advisories in 16 packages). Re-run both before every release. `composer update` ends with a `boost:update` error because that command is not installed here; the packages are updated anyway.
 
 ### Frontend
 | Component | Version | Purpose |
