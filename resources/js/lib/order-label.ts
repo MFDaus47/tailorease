@@ -1,10 +1,16 @@
-export function orderNumber(order: { number?: string | null; id: string }): string {
+export function orderNumber(order: {
+    number?: string | null;
+    id: string;
+}): string {
     const number = order.number?.trim();
 
     return number || order.id;
 }
 
-export function orderTitle(order: { name?: string | null; product?: string | null }): string {
+export function orderTitle(order: {
+    name?: string | null;
+    product?: string | null;
+}): string {
     return order.name?.trim() || order.product?.trim() || 'Order';
 }
 

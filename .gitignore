@@ -36,3 +36,5 @@ yarn-error.log
 *Zone.Identifier
 
 /tailorease_db
+
+/.playwright-mcp

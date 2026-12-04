@@ -36,7 +36,12 @@ function parse(value: string | null | undefined): Date | null {
 export function formatMyt(value: string | null | undefined): string {
     const date = parse(value);
 
-    return date ? dateTime.format(date).replace(/\bAM\b/, 'am').replace(/\bPM\b/, 'pm') : '';
+    return date
+        ? dateTime
+              .format(date)
+              .replace(/\bAM\b/, 'am')
+              .replace(/\bPM\b/, 'pm')
+        : '';
 }
 
 /** "5 Dec 2026" in Malaysia time. */

@@ -45,7 +45,11 @@ export function readDraft(scope: string): OrderDraft | null {
 
         const draft = JSON.parse(raw) as OrderDraft;
 
-        if (typeof draft?.savedAt !== 'number' || Date.now() - draft.savedAt > TTL_MS || !Array.isArray(draft.items)) {
+        if (
+            typeof draft?.savedAt !== 'number' ||
+            Date.now() - draft.savedAt > TTL_MS ||
+            !Array.isArray(draft.items)
+        ) {
             return null;
         }
 
@@ -86,7 +90,10 @@ function openDb(): Promise<IDBDatabase> {
     });
 }
 
-async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function run<T>(
+    mode: IDBTransactionMode,
+    action: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
     const db = await openDb();
 
     try {
@@ -103,7 +110,10 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
 }
 
 /** Resolves false when the browser refused the file (too large, no storage). */
-export async function saveFiles(scope: string, files: DraftFiles): Promise<boolean> {
+export async function saveFiles(
+    scope: string,
+    files: DraftFiles,
+): Promise<boolean> {
     try {
         await run('readwrite', (store) => store.put(files, scope));
 
@@ -115,7 +125,9 @@ export async function saveFiles(scope: string, files: DraftFiles): Promise<boole
 
 export async function takeFiles(scope: string): Promise<DraftFiles | null> {
     try {
-        const files = await run<DraftFiles | undefined>('readonly', (store) => store.get(scope));
+        const files = await run<DraftFiles | undefined>('readonly', (store) =>
+            store.get(scope),
+        );
         await deleteFiles(scope);
 
         return files ?? null;

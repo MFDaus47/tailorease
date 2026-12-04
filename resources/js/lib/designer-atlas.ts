@@ -1,14 +1,19 @@
-import { ensureFonts, textFamilies } from "@/lib/designer-fonts";
-import { layoutText, pivotOf, shapePolygon  } from "@/lib/element-render";
-import type {Box} from "@/lib/element-render";
-import { panelById   } from "@/lib/garment-template";
-import type { PanelId } from "@/lib/garment-template";
-import type {GarmentTemplate, Panel} from "@/lib/garment-template";
-import { legacyToMm } from "@/lib/panel-space";
-import { rememberSleeveAspect } from "@/lib/print-sheet";
-import { elementOnPanel } from "@/lib/production-doc";
-import { canvasFontFor } from "@/lib/text-metrics";
-import type { DesignElement, LineElement, ShapeElement, TextElement } from "@/types/designer";
+import { ensureFonts, textFamilies } from '@/lib/designer-fonts';
+import { layoutText, pivotOf, shapePolygon } from '@/lib/element-render';
+import type { Box } from '@/lib/element-render';
+import { panelById } from '@/lib/garment-template';
+import type { PanelId } from '@/lib/garment-template';
+import type { GarmentTemplate, Panel } from '@/lib/garment-template';
+import { legacyToMm } from '@/lib/panel-space';
+import { rememberSleeveAspect } from '@/lib/print-sheet';
+import { elementOnPanel } from '@/lib/production-doc';
+import { canvasFontFor } from '@/lib/text-metrics';
+import type {
+    DesignElement,
+    LineElement,
+    ShapeElement,
+    TextElement,
+} from '@/types/designer';
 
 export type DesignerAtlas = {
     atlas: string;
@@ -28,11 +33,11 @@ export async function composeDesignerPreview(
     elements: DesignElement[],
     shirtColor: string,
     size = 1024,
-    mime: "image/jpeg" | "image/png" = "image/jpeg",
+    mime: 'image/jpeg' | 'image/png' = 'image/jpeg',
 ): Promise<DesignerAtlas> {
     await ensureFonts(textFamilies(elements));
     const images = await loadArtwork(elements);
-    const color = shirtColor || "#ffffff";
+    const color = shirtColor || '#ffffff';
     const tile = Math.max(256, Math.round(size / 2));
     const painted = new Map<PanelId, HTMLCanvasElement>();
 
@@ -40,31 +45,37 @@ export async function composeDesignerPreview(
         painted.set(panel.id, paintPanel(panel, elements, color, images, tile));
     }
 
-    const atlas = document.createElement("canvas");
+    const atlas = document.createElement('canvas');
     atlas.width = tile * 2;
     atlas.height = tile * 2;
-    const context = atlas.getContext("2d");
+    const context = atlas.getContext('2d');
 
     if (!context) {
-        throw new Error("The shirt preview could not be drawn.");
+        throw new Error('The shirt preview could not be drawn.');
     }
 
     context.fillStyle = color;
     context.fillRect(0, 0, atlas.width, atlas.height);
-    context.imageSmoothingQuality = "high";
-    drawTile(context, painted.get("front"), 0, 0, tile);
-    drawTile(context, painted.get("back"), tile, 0, tile);
-    drawTile(context, painted.get("sleeve_left"), 0, tile, tile);
-    drawTile(context, painted.get("sleeve_right"), tile, tile, tile);
+    context.imageSmoothingQuality = 'high';
+    drawTile(context, painted.get('front'), 0, 0, tile);
+    drawTile(context, painted.get('back'), tile, 0, tile);
+    drawTile(context, painted.get('sleeve_left'), 0, tile, tile);
+    drawTile(context, painted.get('sleeve_right'), tile, tile, tile);
 
-    const url = mime === "image/png" ? atlas.toDataURL("image/png") : atlas.toDataURL("image/jpeg", 0.92);
-    const aspects = (["sleeve_left", "sleeve_right"] as const)
+    const url =
+        mime === 'image/png'
+            ? atlas.toDataURL('image/png')
+            : atlas.toDataURL('image/jpeg', 0.92);
+    const aspects = (['sleeve_left', 'sleeve_right'] as const)
         .map((id) => panelById(template, id))
         .filter((panel): panel is Panel => panel !== null)
         .map((panel) => panel.widthMm / Math.max(panel.heightMm, 1));
 
     if (aspects.length > 0) {
-        rememberSleeveAspect(url, aspects.reduce((sum, value) => sum + value, 0) / aspects.length);
+        rememberSleeveAspect(
+            url,
+            aspects.reduce((sum, value) => sum + value, 0) / aspects.length,
+        );
     }
 
     const panels: Partial<Record<PanelId, string>> = {};
@@ -75,12 +86,18 @@ export async function composeDesignerPreview(
 
     return {
         atlas: url,
-        collar: painted.get("collar")?.toDataURL("image/jpeg", 0.92) ?? null,
+        collar: painted.get('collar')?.toDataURL('image/jpeg', 0.92) ?? null,
         panels,
     };
 }
 
-function drawTile(context: CanvasRenderingContext2D, source: HTMLCanvasElement | undefined, x: number, y: number, size: number) {
+function drawTile(
+    context: CanvasRenderingContext2D,
+    source: HTMLCanvasElement | undefined,
+    x: number,
+    y: number,
+    size: number,
+) {
     if (source) {
         context.drawImage(source, x, y, size, size);
     }
@@ -94,10 +111,12 @@ function paintPanel(
     longSide: number,
 ): HTMLCanvasElement {
     const aspect = panel.widthMm / Math.max(panel.heightMm, 1);
-    const canvas = document.createElement("canvas");
-    canvas.width = aspect >= 1 ? longSide : Math.max(1, Math.round(longSide * aspect));
-    canvas.height = aspect >= 1 ? Math.max(1, Math.round(longSide / aspect)) : longSide;
-    const context = canvas.getContext("2d");
+    const canvas = document.createElement('canvas');
+    canvas.width =
+        aspect >= 1 ? longSide : Math.max(1, Math.round(longSide * aspect));
+    canvas.height =
+        aspect >= 1 ? Math.max(1, Math.round(longSide / aspect)) : longSide;
+    const context = canvas.getContext('2d');
 
     if (!context) {
         return canvas;
@@ -105,7 +124,7 @@ function paintPanel(
 
     context.fillStyle = shirtColor;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.imageSmoothingQuality = "high";
+    context.imageSmoothingQuality = 'high';
     const scale = canvas.width / panel.widthMm;
 
     for (const element of elements) {
@@ -125,7 +144,10 @@ function drawElement(
     images: Map<string, HTMLImageElement>,
 ) {
     // A text box is as tall as its wrapped lines, whatever height was saved with it.
-    const element = source.type === "text" ? { ...source, height: layoutText(source).height } : source;
+    const element =
+        source.type === 'text'
+            ? { ...source, height: layoutText(source).height }
+            : source;
     const box: Box = {
         x: element.x * scale,
         y: element.y * scale,
@@ -146,49 +168,61 @@ function drawElement(
     context.scale(element.scaleX || 1, element.scaleY || 1);
     context.translate(-pivot.x, -pivot.y);
 
-    if (element.type === "text") {
+    if (element.type === 'text') {
         drawText(context, element, box, scale);
-    } else if (element.type === "image") {
+    } else if (element.type === 'image') {
         const image = images.get(element.src);
 
         if (image) {
             context.drawImage(image, box.x, box.y, box.width, box.height);
         }
-    } else if (element.type === "sticker") {
+    } else if (element.type === 'sticker') {
         const image = images.get(stickerUrl(element.svg));
 
         if (image) {
             context.drawImage(image, box.x, box.y, box.width, box.height);
         }
-    } else if (element.type === "line") {
+    } else if (element.type === 'line') {
         drawLine(context, element, box, scale);
-    } else if (element.type === "shape") {
+    } else if (element.type === 'shape') {
         drawShape(context, element, box, scale);
     }
 
     context.restore();
 }
 
-function drawText(context: CanvasRenderingContext2D, element: TextElement, box: Box, scale: number) {
+function drawText(
+    context: CanvasRenderingContext2D,
+    element: TextElement,
+    box: Box,
+    scale: number,
+) {
     const layout = layoutText(element, element.width);
     const fontPx = Math.max(1, layout.fontSize * scale);
     const lineHeight = layout.lineHeight * scale;
     const spacing = (element.letterSpacing || 0) * scale;
-    const anchor = element.align === "left" ? box.x : element.align === "right" ? box.x + box.width : box.x + box.width / 2;
-    const spaced = "letterSpacing" in context;
+    const anchor =
+        element.align === 'left'
+            ? box.x
+            : element.align === 'right'
+              ? box.x + box.width
+              : box.x + box.width / 2;
+    const spaced = 'letterSpacing' in context;
 
     context.font = canvasFontFor(element, fontPx);
     context.textAlign = element.align;
-    context.textBaseline = "middle";
-    context.lineJoin = "round";
+    context.textBaseline = 'middle';
+    context.lineJoin = 'round';
     context.miterLimit = 2;
 
     if (spaced) {
-        (context as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${spacing}px`;
+        (
+            context as CanvasRenderingContext2D & { letterSpacing: string }
+        ).letterSpacing = `${spacing}px`;
     }
 
     if (element.shadowBlur && element.shadowBlur > 0) {
-        context.shadowColor = element.shadowColor || "rgba(0,0,0,0.5)";
+        context.shadowColor = element.shadowColor || 'rgba(0,0,0,0.5)';
         context.shadowBlur = element.shadowBlur * scale;
         context.shadowOffsetX = (element.shadowOffsetX || 0) * scale;
         context.shadowOffsetY = (element.shadowOffsetY || 0) * scale;
@@ -202,18 +236,48 @@ function drawText(context: CanvasRenderingContext2D, element: TextElement, box: 
         if (stroked) {
             context.strokeStyle = element.stroke as string;
             context.lineWidth = (element.strokeWidth || 0) * scale;
-            paintLine(context, line, anchor, middle, spacing, spaced, element.align, "stroke");
+            paintLine(
+                context,
+                line,
+                anchor,
+                middle,
+                spacing,
+                spaced,
+                element.align,
+                'stroke',
+            );
         }
 
-        context.fillStyle = element.fill || "#111111";
-        paintLine(context, line, anchor, middle, spacing, spaced, element.align, "fill");
+        context.fillStyle = element.fill || '#111111';
+        paintLine(
+            context,
+            line,
+            anchor,
+            middle,
+            spacing,
+            spaced,
+            element.align,
+            'fill',
+        );
 
-        if (element.textDecoration === "underline") {
-            const measured = context.measureText(line).width + (spaced ? 0 : spacing * line.length);
-            const start = element.align === "left" ? anchor : element.align === "right" ? anchor - measured : anchor - measured / 2;
+        if (element.textDecoration === 'underline') {
+            const measured =
+                context.measureText(line).width +
+                (spaced ? 0 : spacing * line.length);
+            const start =
+                element.align === 'left'
+                    ? anchor
+                    : element.align === 'right'
+                      ? anchor - measured
+                      : anchor - measured / 2;
 
-            context.shadowColor = "transparent";
-            context.fillRect(start, middle + layout.baselineShift * scale + fontPx * 0.08, measured, Math.max(1, fontPx / 14));
+            context.shadowColor = 'transparent';
+            context.fillRect(
+                start,
+                middle + layout.baselineShift * scale + fontPx * 0.08,
+                measured,
+                Math.max(1, fontPx / 14),
+            );
         }
     });
 }
@@ -227,9 +291,12 @@ function paintLine(
     spacing: number,
     spaced: boolean,
     align: CanvasTextAlign,
-    mode: "fill" | "stroke",
+    mode: 'fill' | 'stroke',
 ) {
-    const draw = (value: string, x: number) => (mode === "fill" ? context.fillText(value, x, middle) : context.strokeText(value, x, middle));
+    const draw = (value: string, x: number) =>
+        mode === 'fill'
+            ? context.fillText(value, x, middle)
+            : context.strokeText(value, x, middle);
 
     if (spaced || !spacing) {
         draw(line, anchor);
@@ -238,8 +305,13 @@ function paintLine(
     }
 
     const total = context.measureText(line).width + spacing * line.length;
-    let cursor = align === "left" ? anchor : align === "right" ? anchor - total : anchor - total / 2;
-    context.textAlign = "left";
+    let cursor =
+        align === 'left'
+            ? anchor
+            : align === 'right'
+              ? anchor - total
+              : anchor - total / 2;
+    context.textAlign = 'left';
 
     for (const glyph of line) {
         draw(glyph, cursor);
@@ -249,8 +321,15 @@ function paintLine(
     context.textAlign = align;
 }
 
-function drawLine(context: CanvasRenderingContext2D, element: LineElement, box: Box, scale: number) {
-    const points = element.points?.length ? element.points : [0, 0, element.width, 0];
+function drawLine(
+    context: CanvasRenderingContext2D,
+    element: LineElement,
+    box: Box,
+    scale: number,
+) {
+    const points = element.points?.length
+        ? element.points
+        : [0, 0, element.width, 0];
     context.beginPath();
 
     for (let index = 0; index < points.length - 1; index += 2) {
@@ -264,20 +343,33 @@ function drawLine(context: CanvasRenderingContext2D, element: LineElement, box: 
         }
     }
 
-    context.strokeStyle = element.stroke || "#111111";
+    context.strokeStyle = element.stroke || '#111111';
     context.lineWidth = Math.max(0.5, element.strokeWidth * scale);
-    context.lineCap = element.lineCap || "round";
-    context.lineJoin = element.lineJoin || "round";
+    context.lineCap = element.lineCap || 'round';
+    context.lineJoin = element.lineJoin || 'round';
     context.setLineDash((element.dash || []).map((value) => value * scale));
     context.stroke();
 }
 
-function drawShape(context: CanvasRenderingContext2D, element: ShapeElement, box: Box, scale: number) {
+function drawShape(
+    context: CanvasRenderingContext2D,
+    element: ShapeElement,
+    box: Box,
+    scale: number,
+) {
     context.beginPath();
     const polygon = shapePolygon(element.shapeType, box.width, box.height);
 
-    if (element.shapeType === "circle") {
-        context.ellipse(box.x + box.width / 2, box.y + box.height / 2, Math.max(0, box.width / 2), Math.max(0, box.height / 2), 0, 0, Math.PI * 2);
+    if (element.shapeType === 'circle') {
+        context.ellipse(
+            box.x + box.width / 2,
+            box.y + box.height / 2,
+            Math.max(0, box.width / 2),
+            Math.max(0, box.height / 2),
+            0,
+            0,
+            Math.PI * 2,
+        );
     } else if (polygon) {
         for (let index = 0; index < polygon.length; index += 2) {
             const pointX = box.x + polygon[index];
@@ -292,10 +384,17 @@ function drawShape(context: CanvasRenderingContext2D, element: ShapeElement, box
 
         context.closePath();
     } else {
-        roundRect(context, box.x, box.y, box.width, box.height, Math.max(0, (element.cornerRadius ?? 0) * scale));
+        roundRect(
+            context,
+            box.x,
+            box.y,
+            box.width,
+            box.height,
+            Math.max(0, (element.cornerRadius ?? 0) * scale),
+        );
     }
 
-    if (element.fill && element.fill !== "transparent") {
+    if (element.fill && element.fill !== 'transparent') {
         context.fillStyle = element.fill;
         context.fill();
     }
@@ -303,12 +402,19 @@ function drawShape(context: CanvasRenderingContext2D, element: ShapeElement, box
     if (element.strokeWidth > 0 && element.stroke) {
         context.strokeStyle = element.stroke;
         context.lineWidth = Math.max(0.5, element.strokeWidth * scale);
-        context.lineJoin = "round";
+        context.lineJoin = 'round';
         context.stroke();
     }
 }
 
-function roundRect(context: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
+function roundRect(
+    context: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    radius: number,
+) {
     const corner = Math.min(radius, width / 2, height / 2);
 
     if (corner <= 0) {
@@ -326,16 +432,20 @@ function roundRect(context: CanvasRenderingContext2D, x: number, y: number, widt
 }
 
 function thumbnail(source: HTMLCanvasElement): string {
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     const scale = 96 / Math.max(source.width, source.height, 1);
     canvas.width = Math.max(1, Math.round(source.width * scale));
     canvas.height = Math.max(1, Math.round(source.height * scale));
-    canvas.getContext("2d")?.drawImage(source, 0, 0, canvas.width, canvas.height);
+    canvas
+        .getContext('2d')
+        ?.drawImage(source, 0, 0, canvas.width, canvas.height);
 
-    return canvas.toDataURL("image/jpeg", 0.72);
+    return canvas.toDataURL('image/jpeg', 0.72);
 }
 
-async function loadArtwork(elements: DesignElement[]): Promise<Map<string, HTMLImageElement>> {
+async function loadArtwork(
+    elements: DesignElement[],
+): Promise<Map<string, HTMLImageElement>> {
     const urls = new Set<string>();
 
     for (const element of elements) {
@@ -343,23 +453,25 @@ async function loadArtwork(elements: DesignElement[]): Promise<Map<string, HTMLI
             continue;
         }
 
-        if (element.type === "image" && element.src) {
+        if (element.type === 'image' && element.src) {
             urls.add(element.src);
         }
 
-        if (element.type === "sticker" && element.svg.includes("<svg")) {
+        if (element.type === 'sticker' && element.svg.includes('<svg')) {
             urls.add(stickerUrl(element.svg));
         }
     }
 
     const loaded = new Map<string, HTMLImageElement>();
-    await Promise.all([...urls].map(async (url) => {
-        const image = await loadImage(url);
+    await Promise.all(
+        [...urls].map(async (url) => {
+            const image = await loadImage(url);
 
-        if (image) {
-            loaded.set(url, image);
-        }
-    }));
+            if (image) {
+                loaded.set(url, image);
+            }
+        }),
+    );
 
     return loaded;
 }
@@ -377,7 +489,7 @@ export function loadImage(src: string): Promise<HTMLImageElement | null> {
 
     const pending = new Promise<HTMLImageElement | null>((resolve) => {
         const image = new Image();
-        image.crossOrigin = "anonymous";
+        image.crossOrigin = 'anonymous';
         image.onload = () => resolve(image);
         image.onerror = () => {
             // Do not remember a failure, so the next paint can try again.

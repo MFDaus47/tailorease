@@ -1,4 +1,10 @@
-export type PieceRect = { x: number; y: number; width: number; height: number; area: number };
+export type PieceRect = {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    area: number;
+};
 
 type SheetPiece = PieceRect & { source: number; rise: number; traced: boolean };
 
@@ -34,7 +40,9 @@ export async function composeSheetPreview(
     url: string | string[],
     onProgress?: (done: number, total: number) => void,
 ): Promise<string | null> {
-    const urls = (Array.isArray(url) ? url : [url]).filter((item) => item.length > 0);
+    const urls = (Array.isArray(url) ? url : [url]).filter(
+        (item) => item.length > 0,
+    );
 
     if (urls.length === 0) {
         return null;
@@ -47,7 +55,9 @@ export async function composeSheetPreview(
         onProgress?.(index, urls.length);
         const image = await loadImage(urls[index]);
         images.push(image);
-        located.push(...listPieces(image).map((piece) => ({ ...piece, source: index })));
+        located.push(
+            ...listPieces(image).map((piece) => ({ ...piece, source: index })),
+        );
     }
 
     onProgress?.(urls.length, urls.length);
@@ -60,14 +70,16 @@ export async function composeSheetPreview(
     return drawAtlas(images, pieces);
 }
 
-function listPieces(image: HTMLImageElement): Array<PieceRect & { rise: number; traced: boolean }> {
+function listPieces(
+    image: HTMLImageElement,
+): Array<PieceRect & { rise: number; traced: boolean }> {
     const scale = Math.min(1, SAMPLE / Math.max(image.width, image.height));
     const width = Math.max(1, Math.round(image.width * scale));
     const height = Math.max(1, Math.round(image.height * scale));
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
 
     if (!context) {
         return [];
@@ -80,10 +92,21 @@ function listPieces(image: HTMLImageElement): Array<PieceRect & { rise: number; 
 
     for (let index = 0; index < mask.length; index += 1) {
         const offset = index * 4;
-        mask[index] = isBackground(pixels[offset], pixels[offset + 1], pixels[offset + 2], background) ? 0 : 1;
+        mask[index] = isBackground(
+            pixels[offset],
+            pixels[offset + 1],
+            pixels[offset + 2],
+            background,
+        )
+            ? 0
+            : 1;
     }
 
-    const boxes = separateStackedPieces(components(mask, width, height), mask, width);
+    const boxes = separateStackedPieces(
+        components(mask, width, height),
+        mask,
+        width,
+    );
     const scaleX = image.width / width;
     const scaleY = image.height / height;
     const pieces = boxes
@@ -93,40 +116,74 @@ function listPieces(image: HTMLImageElement): Array<PieceRect & { rise: number; 
             const x1 = Math.min(image.width, (box.maxX + 2) * scaleX);
             const y1 = Math.min(image.height, (box.maxY + 2) * scaleY);
 
-            return { x: x0, y: y0, width: x1 - x0, height: y1 - y0, area: box.area * scaleX * scaleY };
+            return {
+                x: x0,
+                y: y0,
+                width: x1 - x0,
+                height: y1 - y0,
+                area: box.area * scaleX * scaleY,
+            };
         })
-        .filter((box) => box.width > image.width * 0.04 && box.height > image.height * 0.03);
+        .filter(
+            (box) =>
+                box.width > image.width * 0.04 &&
+                box.height > image.height * 0.03,
+        );
 
     const largest = pieces.reduce((max, box) => Math.max(max, box.area), 0);
 
     return pieces.map((box) => {
-        const shape = box.area > largest * 0.05 ? sleeveShape(image, box) : { rise: 0, traced: false };
+        const shape =
+            box.area > largest * 0.05
+                ? sleeveShape(image, box)
+                : { rise: 0, traced: false };
 
         return { ...box, rise: shape.rise, traced: shape.traced };
     });
 }
 
-function choosePieces(images: HTMLImageElement[], pieces: SheetPiece[]): PrintPieces | null {
+function choosePieces(
+    images: HTMLImageElement[],
+    pieces: SheetPiece[],
+): PrintPieces | null {
     if (pieces.length === 0) {
         return null;
     }
 
     const traced = pieces.filter((box) => box.traced);
     const sleeves = pieces
-        .filter((box) => box.rise >= 0.07 && box.area > Math.max(...pieces.map((item) => item.area)) * 0.08)
+        .filter(
+            (box) =>
+                box.rise >= 0.07 &&
+                box.area > Math.max(...pieces.map((item) => item.area)) * 0.08,
+        )
         .sort((left, right) => right.area - left.area)
         .slice(0, 2)
         .sort((left, right) => left.source - right.source || left.x - right.x);
     const sleeveSet = new Set(sleeves);
     const tracedBodyPages = new Set(
-        traced.filter((box) => box.rise < 0.07 && box.height >= box.width * 0.75).map((box) => box.source),
+        traced
+            .filter((box) => box.rise < 0.07 && box.height >= box.width * 0.75)
+            .map((box) => box.source),
     );
-    const bodyPool = traced.length > 0
-        ? pieces.filter((box) => box.traced || tracedBodyPages.has(box.source))
-        : pieces.filter((box) => box.source === 0);
-    const largestBody = bodyPool.reduce((max, box) => Math.max(max, box.area), 0);
+    const bodyPool =
+        traced.length > 0
+            ? pieces.filter(
+                  (box) => box.traced || tracedBodyPages.has(box.source),
+              )
+            : pieces.filter((box) => box.source === 0);
+    const largestBody = bodyPool.reduce(
+        (max, box) => Math.max(max, box.area),
+        0,
+    );
     const bodies = bodyPool
-        .filter((box) => !sleeveSet.has(box) && box.height >= box.width * 0.75 && box.area > largestBody * 0.45 && box.rise < 0.07)
+        .filter(
+            (box) =>
+                !sleeveSet.has(box) &&
+                box.height >= box.width * 0.75 &&
+                box.area > largestBody * 0.45 &&
+                box.rise < 0.07,
+        )
         .sort((left, right) => right.area - left.area)
         .slice(0, 2);
 
@@ -134,7 +191,14 @@ function choosePieces(images: HTMLImageElement[], pieces: SheetPiece[]): PrintPi
         return null;
     }
 
-    const { front, back } = orderBodies(images, bodies.slice().sort((left, right) => left.source - right.source || left.x - right.x));
+    const { front, back } = orderBodies(
+        images,
+        bodies
+            .slice()
+            .sort(
+                (left, right) => left.source - right.source || left.x - right.x,
+            ),
+    );
 
     return {
         front,
@@ -148,38 +212,65 @@ function choosePieces(images: HTMLImageElement[], pieces: SheetPiece[]): PrintPi
  * A sleeve cap rises in the middle. A body neck dips, and a media box is flat,
  * so neither of those clears this score.
  */
-function sleeveShape(image: HTMLImageElement, piece: PieceRect): { rise: number; traced: boolean } {
+function sleeveShape(
+    image: HTMLImageElement,
+    piece: PieceRect,
+): { rise: number; traced: boolean } {
     const sample = 320;
     const scale = Math.min(1, sample / Math.max(piece.width, piece.height));
     const width = Math.max(8, Math.round(piece.width * scale));
     const height = Math.max(8, Math.round(piece.height * scale));
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
 
     if (!context) {
         return { rise: 0, traced: false };
     }
 
-    context.fillStyle = "#ffffff";
+    context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
-    context.drawImage(image, piece.x, piece.y, piece.width, piece.height, 0, 0, width, height);
+    context.drawImage(
+        image,
+        piece.x,
+        piece.y,
+        piece.width,
+        piece.height,
+        0,
+        0,
+        width,
+        height,
+    );
     const pixels = context.getImageData(0, 0, width, height).data;
     const traced = traceSolidCut(pixels, width, height);
 
     return {
-        rise: contourRise(traced ?? clothMask(pixels, width, height), width, height),
+        rise: contourRise(
+            traced ?? clothMask(pixels, width, height),
+            width,
+            height,
+        ),
         traced: traced !== null,
     };
 }
 
-function clothMask(pixels: Uint8ClampedArray, width: number, height: number): Uint8Array {
+function clothMask(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+): Uint8Array {
     const mask = new Uint8Array(width * height);
 
     for (let index = 0; index < mask.length; index += 1) {
         const offset = index * 4;
-        mask[index] = isPaper(pixels[offset], pixels[offset + 1], pixels[offset + 2]) ? 0 : 1;
+        mask[index] = isPaper(
+            pixels[offset],
+            pixels[offset + 1],
+            pixels[offset + 2],
+        )
+            ? 0
+            : 1;
     }
 
     return mask;
@@ -227,7 +318,11 @@ function contourRise(mask: Uint8Array, width: number, height: number): number {
         let sum = 0;
         let count = 0;
 
-        for (let index = start; index < end && index < tops.length; index += 1) {
+        for (
+            let index = start;
+            index < end && index < tops.length;
+            index += 1
+        ) {
             sum += tops[index];
             count += 1;
         }
@@ -243,35 +338,80 @@ function contourRise(mask: Uint8Array, width: number, height: number): number {
 
 function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
     const size = 2048;
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext('2d');
 
     if (!context) {
-        return "";
+        return '';
     }
 
     const half = size / 2;
-    context.fillStyle = "#ffffff";
+    context.fillStyle = '#ffffff';
     context.fillRect(0, 0, size, size);
-    drawWearable(context, images[pieces.front.source], pieces.front, 0, 0, half, half, false);
-    drawWearable(context, images[pieces.back.source], pieces.back, half, 0, half, half, false);
+    drawWearable(
+        context,
+        images[pieces.front.source],
+        pieces.front,
+        0,
+        0,
+        half,
+        half,
+        false,
+    );
+    drawWearable(
+        context,
+        images[pieces.back.source],
+        pieces.back,
+        half,
+        0,
+        half,
+        half,
+        false,
+    );
 
     const aspects: number[] = [];
 
     if (pieces.sleeveLeft) {
-        aspects.push(drawWearable(context, images[pieces.sleeveLeft.source], pieces.sleeveLeft, 0, half, half, half, false, true));
+        aspects.push(
+            drawWearable(
+                context,
+                images[pieces.sleeveLeft.source],
+                pieces.sleeveLeft,
+                0,
+                half,
+                half,
+                half,
+                false,
+                true,
+            ),
+        );
     }
 
     if (pieces.sleeveRight) {
-        aspects.push(drawWearable(context, images[pieces.sleeveRight.source], pieces.sleeveRight, half, half, half, half, pieces.sleeveRight === pieces.sleeveLeft, true));
+        aspects.push(
+            drawWearable(
+                context,
+                images[pieces.sleeveRight.source],
+                pieces.sleeveRight,
+                half,
+                half,
+                half,
+                half,
+                pieces.sleeveRight === pieces.sleeveLeft,
+                true,
+            ),
+        );
     }
 
-    const atlas = canvas.toDataURL("image/png");
+    const atlas = canvas.toDataURL('image/png');
 
     if (aspects.length > 0) {
-        sleeveAspects.set(atlas, aspects.reduce((sum, value) => sum + value, 0) / aspects.length);
+        sleeveAspects.set(
+            atlas,
+            aspects.reduce((sum, value) => sum + value, 0) / aspects.length,
+        );
     }
 
     return atlas;
@@ -281,7 +421,10 @@ function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
  * The piece with the deeper neck opening is the collared one, so it is the front.
  * A flat top is the back. Left-to-right is only the fallback when neither neck dips.
  */
-function orderBodies(images: HTMLImageElement[], bodies: SheetPiece[]): { front: SheetPiece; back: SheetPiece } {
+function orderBodies(
+    images: HTMLImageElement[],
+    bodies: SheetPiece[],
+): { front: SheetPiece; back: SheetPiece } {
     const left = bodies[0];
     const right = bodies[1] ?? bodies[0];
 
@@ -296,7 +439,9 @@ function orderBodies(images: HTMLImageElement[], bodies: SheetPiece[]): { front:
         return { front: left, back: right };
     }
 
-    return leftDip > rightDip ? { front: left, back: right } : { front: right, back: left };
+    return leftDip > rightDip
+        ? { front: left, back: right }
+        : { front: right, back: left };
 }
 
 function neckDip(image: HTMLImageElement, piece: PieceRect): number {
@@ -304,23 +449,39 @@ function neckDip(image: HTMLImageElement, piece: PieceRect): number {
     const scale = Math.min(1, sample / Math.max(piece.width, piece.height));
     const width = Math.max(8, Math.round(piece.width * scale));
     const height = Math.max(8, Math.round(piece.height * scale));
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
 
     if (!context) {
         return 0;
     }
 
-    context.drawImage(image, piece.x, piece.y, piece.width, piece.height, 0, 0, width, height);
+    context.drawImage(
+        image,
+        piece.x,
+        piece.y,
+        piece.width,
+        piece.height,
+        0,
+        0,
+        width,
+        height,
+    );
     const pixels = context.getImageData(0, 0, width, height).data;
     const topOf = (start: number, end: number) => {
         for (let y = 0; y < height; y += 1) {
             for (let x = start; x < end; x += 1) {
                 const offset = (y * width + x) * 4;
 
-                if (!isPaper(pixels[offset], pixels[offset + 1], pixels[offset + 2])) {
+                if (
+                    !isPaper(
+                        pixels[offset],
+                        pixels[offset + 1],
+                        pixels[offset + 2],
+                    )
+                ) {
                     return y / height;
                 }
             }
@@ -328,7 +489,10 @@ function neckDip(image: HTMLImageElement, piece: PieceRect): number {
 
         return 0;
     };
-    const shoulder = Math.min(topOf(0, Math.round(width * 0.22)), topOf(Math.round(width * 0.78), width));
+    const shoulder = Math.min(
+        topOf(0, Math.round(width * 0.22)),
+        topOf(Math.round(width * 0.78), width),
+    );
     const neck = topOf(Math.round(width * 0.38), Math.round(width * 0.62));
 
     return neck - shoulder;
@@ -355,37 +519,69 @@ function drawWearable(
     const scale = 960 / Math.max(piece.width, piece.height);
     const workWidth = Math.max(8, Math.round(piece.width * scale));
     const workHeight = Math.max(8, Math.round(piece.height * scale));
-    const work = document.createElement("canvas");
+    const work = document.createElement('canvas');
     work.width = workWidth;
     work.height = workHeight;
-    const workContext = work.getContext("2d", { willReadFrequently: true });
+    const workContext = work.getContext('2d', { willReadFrequently: true });
 
     if (!workContext) {
         return 1;
     }
 
-    workContext.fillStyle = "#ffffff";
+    workContext.fillStyle = '#ffffff';
     workContext.fillRect(0, 0, workWidth, workHeight);
-    workContext.imageSmoothingQuality = "high";
-    workContext.drawImage(image, piece.x, piece.y, piece.width, piece.height, 0, 0, workWidth, workHeight);
+    workContext.imageSmoothingQuality = 'high';
+    workContext.drawImage(
+        image,
+        piece.x,
+        piece.y,
+        piece.width,
+        piece.height,
+        0,
+        0,
+        workWidth,
+        workHeight,
+    );
     const frame = workContext.getImageData(0, 0, workWidth, workHeight);
     const keep = insideCut(frame.data, workWidth, workHeight);
     extendFromCut(frame.data, keep, workWidth, workHeight);
 
     workContext.putImageData(frame, 0, 0);
-    const crop = sleeve ? keptBox(keep, workWidth, workHeight) : { x: 0, y: 0, width: workWidth, height: workHeight };
+    const crop = sleeve
+        ? keptBox(keep, workWidth, workHeight)
+        : { x: 0, y: 0, width: workWidth, height: workHeight };
     context.save();
     context.beginPath();
     context.rect(x, y, width, height);
     context.clip();
-    context.imageSmoothingQuality = "high";
+    context.imageSmoothingQuality = 'high';
 
     if (mirror) {
         context.translate(x + width, y);
         context.scale(-1, 1);
-        context.drawImage(work, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
+        context.drawImage(
+            work,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+            0,
+            0,
+            width,
+            height,
+        );
     } else {
-        context.drawImage(work, crop.x, crop.y, crop.width, crop.height, x, y, width, height);
+        context.drawImage(
+            work,
+            crop.x,
+            crop.y,
+            crop.width,
+            crop.height,
+            x,
+            y,
+            width,
+            height,
+        );
     }
 
     context.restore();
@@ -415,11 +611,21 @@ function keptBox(keep: Uint8Array, width: number, height: number) {
         return { x: 0, y: 0, width, height };
     }
 
-    return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+    return {
+        x: minX,
+        y: minY,
+        width: maxX - minX + 1,
+        height: maxY - minY + 1,
+    };
 }
 
 /** Every pixel outside the cut takes the colour of the nearest pixel inside it. */
-function extendFromCut(pixels: Uint8ClampedArray, keep: Uint8Array, width: number, height: number) {
+function extendFromCut(
+    pixels: Uint8ClampedArray,
+    keep: Uint8Array,
+    width: number,
+    height: number,
+) {
     const source = new Int32Array(keep.length).fill(-1);
     let any = false;
 
@@ -459,20 +665,20 @@ function extendFromCut(pixels: Uint8ClampedArray, keep: Uint8Array, width: numbe
                 const index = row * width + col;
 
                 if (col > 0) {
-take(index, index - 1);
-}
+                    take(index, index - 1);
+                }
 
                 if (row > 0) {
-take(index, index - width);
-}
+                    take(index, index - width);
+                }
 
                 if (row > 0 && col > 0) {
-take(index, index - width - 1);
-}
+                    take(index, index - width - 1);
+                }
 
                 if (row > 0 && col + 1 < width) {
-take(index, index - width + 1);
-}
+                    take(index, index - width + 1);
+                }
             }
         }
 
@@ -481,20 +687,20 @@ take(index, index - width + 1);
                 const index = row * width + col;
 
                 if (col + 1 < width) {
-take(index, index + 1);
-}
+                    take(index, index + 1);
+                }
 
                 if (row + 1 < height) {
-take(index, index + width);
-}
+                    take(index, index + width);
+                }
 
                 if (row + 1 < height && col + 1 < width) {
-take(index, index + width + 1);
-}
+                    take(index, index + width + 1);
+                }
 
                 if (row + 1 < height && col > 0) {
-take(index, index + width - 1);
-}
+                    take(index, index + width - 1);
+                }
             }
         }
     }
@@ -513,17 +719,34 @@ take(index, index + width - 1);
     }
 }
 
-function insideCut(pixels: Uint8ClampedArray, width: number, height: number): Uint8Array {
-    return traceSolidCut(pixels, width, height) ?? insetFromEdge(pixels, width, height);
+function insideCut(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+): Uint8Array {
+    return (
+        traceSolidCut(pixels, width, height) ??
+        insetFromEdge(pixels, width, height)
+    );
 }
 
 /** A dashed cut stays near the silhouette, so the strong ring there is the line. */
-function insetFromEdge(pixels: Uint8ClampedArray, width: number, height: number): Uint8Array {
+function insetFromEdge(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+): Uint8Array {
     const mask = new Uint8Array(width * height);
 
     for (let index = 0; index < mask.length; index += 1) {
         const offset = index * 4;
-        mask[index] = isPaper(pixels[offset], pixels[offset + 1], pixels[offset + 2]) ? 0 : 1;
+        mask[index] = isPaper(
+            pixels[offset],
+            pixels[offset + 1],
+            pixels[offset + 2],
+        )
+            ? 0
+            : 1;
     }
 
     fillInteriorHoles(mask, width, height);
@@ -542,13 +765,23 @@ function insetFromEdge(pixels: Uint8ClampedArray, width: number, height: number)
  * A solid cut line has cloth on both sides and is only a few pixels thick.
  * The area it closes off is the print. The line and the bleed outside it are not.
  */
-function traceSolidCut(pixels: Uint8ClampedArray, width: number, height: number): Uint8Array | null {
+function traceSolidCut(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+): Uint8Array | null {
     const count = width * height;
     const paper = new Uint8Array(count);
 
     for (let index = 0; index < count; index += 1) {
         const offset = index * 4;
-        paper[index] = isPaper(pixels[offset], pixels[offset + 1], pixels[offset + 2]) ? 1 : 0;
+        paper[index] = isPaper(
+            pixels[offset],
+            pixels[offset + 1],
+            pixels[offset + 2],
+        )
+            ? 1
+            : 0;
     }
 
     const stroke = new Uint8Array(count);
@@ -595,7 +828,9 @@ function markThinRuns(
         let cursor = 0;
 
         while (cursor < length) {
-            const start = horizontal ? line * width + cursor : cursor * width + line;
+            const start = horizontal
+                ? line * width + cursor
+                : cursor * width + line;
 
             if (paper[start]) {
                 cursor += 1;
@@ -605,9 +840,14 @@ function markThinRuns(
             let end = cursor + 1;
 
             while (end < length) {
-                const next = horizontal ? line * width + end : end * width + line;
+                const next = horizontal
+                    ? line * width + end
+                    : end * width + line;
 
-                if (paper[next] || channelGap(pixels, start * 4, next * 4) >= 70) {
+                if (
+                    paper[next] ||
+                    channelGap(pixels, start * 4, next * 4) >= 70
+                ) {
                     break;
                 }
 
@@ -619,16 +859,32 @@ function markThinRuns(
             const after = end;
 
             if (run >= 1 && run <= 6 && before >= 0 && after < length) {
-                const beforeIndex = horizontal ? line * width + before : before * width + line;
-                const afterIndex = horizontal ? line * width + after : after * width + line;
+                const beforeIndex = horizontal
+                    ? line * width + before
+                    : before * width + line;
+                const afterIndex = horizontal
+                    ? line * width + after
+                    : after * width + line;
 
                 if (!paper[beforeIndex] && !paper[afterIndex]) {
-                    const gapBefore = channelGap(pixels, start * 4, beforeIndex * 4);
-                    const gapAfter = channelGap(pixels, start * 4, afterIndex * 4);
+                    const gapBefore = channelGap(
+                        pixels,
+                        start * 4,
+                        beforeIndex * 4,
+                    );
+                    const gapAfter = channelGap(
+                        pixels,
+                        start * 4,
+                        afterIndex * 4,
+                    );
 
                     if (gapBefore > 70 && gapAfter > 70) {
                         for (let step = cursor; step < end; step += 1) {
-                            stroke[horizontal ? line * width + step : step * width + line] = 1;
+                            stroke[
+                                horizontal
+                                    ? line * width + step
+                                    : step * width + line
+                            ] = 1;
                         }
                     }
                 }
@@ -639,11 +895,24 @@ function markThinRuns(
     }
 }
 
-function channelGap(pixels: Uint8ClampedArray, left: number, right: number): number {
-    return Math.abs(pixels[left] - pixels[right]) + Math.abs(pixels[left + 1] - pixels[right + 1]) + Math.abs(pixels[left + 2] - pixels[right + 2]);
+function channelGap(
+    pixels: Uint8ClampedArray,
+    left: number,
+    right: number,
+): number {
+    return (
+        Math.abs(pixels[left] - pixels[right]) +
+        Math.abs(pixels[left + 1] - pixels[right + 1]) +
+        Math.abs(pixels[left + 2] - pixels[right + 2])
+    );
 }
 
-function dilateStroke(stroke: Uint8Array, width: number, height: number, radius: number): Uint8Array {
+function dilateStroke(
+    stroke: Uint8Array,
+    width: number,
+    height: number,
+    radius: number,
+): Uint8Array {
     let current = stroke;
 
     for (let pass = 0; pass < radius; pass += 1) {
@@ -682,7 +951,12 @@ function dilateStroke(stroke: Uint8Array, width: number, height: number, radius:
 }
 
 /** The cut line is the stroke wall that touches the bleed. A logo inside the wall is left alone. */
-function cutWall(barrier: Uint8Array, outside: Uint8Array, width: number, height: number): Uint8Array {
+function cutWall(
+    barrier: Uint8Array,
+    outside: Uint8Array,
+    width: number,
+    height: number,
+): Uint8Array {
     const wall = new Uint8Array(barrier.length);
     const stack = new Int32Array(barrier.length);
     let pointer = 0;
@@ -743,7 +1017,11 @@ function cutWall(barrier: Uint8Array, outside: Uint8Array, width: number, height
     return wall;
 }
 
-function floodOutside(barrier: Uint8Array, width: number, height: number): Uint8Array {
+function floodOutside(
+    barrier: Uint8Array,
+    width: number,
+    height: number,
+): Uint8Array {
     const outside = new Uint8Array(width * height);
     const stack = new Int32Array(width * height);
     let pointer = 0;
@@ -863,11 +1141,21 @@ function fillInteriorHoles(mask: Uint8Array, width: number, height: number) {
     }
 }
 
-function cutLineDistance(pixels: Uint8ClampedArray, distance: Uint16Array, width: number, height: number): number {
+function cutLineDistance(
+    pixels: Uint8ClampedArray,
+    distance: Uint16Array,
+    width: number,
+    height: number,
+): number {
     const farthest = Math.max(4, Math.round(Math.min(width, height) * 0.1));
     const count = new Uint32Array(farthest + 1);
     const strong = new Uint32Array(farthest + 1);
-    const sides = [new Uint8Array(farthest + 1), new Uint8Array(farthest + 1), new Uint8Array(farthest + 1), new Uint8Array(farthest + 1)];
+    const sides = [
+        new Uint8Array(farthest + 1),
+        new Uint8Array(farthest + 1),
+        new Uint8Array(farthest + 1),
+        new Uint8Array(farthest + 1),
+    ];
 
     for (let y = 1; y < height - 1; y += 1) {
         for (let x = 1; x < width - 1; x += 1) {
@@ -897,7 +1185,8 @@ function cutLineDistance(pixels: Uint8ClampedArray, distance: Uint16Array, width
             continue;
         }
 
-        const around = sides[0][ring] + sides[1][ring] + sides[2][ring] + sides[3][ring];
+        const around =
+            sides[0][ring] + sides[1][ring] + sides[2][ring] + sides[3][ring];
 
         if (around < 3) {
             continue;
@@ -918,7 +1207,12 @@ function cutLineDistance(pixels: Uint8ClampedArray, distance: Uint16Array, width
     return best + 1;
 }
 
-function nearestSide(x: number, y: number, width: number, height: number): number {
+function nearestSide(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+): number {
     const left = x;
     const right = width - 1 - x;
     const top = y;
@@ -940,25 +1234,39 @@ function nearestSide(x: number, y: number, width: number, height: number): numbe
     return 3;
 }
 
-function edgeStrength(pixels: Uint8ClampedArray, index: number, width: number): number {
+function edgeStrength(
+    pixels: Uint8ClampedArray,
+    index: number,
+    width: number,
+): number {
     const offset = index * 4;
     let strongest = 0;
 
-    for (const neighbor of [offset - 4, offset + 4, offset - width * 4, offset + width * 4]) {
+    for (const neighbor of [
+        offset - 4,
+        offset + 4,
+        offset - width * 4,
+        offset + width * 4,
+    ]) {
         if (neighbor < 0 || neighbor + 2 >= pixels.length) {
             continue;
         }
 
-        const difference = Math.abs(pixels[offset] - pixels[neighbor])
-            + Math.abs(pixels[offset + 1] - pixels[neighbor + 1])
-            + Math.abs(pixels[offset + 2] - pixels[neighbor + 2]);
+        const difference =
+            Math.abs(pixels[offset] - pixels[neighbor]) +
+            Math.abs(pixels[offset + 1] - pixels[neighbor + 1]) +
+            Math.abs(pixels[offset + 2] - pixels[neighbor + 2]);
         strongest = Math.max(strongest, difference);
     }
 
     return strongest;
 }
 
-function distanceToOutside(mask: Uint8Array, width: number, height: number): Uint16Array {
+function distanceToOutside(
+    mask: Uint8Array,
+    width: number,
+    height: number,
+): Uint16Array {
     const distance = new Uint16Array(mask.length);
     const far = 65535;
 
@@ -979,7 +1287,8 @@ function distanceToOutside(mask: Uint8Array, width: number, height: number): Uin
     }
 
     for (let index = 0; index < distance.length; index += 1) {
-        distance[index] = distance[index] === far ? 0 : Math.round(distance[index] / 3);
+        distance[index] =
+            distance[index] === far ? 0 : Math.round(distance[index] / 3);
     }
 
     return distance;
@@ -1014,7 +1323,14 @@ function relax(
     distance[index] = next;
 }
 
-function step(distance: Uint16Array, x: number, y: number, width: number, height: number, cost: number): number {
+function step(
+    distance: Uint16Array,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    cost: number,
+): number {
     if (x < 0 || y < 0 || x >= width || y >= height) {
         return cost;
     }
@@ -1022,7 +1338,11 @@ function step(distance: Uint16Array, x: number, y: number, width: number, height
     return distance[y * width + x] + cost;
 }
 
-function cornerColor(pixels: Uint8ClampedArray, width: number, height: number): { r: number; g: number; b: number } {
+function cornerColor(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+): { r: number; g: number; b: number } {
     let red = 0;
     let green = 0;
     let blue = 0;
@@ -1053,22 +1373,42 @@ function isPaper(red: number, green: number, blue: number): boolean {
     return red > 242 && green > 242 && blue > 242;
 }
 
-function isBackground(red: number, green: number, blue: number, background: { r: number; g: number; b: number }): boolean {
+function isBackground(
+    red: number,
+    green: number,
+    blue: number,
+    background: { r: number; g: number; b: number },
+): boolean {
     if (red > 242 && green > 242 && blue > 242) {
         return true;
     }
 
-    return Math.abs(red - background.r) + Math.abs(green - background.g) + Math.abs(blue - background.b) < 42;
+    return (
+        Math.abs(red - background.r) +
+            Math.abs(green - background.g) +
+            Math.abs(blue - background.b) <
+        42
+    );
 }
 
-type SampleBox = { minX: number; minY: number; maxX: number; maxY: number; area: number };
+type SampleBox = {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    area: number;
+};
 
 /**
  * A sleeve sometimes touches the body panel by a pixel or two. That joins them into
  * one shape, and the sleeve then prints under the hem. A nearly empty horizontal
  * row is the cut between those pieces.
  */
-function separateStackedPieces(boxes: SampleBox[], mask: Uint8Array, width: number): SampleBox[] {
+function separateStackedPieces(
+    boxes: SampleBox[],
+    mask: Uint8Array,
+    width: number,
+): SampleBox[] {
     const separated: SampleBox[] = [];
 
     for (const box of boxes) {
@@ -1116,7 +1456,13 @@ function separateStackedPieces(boxes: SampleBox[], mask: Uint8Array, width: numb
     return separated;
 }
 
-function boxFromRows(box: SampleBox, start: number, end: number, mask: Uint8Array, width: number): SampleBox | null {
+function boxFromRows(
+    box: SampleBox,
+    start: number,
+    end: number,
+    mask: Uint8Array,
+    width: number,
+): SampleBox | null {
     let minX = box.maxX;
     let maxX = box.minX;
     let area = 0;
@@ -1130,12 +1476,12 @@ function boxFromRows(box: SampleBox, start: number, end: number, mask: Uint8Arra
             area += 1;
 
             if (x < minX) {
-minX = x;
-}
+                minX = x;
+            }
 
             if (x > maxX) {
-maxX = x;
-}
+                maxX = x;
+            }
         }
     }
 
@@ -1146,10 +1492,26 @@ maxX = x;
     return { minX, minY: start, maxX, maxY: end, area };
 }
 
-function components(mask: Uint8Array, width: number, height: number): Array<{ minX: number; minY: number; maxX: number; maxY: number; area: number }> {
+function components(
+    mask: Uint8Array,
+    width: number,
+    height: number,
+): Array<{
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+    area: number;
+}> {
     const seen = new Uint8Array(mask.length);
     const stack = new Int32Array(mask.length);
-    const boxes: Array<{ minX: number; minY: number; maxX: number; maxY: number; area: number }> = [];
+    const boxes: Array<{
+        minX: number;
+        minY: number;
+        maxX: number;
+        maxY: number;
+        area: number;
+    }> = [];
 
     for (let start = 0; start < mask.length; start += 1) {
         if (!mask[start] || seen[start]) {
@@ -1174,20 +1536,20 @@ function components(mask: Uint8Array, width: number, height: number): Array<{ mi
             area += 1;
 
             if (x < minX) {
-minX = x;
-}
+                minX = x;
+            }
 
             if (x > maxX) {
-maxX = x;
-}
+                maxX = x;
+            }
 
             if (y < minY) {
-minY = y;
-}
+                minY = y;
+            }
 
             if (y > maxY) {
-maxY = y;
-}
+                maxY = y;
+            }
 
             const neighbors = [
                 x > 0 ? current - 1 : -1,
@@ -1217,7 +1579,8 @@ function loadImage(url: string): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error("The print preview could not be read."));
+        image.onerror = () =>
+            reject(new Error('The print preview could not be read.'));
         image.src = url;
     });
 }

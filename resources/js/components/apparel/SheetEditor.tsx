@@ -1,29 +1,56 @@
-import { Component, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type {PointerEvent as ReactPointerEvent, ReactNode, Ref} from "react";
-import { ATLAS_SIZE  } from "@/components/apparel/ShirtModel";
-import type {PixelRect} from "@/components/apparel/ShirtModel";
-import ShirtViewer from "@/components/apparel/ShirtViewer";
-import { loadGarmentTemplate, panelById, panelFit, sampleOutline   } from "@/lib/garment-template";
-import type {GarmentTemplate, PanelId} from "@/lib/garment-template";
-import { emptyDesign, normalizeDesign, placementOf, toSheetEdit   } from "@/lib/production-doc";
-import type {PanelPush, ProductionDesign} from "@/lib/production-doc";
-import { averageColor, exportProductionFiles, renderPlacedPanel  } from "@/lib/production-export";
-import type {ProductionFiles} from "@/lib/production-export";
-import { REST_PLACEMENT  } from "@/lib/sheet-edit";
-import type {Placement} from "@/lib/sheet-edit";
-import { measurePlacedSheet, paintTemplate } from "@/lib/sheet-paint";
+import {
+    Component,
+    useEffect,
+    useImperativeHandle,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
+import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
+import type { PixelRect } from '@/components/apparel/ShirtModel';
+import ShirtViewer from '@/components/apparel/ShirtViewer';
+import {
+    loadGarmentTemplate,
+    panelById,
+    panelFit,
+    sampleOutline,
+} from '@/lib/garment-template';
+import type { GarmentTemplate, PanelId } from '@/lib/garment-template';
+import {
+    emptyDesign,
+    normalizeDesign,
+    placementOf,
+    toSheetEdit,
+} from '@/lib/production-doc';
+import type { PanelPush, ProductionDesign } from '@/lib/production-doc';
+import {
+    averageColor,
+    exportProductionFiles,
+    renderPlacedPanel,
+} from '@/lib/production-export';
+import type { ProductionFiles } from '@/lib/production-export';
+import { REST_PLACEMENT } from '@/lib/sheet-edit';
+import type { Placement } from '@/lib/sheet-edit';
+import { measurePlacedSheet, paintTemplate } from '@/lib/sheet-paint';
 
 export const GARMENTS: { path: string; label: string }[] = [
-    { path: "/models/polo.glb", label: "Polo" },
-    { path: "/models/collared_retro.glb", label: "Collared retro" },
-    { path: "/models/collarless_short.glb", label: "Collarless short" },
-    { path: "/models/collarless_long.glb", label: "Collarless long" },
-    { path: "/models/vneck_jersey.glb", label: "V-neck jersey" },
-    { path: "/models/muslimah_long.glb", label: "Muslimah" },
-    { path: "/models/mens_t_shirt.glb", label: "Mens t-shirt" },
+    { path: '/models/polo.glb', label: 'Polo' },
+    { path: '/models/collared_retro.glb', label: 'Collared retro' },
+    { path: '/models/collarless_short.glb', label: 'Collarless short' },
+    { path: '/models/collarless_long.glb', label: 'Collarless long' },
+    { path: '/models/vneck_jersey.glb', label: 'V-neck jersey' },
+    { path: '/models/muslimah_long.glb', label: 'Muslimah' },
+    { path: '/models/mens_t_shirt.glb', label: 'Mens t-shirt' },
 ];
 
-const FROZEN_FIT = { crop: false, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 };
+const FROZEN_FIT = {
+    crop: false,
+    scaleX: 1,
+    scaleY: 1,
+    offsetX: 0,
+    offsetY: 0,
+};
 
 type Drag = {
     panel: PanelId;
@@ -67,7 +94,7 @@ export default function SheetEditor({
     fileName,
     modelPath,
     trimColor,
-    color = "#ffffff",
+    color = '#ffffff',
     initialEdit = null,
     allowModelPick = false,
     onModelPath,
@@ -85,16 +112,26 @@ export default function SheetEditor({
     const boxesRef = useRef<{ left: PixelRect; right: PixelRect } | null>(null);
     const designRef = useRef<ProductionDesign>(emptyDesign(modelPath));
     const templateRef = useRef<GarmentTemplate | null>(null);
-    const [design, setDesign] = useState<ProductionDesign>(() => normalizeDesign(initialEdit, modelPath));
-    const [selected, setSelected] = useState<PanelId>("front");
-    const [boxes, setBoxes] = useState<{ left: PixelRect; right: PixelRect } | null>(null);
+    const [design, setDesign] = useState<ProductionDesign>(() =>
+        normalizeDesign(initialEdit, modelPath),
+    );
+    const [selected, setSelected] = useState<PanelId>('front');
+    const [boxes, setBoxes] = useState<{
+        left: PixelRect;
+        right: PixelRect;
+    } | null>(null);
     const [template, setTemplate] = useState<GarmentTemplate | null>(null);
-    const [anchors, setAnchors] = useState<Array<{ panel: PanelId; x: number; y: number }>>([]);
+    const [anchors, setAnchors] = useState<
+        Array<{ panel: PanelId; x: number; y: number }>
+    >([]);
     const [templateUrl, setTemplateUrl] = useState<string | null>(null);
     const [shirtUrl, setShirtUrl] = useState<string | null>(null);
     const [mapSleeves, setMapSleeves] = useState(false);
     const [collarUrl, setCollarUrl] = useState<string | null>(null);
-    const [sleeveTint, setSleeveTint] = useState<{ left: string; right: string } | null>(null);
+    const [sleeveTint, setSleeveTint] = useState<{
+        left: string;
+        right: string;
+    } | null>(null);
     const [ready, setReady] = useState(false);
     const [patternError, setPatternError] = useState<string | null>(null);
     const seenModel = useRef(modelPath);
@@ -117,17 +154,25 @@ export default function SheetEditor({
             const pattern = templateRef.current;
 
             if (!image || !measured || !pattern) {
-                return Promise.reject(new Error("The picture is still loading."));
+                return Promise.reject(
+                    new Error('The picture is still loading.'),
+                );
             }
 
-            return exportProductionFiles(image, measured, designRef.current, pattern);
+            return exportProductionFiles(
+                image,
+                measured,
+                designRef.current,
+                pattern,
+            );
         },
     }));
 
     useEffect(() => {
         let cancelled = false;
         let objectUrl: string | null = null;
-        const url = source instanceof Blob ? URL.createObjectURL(source) : source;
+        const url =
+            source instanceof Blob ? URL.createObjectURL(source) : source;
 
         if (source instanceof Blob) {
             objectUrl = url;
@@ -143,7 +188,12 @@ export default function SheetEditor({
             }
 
             imageRef.current = image;
-            setDesign(normalizeDesign(initialRef.current ?? emptyDesign(modelRef.current), modelRef.current));
+            setDesign(
+                normalizeDesign(
+                    initialRef.current ?? emptyDesign(modelRef.current),
+                    modelRef.current,
+                ),
+            );
             setReady(true);
         };
         image.src = url;
@@ -169,7 +219,7 @@ export default function SheetEditor({
             })
             .catch(() => {
                 if (!cancelled) {
-                    setPatternError("The garment pattern could not be loaded.");
+                    setPatternError('The garment pattern could not be loaded.');
                 }
             });
 
@@ -186,7 +236,9 @@ export default function SheetEditor({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the design follows the pattern that was just loaded
         setDesign((current) => {
             const panels = { ...current.panels };
-            let changed = current.garment !== template.modelPath || current.size !== template.size;
+            let changed =
+                current.garment !== template.modelPath ||
+                current.size !== template.size;
 
             for (const panel of template.panels) {
                 if (!panels[panel.id]) {
@@ -199,7 +251,12 @@ export default function SheetEditor({
                 return current;
             }
 
-            return { ...current, garment: template.modelPath, size: template.size, panels };
+            return {
+                ...current,
+                garment: template.modelPath,
+                size: template.size,
+                panels,
+            };
         });
         setAnchors(anchorsFor(template));
     }, [template]);
@@ -220,8 +277,12 @@ export default function SheetEditor({
         }
 
         seenModel.current = modelPath;
-        setDesign((current) => ({ ...current, garment: modelPath, pushes: [] }));
-        setSelected("front");
+        setDesign((current) => ({
+            ...current,
+            garment: modelPath,
+            pushes: [],
+        }));
+        setSelected('front');
     }, [modelPath]);
 
     useEffect(() => {
@@ -232,17 +293,19 @@ export default function SheetEditor({
             return;
         }
 
-        const context = canvas.getContext("2d");
+        const context = canvas.getContext('2d');
 
         if (!context) {
             return;
         }
 
         paintTemplate(context, image, boxes, toSheetEdit(design), ATLAS_SIZE);
-        setTemplateUrl(canvas.toDataURL("image/png"));
+        setTemplateUrl(canvas.toDataURL('image/png'));
 
-        const leftPanel = template ? panelById(template, "sleeve_left") : null;
-        const rightPanel = template ? panelById(template, "sleeve_right") : null;
+        const leftPanel = template ? panelById(template, 'sleeve_left') : null;
+        const rightPanel = template
+            ? panelById(template, 'sleeve_right')
+            : null;
 
         if (!leftPanel && !rightPanel) {
             setShirtUrl(null);
@@ -251,33 +314,52 @@ export default function SheetEditor({
             return;
         }
 
-        const shirt = document.createElement("canvas");
+        const shirt = document.createElement('canvas');
         shirt.width = ATLAS_SIZE;
         shirt.height = ATLAS_SIZE;
-        const shirtContext = shirt.getContext("2d");
+        const shirtContext = shirt.getContext('2d');
 
         if (!shirtContext) {
             return;
         }
 
         const half = ATLAS_SIZE / 2;
-        shirtContext.fillStyle = "#ffffff";
+        shirtContext.fillStyle = '#ffffff';
         shirtContext.fillRect(0, 0, ATLAS_SIZE, ATLAS_SIZE);
         shirtContext.drawImage(canvas, 0, 0, ATLAS_SIZE, half);
-        const leftPlacement = placementOf(design, "sleeve_left");
-        const rightPlacement = design.panels.sleeve_right ? placementOf(design, "sleeve_right") : leftPlacement;
+        const leftPlacement = placementOf(design, 'sleeve_left');
+        const rightPlacement = design.panels.sleeve_right
+            ? placementOf(design, 'sleeve_right')
+            : leftPlacement;
 
         if (leftPanel) {
-            shirtContext.drawImage(renderPlacedPanel(image, leftPanel, leftPlacement, half), 0, half, half, half);
+            shirtContext.drawImage(
+                renderPlacedPanel(image, leftPanel, leftPlacement, half),
+                0,
+                half,
+                half,
+                half,
+            );
         }
 
         const rightSource = rightPanel ?? leftPanel;
 
         if (rightSource) {
-            shirtContext.drawImage(renderPlacedPanel(image, rightSource, rightPanel ? rightPlacement : leftPlacement, half), half, half, half, half);
+            shirtContext.drawImage(
+                renderPlacedPanel(
+                    image,
+                    rightSource,
+                    rightPanel ? rightPlacement : leftPlacement,
+                    half,
+                ),
+                half,
+                half,
+                half,
+                half,
+            );
         }
 
-        setShirtUrl(shirt.toDataURL("image/png"));
+        setShirtUrl(shirt.toDataURL('image/png'));
         setMapSleeves(true);
     }, [boxes, design, template]);
 
@@ -286,14 +368,25 @@ export default function SheetEditor({
         const canvas = panelRef.current;
         const panel = template ? panelById(template, selected) : null;
 
-        if (!image || !canvas || !panel || panel.preview.target === "atlasLeft" || panel.preview.target === "atlasRight") {
+        if (
+            !image ||
+            !canvas ||
+            !panel ||
+            panel.preview.target === 'atlasLeft' ||
+            panel.preview.target === 'atlasRight'
+        ) {
             return;
         }
 
-        const rendered = renderPlacedPanel(image, panel, placementOf(design, panel.id), 720);
+        const rendered = renderPlacedPanel(
+            image,
+            panel,
+            placementOf(design, panel.id),
+            720,
+        );
         canvas.width = rendered.width;
         canvas.height = rendered.height;
-        canvas.getContext("2d")?.drawImage(rendered, 0, 0);
+        canvas.getContext('2d')?.drawImage(rendered, 0, 0);
     }, [design, ready, selected, template]);
 
     useEffect(() => {
@@ -306,16 +399,39 @@ export default function SheetEditor({
             return;
         }
 
-        const collar = panelById(template, "collar");
-        setCollarUrl(collar ? renderPlacedPanel(image, collar, placementOf(design, "collar"), 512).toDataURL("image/png") : null);
-        const left = panelById(template, "sleeve_left");
-        const right = panelById(template, "sleeve_right");
+        const collar = panelById(template, 'collar');
+        setCollarUrl(
+            collar
+                ? renderPlacedPanel(
+                      image,
+                      collar,
+                      placementOf(design, 'collar'),
+                      512,
+                  ).toDataURL('image/png')
+                : null,
+        );
+        const left = panelById(template, 'sleeve_left');
+        const right = panelById(template, 'sleeve_right');
         setSleeveTint(
             left && right
                 ? {
-                    left: averageColor(renderPlacedPanel(image, left, placementOf(design, "sleeve_left"), 96)),
-                    right: averageColor(renderPlacedPanel(image, right, placementOf(design, "sleeve_right"), 96)),
-                }
+                      left: averageColor(
+                          renderPlacedPanel(
+                              image,
+                              left,
+                              placementOf(design, 'sleeve_left'),
+                              96,
+                          ),
+                      ),
+                      right: averageColor(
+                          renderPlacedPanel(
+                              image,
+                              right,
+                              placementOf(design, 'sleeve_right'),
+                              96,
+                          ),
+                      ),
+                  }
                 : null,
         );
     }, [design, ready, template]);
@@ -330,7 +446,10 @@ export default function SheetEditor({
 
     const placement = placementOf(design, selected);
     const selectedPanel = template ? panelById(template, selected) : null;
-    const showPiece = selectedPanel !== null && selectedPanel.preview.target !== "atlasLeft" && selectedPanel.preview.target !== "atlasRight";
+    const showPiece =
+        selectedPanel !== null &&
+        selectedPanel.preview.target !== 'atlasLeft' &&
+        selectedPanel.preview.target !== 'atlasRight';
 
     const setPlacement = (next: Placement) => {
         setDesign((current) => ({
@@ -339,7 +458,11 @@ export default function SheetEditor({
         }));
     };
 
-    const pushFor = (anchor: { panel: PanelId; x: number; y: number }): PanelPush => {
+    const pushFor = (anchor: {
+        panel: PanelId;
+        x: number;
+        y: number;
+    }): PanelPush => {
         let best: PanelPush | null = null;
         let bestDistance = 0.03;
 
@@ -356,20 +479,38 @@ export default function SheetEditor({
             }
         }
 
-        return best ?? { panel: anchor.panel, x: anchor.x, y: anchor.y, dx: 0, dy: 0 };
+        return (
+            best ?? {
+                panel: anchor.panel,
+                x: anchor.x,
+                y: anchor.y,
+                dx: 0,
+                dy: 0,
+            }
+        );
     };
 
-    const pointerPanel = (event: ReactPointerEvent<HTMLCanvasElement>): PanelId => {
+    const pointerPanel = (
+        event: ReactPointerEvent<HTMLCanvasElement>,
+    ): PanelId => {
         const bounds = event.currentTarget.getBoundingClientRect();
 
-        return event.clientX - bounds.left < bounds.width / 2 ? "front" : "back";
+        return event.clientX - bounds.left < bounds.width / 2
+            ? 'front'
+            : 'back';
     };
 
     const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
         const panel = pointerPanel(event);
         const current = placementOf(design, panel);
         setSelected(panel);
-        dragRef.current = { panel, x: event.clientX, y: event.clientY, panX: current.panX, panY: current.panY };
+        dragRef.current = {
+            panel,
+            x: event.clientX,
+            y: event.clientY,
+            panX: current.panX,
+            panY: current.panY,
+        };
         event.currentTarget.setPointerCapture(event.pointerId);
     };
 
@@ -389,11 +530,20 @@ export default function SheetEditor({
 
     const onPieceDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
         const current = placementOf(design, selected);
-        dragRef.current = { panel: selected, x: event.clientX, y: event.clientY, panX: current.panX, panY: current.panY };
+        dragRef.current = {
+            panel: selected,
+            x: event.clientX,
+            y: event.clientY,
+            panX: current.panX,
+            panY: current.panY,
+        };
         event.currentTarget.setPointerCapture(event.pointerId);
     };
 
-    const onHandleDown = (event: ReactPointerEvent<SVGCircleElement>, anchor: { panel: PanelId; x: number; y: number }) => {
+    const onHandleDown = (
+        event: ReactPointerEvent<SVGCircleElement>,
+        anchor: { panel: PanelId; x: number; y: number },
+    ) => {
         event.preventDefault();
         event.stopPropagation();
         const current = pushFor(anchor);
@@ -418,12 +568,24 @@ export default function SheetEditor({
             return;
         }
 
-        const dx = clamp(drag.dx + (event.clientX - drag.clientX) / bounds.width, -0.2, 0.2);
-        const dy = clamp(drag.dy + (event.clientY - drag.clientY) / bounds.height, -0.2, 0.2);
+        const dx = clamp(
+            drag.dx + (event.clientX - drag.clientX) / bounds.width,
+            -0.2,
+            0.2,
+        );
+        const dy = clamp(
+            drag.dy + (event.clientY - drag.clientY) / bounds.height,
+            -0.2,
+            0.2,
+        );
         setDesign((current) => ({
             ...current,
             pushes: [
-                ...current.pushes.filter((push) => push.panel !== drag.panel || Math.hypot(push.x - drag.x, push.y - drag.y) > 0.03),
+                ...current.pushes.filter(
+                    (push) =>
+                        push.panel !== drag.panel ||
+                        Math.hypot(push.x - drag.x, push.y - drag.y) > 0.03,
+                ),
                 { panel: drag.panel, x: drag.x, y: drag.y, dx, dy },
             ],
         }));
@@ -438,10 +600,14 @@ export default function SheetEditor({
             <div className="grid gap-4 md:grid-cols-2">
                 {allowModelPick && (
                     <label className="block text-sm">
-                        <span className="mb-1 block text-foreground">Garment</span>
+                        <span className="mb-1 block text-foreground">
+                            Garment
+                        </span>
                         <select
                             value={modelPath}
-                            onChange={(event) => onModelPath?.(event.target.value)}
+                            onChange={(event) =>
+                                onModelPath?.(event.target.value)
+                            }
                             className="w-full border border-border bg-background px-3 py-2 text-sm text-foreground"
                         >
                             {GARMENTS.map((model) => (
@@ -457,15 +623,15 @@ export default function SheetEditor({
                     <div className="flex gap-2">
                         <button
                             type="button"
-                            onClick={() => onTrimColor("#ffffff")}
-                            className={`border px-3 py-1.5 text-sm text-foreground ${trimColor === "#ffffff" ? "border-foreground bg-white" : "border-border bg-muted"}`}
+                            onClick={() => onTrimColor('#ffffff')}
+                            className={`border px-3 py-1.5 text-sm text-foreground ${trimColor === '#ffffff' ? 'border-foreground bg-white' : 'border-border bg-muted'}`}
                         >
                             White
                         </button>
                         <button
                             type="button"
-                            onClick={() => onTrimColor("#000000")}
-                            className={`border px-3 py-1.5 text-sm ${trimColor === "#000000" ? "border-foreground bg-black text-white" : "border-border bg-neutral-800 text-white"}`}
+                            onClick={() => onTrimColor('#000000')}
+                            className={`border px-3 py-1.5 text-sm ${trimColor === '#000000' ? 'border-foreground bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
                         >
                             Black
                         </button>
@@ -476,16 +642,30 @@ export default function SheetEditor({
                         type="checkbox"
                         checked={design.crop}
                         onChange={(event) => {
-                            const panels = Object.fromEntries(Object.keys(design.panels).map((id) => [id, { ...REST_PLACEMENT }])) as ProductionDesign["panels"];
-                            setDesign((current) => ({ ...current, crop: event.target.checked, panels, pushes: [] }));
+                            const panels = Object.fromEntries(
+                                Object.keys(design.panels).map((id) => [
+                                    id,
+                                    { ...REST_PLACEMENT },
+                                ]),
+                            ) as ProductionDesign['panels'];
+                            setDesign((current) => ({
+                                ...current,
+                                crop: event.target.checked,
+                                panels,
+                                pushes: [],
+                            }));
                         }}
                     />
                     Start from the drawing, not the white margin
                 </label>
                 <label className="block text-sm text-foreground">
                     <span className="mb-1 flex justify-between">
-                        {selectedPanel ? `${selectedPanel.label} scale` : "Scale"}
-                        <span className="text-muted-foreground">{placement.scale.toFixed(2)}</span>
+                        {selectedPanel
+                            ? `${selectedPanel.label} scale`
+                            : 'Scale'}
+                        <span className="text-muted-foreground">
+                            {placement.scale.toFixed(2)}
+                        </span>
                     </span>
                     <input
                         type="range"
@@ -493,7 +673,12 @@ export default function SheetEditor({
                         max={3}
                         step={0.01}
                         value={placement.scale}
-                        onChange={(event) => setPlacement({ ...placement, scale: Number(event.target.value) })}
+                        onChange={(event) =>
+                            setPlacement({
+                                ...placement,
+                                scale: Number(event.target.value),
+                            })
+                        }
                         className="w-full"
                     />
                 </label>
@@ -506,21 +691,32 @@ export default function SheetEditor({
                             key={panel.id}
                             type="button"
                             onClick={() => setSelected(panel.id)}
-                            className={`border px-3 py-1.5 text-sm ${selected === panel.id ? "border-foreground bg-foreground text-background" : "border-border bg-background text-foreground"}`}
+                            className={`border px-3 py-1.5 text-sm ${selected === panel.id ? 'border-foreground bg-foreground text-background' : 'border-border bg-background text-foreground'}`}
                         >
                             {panel.label}
                         </button>
                     ))}
                 </div>
             )}
-            {patternError && <p className="text-sm text-red-600">{patternError}</p>}
-            {template?.note && <p className="text-xs text-muted-foreground">{template.note} Size {template.size}.</p>}
+            {patternError && (
+                <p className="text-sm text-red-600">{patternError}</p>
+            )}
+            {template?.note && (
+                <p className="text-xs text-muted-foreground">
+                    {template.note} Size {template.size}.
+                </p>
+            )}
 
             <div className="grid gap-4 xl:grid-cols-2">
                 <section>
-                    <h2 className="mb-1 text-sm font-semibold text-foreground">Template{fileName ? ` · ${fileName}` : ""}</h2>
+                    <h2 className="mb-1 text-sm font-semibold text-foreground">
+                        Template{fileName ? ` · ${fileName}` : ''}
+                    </h2>
                     <p className="mb-2 text-xs text-muted-foreground">
-                        Left frame is the front panel. Right frame is the back panel. Drag the picture. Drag a point on the pattern to slide the artwork under that spot. Sleeves and the collar are separate pieces below.
+                        Left frame is the front panel. Right frame is the back
+                        panel. Drag the picture. Drag a point on the pattern to
+                        slide the artwork under that spot. Sleeves and the
+                        collar are separate pieces below.
                     </p>
                     <div ref={frameRef} className="relative">
                         <canvas
@@ -534,9 +730,18 @@ export default function SheetEditor({
                             onPointerUp={onPointerUp}
                             onPointerCancel={onPointerUp}
                         />
-                        <svg viewBox={`0 0 ${ATLAS_SIZE} ${ATLAS_SIZE}`} className="pointer-events-none absolute inset-0 h-full w-full">
+                        <svg
+                            viewBox={`0 0 ${ATLAS_SIZE} ${ATLAS_SIZE}`}
+                            className="pointer-events-none absolute inset-0 h-full w-full"
+                        >
                             <rect
-                                x={selected === "front" ? 4 : selected === "back" ? ATLAS_SIZE / 2 + 4 : -10}
+                                x={
+                                    selected === 'front'
+                                        ? 4
+                                        : selected === 'back'
+                                          ? ATLAS_SIZE / 2 + 4
+                                          : -10
+                                }
                                 y={4}
                                 width={ATLAS_SIZE / 2 - 8}
                                 height={ATLAS_SIZE - 8}
@@ -551,13 +756,19 @@ export default function SheetEditor({
                                 const y = anchor.y * ATLAS_SIZE;
 
                                 return (
-                                    <g key={`${anchor.panel}-${anchor.x.toFixed(4)}-${anchor.y.toFixed(4)}`}>
+                                    <g
+                                        key={`${anchor.panel}-${anchor.x.toFixed(4)}-${anchor.y.toFixed(4)}`}
+                                    >
                                         <line
                                             x1={x}
                                             y1={y}
                                             x2={x + push.dx * ATLAS_SIZE}
                                             y2={y + push.dy * ATLAS_SIZE}
-                                            stroke={anchor.panel === "front" ? "#9a3412" : "#1e3a8a"}
+                                            stroke={
+                                                anchor.panel === 'front'
+                                                    ? '#9a3412'
+                                                    : '#1e3a8a'
+                                            }
                                             strokeWidth={3}
                                         />
                                         <circle
@@ -565,11 +776,20 @@ export default function SheetEditor({
                                             cy={y}
                                             r={16}
                                             fill="#ffffff"
-                                            stroke={anchor.panel === "front" ? "#9a3412" : "#1e3a8a"}
+                                            stroke={
+                                                anchor.panel === 'front'
+                                                    ? '#9a3412'
+                                                    : '#1e3a8a'
+                                            }
                                             strokeWidth={4}
                                             className="cursor-grab"
-                                            style={{ pointerEvents: "auto", touchAction: "none" }}
-                                            onPointerDown={(event) => onHandleDown(event, anchor)}
+                                            style={{
+                                                pointerEvents: 'auto',
+                                                touchAction: 'none',
+                                            }}
+                                            onPointerDown={(event) =>
+                                                onHandleDown(event, anchor)
+                                            }
                                             onPointerMove={onHandleMove}
                                             onPointerUp={onHandleUp}
                                             onPointerCancel={onHandleUp}
@@ -581,7 +801,11 @@ export default function SheetEditor({
                     </div>
                     {showPiece && selectedPanel && (
                         <div className="mt-4 max-w-md">
-                            <p className="mb-2 text-xs text-muted-foreground">Drag to place the picture on the {selectedPanel.label.toLowerCase()}. The outline is the cut.</p>
+                            <p className="mb-2 text-xs text-muted-foreground">
+                                Drag to place the picture on the{' '}
+                                {selectedPanel.label.toLowerCase()}. The outline
+                                is the cut.
+                            </p>
                             <div className="relative">
                                 <canvas
                                     ref={panelRef}
@@ -592,16 +816,34 @@ export default function SheetEditor({
                                     onPointerUp={onPointerUp}
                                     onPointerCancel={onPointerUp}
                                 />
-                                <svg viewBox={`0 0 ${selectedPanel.widthMm} ${selectedPanel.heightMm}`} className="pointer-events-none absolute inset-0 h-full w-full">
-                                    <path d={selectedPanel.outline} fill="none" stroke="#9a3412" strokeWidth={Math.max(selectedPanel.widthMm, selectedPanel.heightMm) * 0.008} />
+                                <svg
+                                    viewBox={`0 0 ${selectedPanel.widthMm} ${selectedPanel.heightMm}`}
+                                    className="pointer-events-none absolute inset-0 h-full w-full"
+                                >
+                                    <path
+                                        d={selectedPanel.outline}
+                                        fill="none"
+                                        stroke="#9a3412"
+                                        strokeWidth={
+                                            Math.max(
+                                                selectedPanel.widthMm,
+                                                selectedPanel.heightMm,
+                                            ) * 0.008
+                                        }
+                                    />
                                 </svg>
                             </div>
                         </div>
                     )}
                 </section>
                 <section>
-                    <h2 className="mb-1 text-sm font-semibold text-foreground">Shirt</h2>
-                    <p className="mb-2 text-xs text-muted-foreground">The body reads the two frames. Each sleeve reads its own piece.</p>
+                    <h2 className="mb-1 text-sm font-semibold text-foreground">
+                        Shirt
+                    </h2>
+                    <p className="mb-2 text-xs text-muted-foreground">
+                        The body reads the two frames. Each sleeve reads its own
+                        piece.
+                    </p>
                     {(shirtUrl ?? templateUrl) ? (
                         <ShirtBoundary>
                             <ShirtViewer
@@ -627,11 +869,17 @@ function ShirtBoundary({ children }: { children: ReactNode }) {
     return <ShirtBoundaryInner>{children}</ShirtBoundaryInner>;
 }
 
-class ShirtBoundaryInner extends Component<{ children: ReactNode }, { message: string | null }> {
+class ShirtBoundaryInner extends Component<
+    { children: ReactNode },
+    { message: string | null }
+> {
     state = { message: null as string | null };
 
     static getDerivedStateFromError(error: unknown) {
-        const message = error instanceof Error ? error.message : "The shirt preview failed.";
+        const message =
+            error instanceof Error
+                ? error.message
+                : 'The shirt preview failed.';
 
         return { message };
     }
@@ -649,14 +897,44 @@ function PatternOutline({ template }: { template: GarmentTemplate }) {
     return (
         <>
             {template.panels
-                .filter((panel) => panel.preview.target === "atlasLeft" || panel.preview.target === "atlasRight")
+                .filter(
+                    (panel) =>
+                        panel.preview.target === 'atlasLeft' ||
+                        panel.preview.target === 'atlasRight',
+                )
                 .map((panel) => {
-                    const frameX = panel.preview.target === "atlasLeft" ? 0 : ATLAS_SIZE / 2;
-                    const fit = panelFit(panel, frameX, 0, ATLAS_SIZE / 2, ATLAS_SIZE);
+                    const frameX =
+                        panel.preview.target === 'atlasLeft'
+                            ? 0
+                            : ATLAS_SIZE / 2;
+                    const fit = panelFit(
+                        panel,
+                        frameX,
+                        0,
+                        ATLAS_SIZE / 2,
+                        ATLAS_SIZE,
+                    );
 
                     return (
-                        <svg key={panel.id} x={fit.x} y={fit.y} width={fit.width} height={fit.height} viewBox={`0 0 ${panel.widthMm} ${panel.heightMm}`}>
-                            <path d={panel.outline} fill="none" stroke={panel.id === "front" ? "#9a3412" : "#1e3a8a"} strokeWidth={Math.max(panel.widthMm, panel.heightMm) * 0.006} />
+                        <svg
+                            key={panel.id}
+                            x={fit.x}
+                            y={fit.y}
+                            width={fit.width}
+                            height={fit.height}
+                            viewBox={`0 0 ${panel.widthMm} ${panel.heightMm}`}
+                        >
+                            <path
+                                d={panel.outline}
+                                fill="none"
+                                stroke={
+                                    panel.id === 'front' ? '#9a3412' : '#1e3a8a'
+                                }
+                                strokeWidth={
+                                    Math.max(panel.widthMm, panel.heightMm) *
+                                    0.006
+                                }
+                            />
                         </svg>
                     );
                 })}
@@ -664,17 +942,19 @@ function PatternOutline({ template }: { template: GarmentTemplate }) {
     );
 }
 
-function anchorsFor(template: GarmentTemplate): Array<{ panel: PanelId; x: number; y: number }> {
+function anchorsFor(
+    template: GarmentTemplate,
+): Array<{ panel: PanelId; x: number; y: number }> {
     const anchors: Array<{ panel: PanelId; x: number; y: number }> = [];
 
-    for (const id of ["front", "back"] as const) {
+    for (const id of ['front', 'back'] as const) {
         const panel = panelById(template, id);
 
         if (!panel) {
             continue;
         }
 
-        const frameX = id === "front" ? 0 : ATLAS_SIZE / 2;
+        const frameX = id === 'front' ? 0 : ATLAS_SIZE / 2;
         const fit = panelFit(panel, frameX, 0, ATLAS_SIZE / 2, ATLAS_SIZE);
 
         for (const point of sampleOutline(panel, 12)) {
@@ -689,11 +969,21 @@ function anchorsFor(template: GarmentTemplate): Array<{ panel: PanelId; x: numbe
     return anchors;
 }
 
-function movePlacement(event: ReactPointerEvent<HTMLCanvasElement>, drag: Drag, setDesign: (value: ProductionDesign | ((current: ProductionDesign) => ProductionDesign)) => void) {
+function movePlacement(
+    event: ReactPointerEvent<HTMLCanvasElement>,
+    drag: Drag,
+    setDesign: (
+        value:
+            | ProductionDesign
+            | ((current: ProductionDesign) => ProductionDesign),
+    ) => void,
+) {
     const bounds = event.currentTarget.getBoundingClientRect();
     const next = {
-        panX: drag.panX + ((event.clientX - drag.x) / bounds.width) * ATLAS_SIZE,
-        panY: drag.panY + ((event.clientY - drag.y) / bounds.height) * ATLAS_SIZE,
+        panX:
+            drag.panX + ((event.clientX - drag.x) / bounds.width) * ATLAS_SIZE,
+        panY:
+            drag.panY + ((event.clientY - drag.y) / bounds.height) * ATLAS_SIZE,
     };
 
     setDesign((current) => ({

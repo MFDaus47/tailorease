@@ -1,4 +1,4 @@
-export type HalfId = "front" | "back";
+export type HalfId = 'front' | 'back';
 
 export type Placement = {
     panX: number;
@@ -44,13 +44,24 @@ function placement(value: unknown): Placement {
 
 function push(value: unknown): CurvePush | null {
     const source = (value ?? {}) as Partial<CurvePush>;
-    const half = source.half === "back" ? "back" : source.half === "front" ? "front" : null;
+    const half =
+        source.half === 'back'
+            ? 'back'
+            : source.half === 'front'
+              ? 'front'
+              : null;
     const x = Number(source.x);
     const y = Number(source.y);
     const dx = Number(source.dx);
     const dy = Number(source.dy);
 
-    if (!half || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(dx) || !Number.isFinite(dy)) {
+    if (
+        !half ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(dx) ||
+        !Number.isFinite(dy)
+    ) {
         return null;
     }
 
@@ -64,6 +75,10 @@ export function normalizeEdit(value: unknown): SheetEdit {
         crop: source.crop !== false,
         front: placement(source.front),
         back: placement(source.back),
-        pushes: Array.isArray(source.pushes) ? source.pushes.map(push).filter((item): item is CurvePush => item !== null) : [],
+        pushes: Array.isArray(source.pushes)
+            ? source.pushes
+                  .map(push)
+                  .filter((item): item is CurvePush => item !== null)
+            : [],
     };
 }

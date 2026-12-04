@@ -30,10 +30,10 @@ export default function DeleteUser() {
                 <div className="relative space-y-0.5 text-red-600 dark:text-red-100">
                     <p className="font-medium">Warning</p>
                     <p className="text-sm">
-                        This cannot be undone. Orders, payments and messages
-                        are kept for the shop&apos;s records, shown as
-                        &quot;Deleted customer&quot;. You can delete your
-                        account once none of your orders are in progress.
+                        This cannot be undone. Orders, payments and messages are
+                        kept for the shop&apos;s records, shown as &quot;Deleted
+                        customer&quot;. You can delete your account once none of
+                        your orders are in progress.
                     </p>
                 </div>
 
@@ -51,10 +51,10 @@ export default function DeleteUser() {
                             Are you sure you want to delete your account?
                         </DialogTitle>
                         <DialogDescription>
-                            Your name, email and sign-in details will be
-                            removed and you will be signed out. Your orders,
-                            payments and messages stay with the shop, without
-                            your name. Enter your password to confirm.
+                            Your name, email and sign-in details will be removed
+                            and you will be signed out. Your orders, payments
+                            and messages stay with the shop, without your name.
+                            Enter your password to confirm.
                         </DialogDescription>
 
                         <Form

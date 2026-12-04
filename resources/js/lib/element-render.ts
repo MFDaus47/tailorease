@@ -1,5 +1,5 @@
-import { canvasFontFor } from "@/lib/text-metrics";
-import type { DesignElement, ShapeType, TextElement } from "@/types/designer";
+import { canvasFontFor } from '@/lib/text-metrics';
+import type { DesignElement, ShapeType, TextElement } from '@/types/designer';
 
 /**
  * Geometry shared by the 2D editor, the 3D print atlas, and the shop SVG.
@@ -15,32 +15,41 @@ export const DEFAULT_LINE_HEIGHT = 1.2;
  * Where an element turns and flips: its centre. Callers pass millimetre elements; older
  * stage-pixel designs go through `legacyToMm` first, which moves them to this pivot.
  */
-export function pivotOf(_element: DesignElement, box: Box): { x: number; y: number } {
+export function pivotOf(
+    _element: DesignElement,
+    box: Box,
+): { x: number; y: number } {
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 /** The outline of a shape inside its box, as flat x,y pairs. Null for a rectangle or ellipse. */
-export function shapePolygon(type: ShapeType, width: number, height: number): number[] | null {
+export function shapePolygon(
+    type: ShapeType,
+    width: number,
+    height: number,
+): number[] | null {
     let unit: number[];
 
     switch (type) {
-        case "triangle":
+        case 'triangle':
             unit = [0.5, 0, 1, 1, 0, 1];
             break;
-        case "diamond":
+        case 'diamond':
             unit = [0.5, 0, 1, 0.5, 0.5, 1, 0, 0.5];
             break;
-        case "hexagon":
+        case 'hexagon':
             unit = [0.25, 0, 0.75, 0, 1, 0.5, 0.75, 1, 0.25, 1, 0, 0.5];
             break;
-        case "star":
+        case 'star':
             unit = starUnit();
             break;
         default:
             return null;
     }
 
-    return unit.map((value, index) => value * (index % 2 === 0 ? width : height));
+    return unit.map(
+        (value, index) => value * (index % 2 === 0 ? width : height),
+    );
 }
 
 function starUnit(): number[] {
@@ -57,15 +66,18 @@ function starUnit(): number[] {
     const minY = Math.min(...raw.map((p) => p[1]));
     const maxY = Math.max(...raw.map((p) => p[1]));
 
-    return raw.flatMap(([x, y]) => [(x - minX) / (maxX - minX), (y - minY) / (maxY - minY)]);
+    return raw.flatMap(([x, y]) => [
+        (x - minX) / (maxX - minX),
+        (y - minY) / (maxY - minY),
+    ]);
 }
 
 export function displayText(element: TextElement): string {
-    if (element.textTransform === "uppercase") {
+    if (element.textTransform === 'uppercase') {
         return element.text.toUpperCase();
     }
 
-    if (element.textTransform === "lowercase") {
+    if (element.textTransform === 'lowercase') {
         return element.text.toLowerCase();
     }
 
@@ -87,7 +99,10 @@ let scratch: CanvasRenderingContext2D | null | undefined;
 
 function measurer(): CanvasRenderingContext2D | null {
     if (scratch === undefined) {
-        scratch = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+        scratch =
+            typeof document === 'undefined'
+                ? null
+                : document.createElement('canvas').getContext('2d');
     }
 
     return scratch;
@@ -96,29 +111,39 @@ function measurer(): CanvasRenderingContext2D | null {
 const REFERENCE_PX = 100;
 
 /** Break a text element into lines for its width. The same breaks are used everywhere. */
-export function layoutText(element: TextElement, width = element.width): TextLayout {
+export function layoutText(
+    element: TextElement,
+    width = element.width,
+): TextLayout {
     const fontSize = Math.max(0.5, element.fontSize || 1);
     const lineHeight = fontSize * (element.lineHeight || DEFAULT_LINE_HEIGHT);
     const text = displayText(element);
     const context = measurer();
 
     if (!context) {
-        const lines = text.split("\n");
+        const lines = text.split('\n');
 
-        return { lines, fontSize, lineHeight, height: lines.length * lineHeight, baselineShift: fontSize * 0.35 };
+        return {
+            lines,
+            fontSize,
+            lineHeight,
+            height: lines.length * lineHeight,
+            baselineShift: fontSize * 0.35,
+        };
     }
 
     context.font = canvasFontFor(element, REFERENCE_PX);
     const unit = REFERENCE_PX / fontSize;
     const spacing = (element.letterSpacing || 0) * unit;
     const limit = Math.max(1, width) * unit;
-    const measure = (value: string) => context.measureText(value).width + spacing * value.length;
+    const measure = (value: string) =>
+        context.measureText(value).width + spacing * value.length;
     const lines: string[] = [];
 
-    for (const paragraph of text.split("\n")) {
-        let line = "";
+    for (const paragraph of text.split('\n')) {
+        let line = '';
 
-        for (const word of paragraph.split(" ")) {
+        for (const word of paragraph.split(' ')) {
             const candidate = line ? `${line} ${word}` : word;
 
             if (line && measure(candidate) > limit) {
@@ -128,7 +153,11 @@ export function layoutText(element: TextElement, width = element.width): TextLay
                 line = candidate;
             }
 
-            while (!line.includes(" ") && line.length > 1 && measure(line) > limit) {
+            while (
+                !line.includes(' ') &&
+                line.length > 1 &&
+                measure(line) > limit
+            ) {
                 let cut = line.length - 1;
 
                 while (cut > 1 && measure(line.slice(0, cut)) > limit) {
@@ -143,10 +172,13 @@ export function layoutText(element: TextElement, width = element.width): TextLay
         lines.push(line);
     }
 
-    const probe = context.measureText("Hg");
+    const probe = context.measureText('Hg');
     const ascent = probe.fontBoundingBoxAscent;
     const descent = probe.fontBoundingBoxDescent;
-    const shiftEm = Number.isFinite(ascent) && Number.isFinite(descent) ? (ascent - descent) / 2 / REFERENCE_PX : 0.35;
+    const shiftEm =
+        Number.isFinite(ascent) && Number.isFinite(descent)
+            ? (ascent - descent) / 2 / REFERENCE_PX
+            : 0.35;
 
     return {
         lines,
@@ -158,7 +190,16 @@ export function layoutText(element: TextElement, width = element.width): TextLay
 }
 
 /** The pieces a renderer needs to turn an element about its pivot. */
-export function transformOf(element: DesignElement, box: Box): { pivotX: number; pivotY: number; rotation: number; scaleX: number; scaleY: number } {
+export function transformOf(
+    element: DesignElement,
+    box: Box,
+): {
+    pivotX: number;
+    pivotY: number;
+    rotation: number;
+    scaleX: number;
+    scaleY: number;
+} {
     const pivot = pivotOf(element, box);
 
     return {

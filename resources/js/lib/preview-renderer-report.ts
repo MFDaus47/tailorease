@@ -1,11 +1,21 @@
-import type { Camera, WebGLRenderer } from "three";
+import type { Camera, WebGLRenderer } from 'three';
 
 export type PreviewRendererReport = {
     label: string;
     reportedAt: string;
     userAgent: string;
-    window: { innerWidth: number; innerHeight: number; outerWidth: number; outerHeight: number };
-    screen: { width: number; height: number; devicePixelRatio: number; visualViewport: { width: number; height: number; scale: number } | null };
+    window: {
+        innerWidth: number;
+        innerHeight: number;
+        outerWidth: number;
+        outerHeight: number;
+    };
+    screen: {
+        width: number;
+        height: number;
+        devicePixelRatio: number;
+        visualViewport: { width: number; height: number; scale: number } | null;
+    };
     canvas: {
         clientWidth: number;
         clientHeight: number;
@@ -17,7 +27,14 @@ export type PreviewRendererReport = {
         cssHeight: string;
         rect: { width: number; height: number };
     };
-    camera: { type: string; aspect: number | null; fov: number | null; near: number | null; far: number | null; position: number[] };
+    camera: {
+        type: string;
+        aspect: number | null;
+        fov: number | null;
+        near: number | null;
+        far: number | null;
+        position: number[];
+    };
     renderer: {
         pixelRatio: number;
         outputColorSpace: string;
@@ -56,14 +73,14 @@ const shaderErrors: string[] = [];
 const hooked = new WeakSet<WebGLRenderer>();
 
 function layoutChain(element: HTMLElement) {
-    const chain: PreviewRendererReport["layout"] = [];
+    const chain: PreviewRendererReport['layout'] = [];
     let node: HTMLElement | null = element;
 
     for (let depth = 0; depth < 5 && node; depth += 1) {
         const style = getComputedStyle(node);
         chain.push({
             tag: node.tagName,
-            className: String(node.className ?? "").slice(0, 140),
+            className: String(node.className ?? '').slice(0, 140),
             clientWidth: node.clientWidth,
             clientHeight: node.clientHeight,
             overflow: `${style.overflowX} ${style.overflowY}`,
@@ -82,7 +99,14 @@ function hookShaderErrors(gl: WebGLRenderer) {
     }
 
     hooked.add(gl);
-    const debug = (gl as WebGLRenderer & { debug?: { checkShaderErrors?: boolean; onShaderError?: (...args: unknown[]) => void } }).debug;
+    const debug = (
+        gl as WebGLRenderer & {
+            debug?: {
+                checkShaderErrors?: boolean;
+                onShaderError?: (...args: unknown[]) => void;
+            };
+        }
+    ).debug;
 
     if (!debug) {
         return;
@@ -93,38 +117,61 @@ function hookShaderErrors(gl: WebGLRenderer) {
 
     debug.onShaderError = (context, program, vertexShader, fragmentShader) => {
         const webgl = context as WebGLRenderingContext;
-        const vertexLog = vertexShader ? webgl.getShaderInfoLog(vertexShader as WebGLShader) : "";
-        const fragmentLog = fragmentShader ? webgl.getShaderInfoLog(fragmentShader as WebGLShader) : "";
-        const programLog = program ? webgl.getProgramInfoLog(program as WebGLProgram) : "";
-        const message = [vertexLog, fragmentLog, programLog].filter(Boolean).join("\n") || "Shader compilation failed with an empty info log.";
+        const vertexLog = vertexShader
+            ? webgl.getShaderInfoLog(vertexShader as WebGLShader)
+            : '';
+        const fragmentLog = fragmentShader
+            ? webgl.getShaderInfoLog(fragmentShader as WebGLShader)
+            : '';
+        const programLog = program
+            ? webgl.getProgramInfoLog(program as WebGLProgram)
+            : '';
+        const message =
+            [vertexLog, fragmentLog, programLog].filter(Boolean).join('\n') ||
+            'Shader compilation failed with an empty info log.';
         shaderErrors.push(message);
-        console.error("[preview-renderer] shader error", message);
+        console.error('[preview-renderer] shader error', message);
         previous?.(context, program, vertexShader, fragmentShader);
     };
 }
 
 /** Read the live canvas, camera, and WebGL context. Does not change how the shirt is drawn. */
-export function reportPreviewRenderer(gl: WebGLRenderer, camera: Camera, label: string): PreviewRendererReport | null {
+export function reportPreviewRenderer(
+    gl: WebGLRenderer,
+    camera: Camera,
+    label: string,
+): PreviewRendererReport | null {
     hookShaderErrors(gl);
     const canvas = gl.domElement;
     const context = gl.getContext();
-    const key = [label, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, gl.getPixelRatio()].join(":");
+    const key = [
+        label,
+        canvas.clientWidth,
+        canvas.clientHeight,
+        window.devicePixelRatio,
+        gl.getPixelRatio(),
+    ].join(':');
 
     if (seen.has(key)) {
         return null;
     }
 
     seen.add(key);
-    const debugRenderer = context.getExtension("WEBGL_debug_renderer_info");
+    const debugRenderer = context.getExtension('WEBGL_debug_renderer_info');
     const parameter = (name: number) => {
         try {
-            return String(context.getParameter(name) ?? "");
+            return String(context.getParameter(name) ?? '');
         } catch {
             return null;
         }
     };
     const capabilities = gl.capabilities as unknown as Record<string, unknown>;
-    const perspective = camera as Camera & { aspect?: number; fov?: number; near?: number; far?: number };
+    const perspective = camera as Camera & {
+        aspect?: number;
+        fov?: number;
+        near?: number;
+        far?: number;
+    };
     const rect = canvas.getBoundingClientRect();
     const style = getComputedStyle(canvas);
     const visual = window.visualViewport;
@@ -133,12 +180,23 @@ export function reportPreviewRenderer(gl: WebGLRenderer, camera: Camera, label: 
         label,
         reportedAt: new Date().toISOString(),
         userAgent: navigator.userAgent,
-        window: { innerWidth: window.innerWidth, innerHeight: window.innerHeight, outerWidth: window.outerWidth, outerHeight: window.outerHeight },
+        window: {
+            innerWidth: window.innerWidth,
+            innerHeight: window.innerHeight,
+            outerWidth: window.outerWidth,
+            outerHeight: window.outerHeight,
+        },
         screen: {
             width: window.screen.width,
             height: window.screen.height,
             devicePixelRatio: window.devicePixelRatio,
-            visualViewport: visual ? { width: visual.width, height: visual.height, scale: visual.scale } : null,
+            visualViewport: visual
+                ? {
+                      width: visual.width,
+                      height: visual.height,
+                      scale: visual.scale,
+                  }
+                : null,
         },
         canvas: {
             clientWidth: canvas.clientWidth,
@@ -178,9 +236,15 @@ export function reportPreviewRenderer(gl: WebGLRenderer, camera: Camera, label: 
         },
         webgl: {
             available: !context.isContextLost(),
-            isWebGL2: typeof WebGL2RenderingContext !== "undefined" && context instanceof WebGL2RenderingContext,
-            vendor: debugRenderer ? parameter(debugRenderer.UNMASKED_VENDOR_WEBGL) : parameter(context.VENDOR),
-            renderer: debugRenderer ? parameter(debugRenderer.UNMASKED_RENDERER_WEBGL) : parameter(context.RENDERER),
+            isWebGL2:
+                typeof WebGL2RenderingContext !== 'undefined' &&
+                context instanceof WebGL2RenderingContext,
+            vendor: debugRenderer
+                ? parameter(debugRenderer.UNMASKED_VENDOR_WEBGL)
+                : parameter(context.VENDOR),
+            renderer: debugRenderer
+                ? parameter(debugRenderer.UNMASKED_RENDERER_WEBGL)
+                : parameter(context.RENDERER),
             version: parameter(context.VERSION),
             shadingLanguage: parameter(context.SHADING_LANGUAGE_VERSION),
             samples: (() => {
@@ -206,7 +270,7 @@ export function reportPreviewRenderer(gl: WebGLRenderer, camera: Camera, label: 
 
     const store = (window.__previewRendererReports ??= []);
     store.push(report);
-    console.info("[preview-renderer]", report);
+    console.info('[preview-renderer]', report);
 
     return report;
 }

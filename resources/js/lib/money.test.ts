@@ -32,9 +32,15 @@ describe('toSen', () => {
 
 describe('estimateOrder', () => {
     it('prices RM32.50 x 3 at RM97.50 with a RM48.75 deposit', () => {
-        const estimate = estimateOrder([{ unitPrice: 32.5, quantity: 3, depositRate: 0.5 }]);
+        const estimate = estimateOrder([
+            { unitPrice: 32.5, quantity: 3, depositRate: 0.5 },
+        ]);
 
-        expect(estimate).toEqual({ total: 97.5, deposit: 48.75, remaining: 48.75 });
+        expect(estimate).toEqual({
+            total: 97.5,
+            deposit: 48.75,
+            remaining: 48.75,
+        });
     });
 
     it('adds each product at its own deposit rate', () => {
@@ -47,6 +53,10 @@ describe('estimateOrder', () => {
     });
 
     it('is zero for an empty order', () => {
-        expect(estimateOrder([])).toEqual({ total: 0, deposit: 0, remaining: 0 });
+        expect(estimateOrder([])).toEqual({
+            total: 0,
+            deposit: 0,
+            remaining: 0,
+        });
     });
 });

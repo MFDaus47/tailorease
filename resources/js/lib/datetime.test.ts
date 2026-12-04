@@ -6,11 +6,15 @@ const plain = (text: string) => text.replace(/\s/g, ' ');
 
 describe('formatMyt', () => {
     it('shows UTC times in Malaysia time (UTC+8)', () => {
-        expect(plain(formatMyt('2026-12-04T16:30:00Z'))).toBe('5 Dec 2026, 12:30 am');
+        expect(plain(formatMyt('2026-12-04T16:30:00Z'))).toBe(
+            '5 Dec 2026, 12:30 am',
+        );
     });
 
     it('keeps the day Malaysia is on, not the UTC day', () => {
-        expect(plain(formatMyt('2026-12-31T16:00:00Z'))).toBe('1 Jan 2027, 12:00 am');
+        expect(plain(formatMyt('2026-12-31T16:00:00Z'))).toBe(
+            '1 Jan 2027, 12:00 am',
+        );
     });
 
     it('shows nothing for a missing or broken time', () => {

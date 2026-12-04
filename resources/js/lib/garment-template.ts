@@ -1,6 +1,11 @@
-export type PanelId = "front" | "back" | "sleeve_left" | "sleeve_right" | "collar";
+export type PanelId =
+    | 'front'
+    | 'back'
+    | 'sleeve_left'
+    | 'sleeve_right'
+    | 'collar';
 
-export type PreviewTarget = "atlasLeft" | "atlasRight" | "mesh:Collar" | "none";
+export type PreviewTarget = 'atlasLeft' | 'atlasRight' | 'mesh:Collar' | 'none';
 
 export type Panel = {
     id: PanelId;
@@ -27,44 +32,57 @@ export type PanelRect = { x: number; y: number; width: number; height: number };
 
 const cache = new Map<string, Promise<GarmentTemplate>>();
 
-const PANEL_IDS: PanelId[] = ["front", "back", "sleeve_left", "sleeve_right", "collar"];
+const PANEL_IDS: PanelId[] = [
+    'front',
+    'back',
+    'sleeve_left',
+    'sleeve_right',
+    'collar',
+];
 
 export function templateIdFromModel(modelPath: string): string {
     const match = /\/models\/([A-Za-z0-9_.-]+)\.glb$/.exec(modelPath);
 
-    return match?.[1] ?? "mens_t_shirt";
+    return match?.[1] ?? 'mens_t_shirt';
 }
 
-export function modelForProduct(productType: string, modelPath: string | null): string {
+export function modelForProduct(
+    productType: string,
+    modelPath: string | null,
+): string {
     if (modelPath && /^\/models\/[\w.-]+\.glb$/.test(modelPath)) {
         return modelPath;
     }
 
-    if (productType === "polo") {
-        return "/models/polo.glb";
+    if (productType === 'polo') {
+        return '/models/polo.glb';
     }
 
-    if (productType === "jersey") {
-        return "/models/vneck_jersey.glb";
+    if (productType === 'jersey') {
+        return '/models/vneck_jersey.glb';
     }
 
-    return "/models/mens_t_shirt.glb";
+    return '/models/mens_t_shirt.glb';
 }
 
 /** The designer's garment family for a model, so a polo opens as a polo. Unknown models read as a t-shirt. */
-export function productTypeForModel(modelPath: string | null): "tshirt" | "polo" | "jersey" {
+export function productTypeForModel(
+    modelPath: string | null,
+): 'tshirt' | 'polo' | 'jersey' {
     if (modelPath && /polo|collared/.test(modelPath)) {
-        return "polo";
+        return 'polo';
     }
 
     if (modelPath && /jersey/.test(modelPath)) {
-        return "jersey";
+        return 'jersey';
     }
 
-    return "tshirt";
+    return 'tshirt';
 }
 
-export function loadGarmentTemplate(modelPath: string): Promise<GarmentTemplate> {
+export function loadGarmentTemplate(
+    modelPath: string,
+): Promise<GarmentTemplate> {
     const id = templateIdFromModel(modelPath);
     const existing = cache.get(id);
 
@@ -75,7 +93,7 @@ export function loadGarmentTemplate(modelPath: string): Promise<GarmentTemplate>
     const pending = fetch(`/templates/${id}.json`)
         .then((response) => {
             if (!response.ok) {
-                throw new Error("The garment pattern could not be loaded.");
+                throw new Error('The garment pattern could not be loaded.');
             }
 
             return response.json();
@@ -86,12 +104,21 @@ export function loadGarmentTemplate(modelPath: string): Promise<GarmentTemplate>
     return pending;
 }
 
-export function panelById(template: GarmentTemplate, id: PanelId): Panel | null {
+export function panelById(
+    template: GarmentTemplate,
+    id: PanelId,
+): Panel | null {
     return template.panels.find((panel) => panel.id === id) ?? null;
 }
 
 /** Fit a panel's millimetre box inside a pixel frame, keeping its aspect. */
-export function panelFit(panel: Panel, frameX: number, frameY: number, frameWidth: number, frameHeight: number): PanelRect {
+export function panelFit(
+    panel: Panel,
+    frameX: number,
+    frameY: number,
+    frameWidth: number,
+    frameHeight: number,
+): PanelRect {
     const pad = 0.05;
     const innerW = frameWidth * (1 - pad * 2);
     const innerH = frameHeight * (1 - pad * 2);
@@ -112,18 +139,21 @@ export function panelFit(panel: Panel, frameX: number, frameY: number, frameWidt
     };
 }
 
-export function sampleOutline(panel: Panel, count = 12): Array<{ x: number; y: number }> {
-    if (typeof document === "undefined") {
+export function sampleOutline(
+    panel: Panel,
+    count = 12,
+): Array<{ x: number; y: number }> {
+    if (typeof document === 'undefined') {
         return [];
     }
 
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    svg.setAttribute("width", "0");
-    svg.setAttribute("height", "0");
-    svg.style.position = "absolute";
-    svg.style.left = "-9999px";
-    path.setAttribute("d", panel.outline);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svg.setAttribute('width', '0');
+    svg.setAttribute('height', '0');
+    svg.style.position = 'absolute';
+    svg.style.left = '-9999px';
+    path.setAttribute('d', panel.outline);
     svg.appendChild(path);
     document.body.appendChild(svg);
 
@@ -151,18 +181,26 @@ export function sampleOutline(panel: Panel, count = 12): Array<{ x: number; y: n
 
 function normalizeTemplate(value: unknown, modelPath: string): GarmentTemplate {
     const source = (value ?? {}) as Partial<GarmentTemplate>;
-    const panels = Array.isArray(source.panels) ? source.panels.map(normalizePanel).filter((panel): panel is Panel => panel !== null) : [];
+    const panels = Array.isArray(source.panels)
+        ? source.panels
+              .map(normalizePanel)
+              .filter((panel): panel is Panel => panel !== null)
+        : [];
 
     if (panels.length === 0) {
-        throw new Error("The garment pattern has no panels.");
+        throw new Error('The garment pattern has no panels.');
     }
 
     return {
-        id: typeof source.id === "string" ? source.id : templateIdFromModel(modelPath),
-        label: typeof source.label === "string" ? source.label : "Garment",
-        modelPath: typeof source.modelPath === "string" ? source.modelPath : modelPath,
-        size: typeof source.size === "string" ? source.size : "M",
-        note: typeof source.note === "string" ? source.note : "",
+        id:
+            typeof source.id === 'string'
+                ? source.id
+                : templateIdFromModel(modelPath),
+        label: typeof source.label === 'string' ? source.label : 'Garment',
+        modelPath:
+            typeof source.modelPath === 'string' ? source.modelPath : modelPath,
+        size: typeof source.size === 'string' ? source.size : 'M',
+        note: typeof source.note === 'string' ? source.note : '',
         panels,
     };
 }
@@ -171,7 +209,7 @@ function normalizePanel(value: unknown): Panel | null {
     const source = (value ?? {}) as Partial<Panel>;
     const id = PANEL_IDS.find((panelId) => panelId === source.id);
 
-    if (!id || typeof source.outline !== "string" || !source.outline) {
+    if (!id || typeof source.outline !== 'string' || !source.outline) {
         return null;
     }
 
@@ -179,20 +217,35 @@ function normalizePanel(value: unknown): Panel | null {
     const heightMm = Number(source.heightMm);
     const target = source.preview?.target;
 
-    if (!Number.isFinite(widthMm) || !Number.isFinite(heightMm) || widthMm <= 0 || heightMm <= 0) {
+    if (
+        !Number.isFinite(widthMm) ||
+        !Number.isFinite(heightMm) ||
+        widthMm <= 0 ||
+        heightMm <= 0
+    ) {
         return null;
     }
 
     return {
         id,
-        label: typeof source.label === "string" ? source.label : id,
+        label: typeof source.label === 'string' ? source.label : id,
         widthMm,
         heightMm,
-        bleedMm: Number.isFinite(Number(source.bleedMm)) ? Number(source.bleedMm) : 10,
-        safeMm: Number.isFinite(Number(source.safeMm)) ? Number(source.safeMm) : 12,
+        bleedMm: Number.isFinite(Number(source.bleedMm))
+            ? Number(source.bleedMm)
+            : 10,
+        safeMm: Number.isFinite(Number(source.safeMm))
+            ? Number(source.safeMm)
+            : 12,
         outline: source.outline,
         preview: {
-            target: target === "atlasLeft" || target === "atlasRight" || target === "mesh:Collar" || target === "none" ? target : "none",
+            target:
+                target === 'atlasLeft' ||
+                target === 'atlasRight' ||
+                target === 'mesh:Collar' ||
+                target === 'none'
+                    ? target
+                    : 'none',
         },
     };
 }

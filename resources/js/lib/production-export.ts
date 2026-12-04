@@ -1,17 +1,23 @@
-import { ATLAS_SIZE  } from "@/components/apparel/ShirtModel";
-import type {PixelRect} from "@/components/apparel/ShirtModel";
-import { fontStack } from "@/lib/designer-fonts";
-import { layoutText, pivotOf, shapePolygon  } from "@/lib/element-render";
-import type {Box} from "@/lib/element-render";
-import { panelById, panelFit    } from "@/lib/garment-template";
-import type {GarmentTemplate, Panel, PanelRect} from "@/lib/garment-template";
-import { elementBoxMm, lengthMm, PRINT_ZONE } from "@/lib/legacy-units";
-import { legacyToMm } from "@/lib/panel-space";
-import { elementOnPanel, placementOf, toSheetEdit  } from "@/lib/production-doc";
-import type {ProductionDesign} from "@/lib/production-doc";
-import type { Placement, SheetEdit } from "@/lib/sheet-edit";
-import { renderSheet } from "@/lib/sheet-paint";
-import type { DesignElement, LineElement, ShapeElement, StickerElement, TextElement } from "@/types/designer";
+import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
+import type { PixelRect } from '@/components/apparel/ShirtModel';
+import { fontStack } from '@/lib/designer-fonts';
+import { layoutText, pivotOf, shapePolygon } from '@/lib/element-render';
+import type { Box } from '@/lib/element-render';
+import { panelById, panelFit } from '@/lib/garment-template';
+import type { GarmentTemplate, Panel, PanelRect } from '@/lib/garment-template';
+import { elementBoxMm, lengthMm, PRINT_ZONE } from '@/lib/legacy-units';
+import { legacyToMm } from '@/lib/panel-space';
+import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
+import type { ProductionDesign } from '@/lib/production-doc';
+import type { Placement, SheetEdit } from '@/lib/sheet-edit';
+import { renderSheet } from '@/lib/sheet-paint';
+import type {
+    DesignElement,
+    LineElement,
+    ShapeElement,
+    StickerElement,
+    TextElement,
+} from '@/types/designer';
 
 export { elementBoxMm, lengthMm, PRINT_ZONE };
 
@@ -19,7 +25,7 @@ const EXPORT_SIZES = [2048, 1536, 1024];
 const MAX_BYTES = 18 * 1024 * 1024;
 
 const PRINT_NOTE =
-    "Panels are a nominal size M pattern at 100% millimetre scale. Print the whole panel, including the colour outside the black outline: that is the bleed. Cut on the black outline. Red is the outer edge of the sheet. Blue is the safe inset. The back panel is stored as printed; the mockup mirrors it onto the garment. When a vector file was uploaded, that file is the authoritative production art and this layout is the placement reference.";
+    'Panels are a nominal size M pattern at 100% millimetre scale. Print the whole panel, including the colour outside the black outline: that is the bleed. Cut on the black outline. Red is the outer edge of the sheet. Blue is the safe inset. The back panel is stored as printed; the mockup mirrors it onto the garment. When a vector file was uploaded, that file is the authoritative production art and this layout is the placement reference.';
 
 type SheetSource = CanvasImageSource & { width: number; height: number };
 
@@ -54,15 +60,24 @@ export async function exportProductionFiles(
 
     for (const size of EXPORT_SIZES) {
         last = await buildFiles(image, boxes, design, template, size);
-        const largestPanel = last.panels.reduce((sizeOnDisk, panel) => Math.max(sizeOnDisk, panel.svg.size), 0);
+        const largestPanel = last.panels.reduce(
+            (sizeOnDisk, panel) => Math.max(sizeOnDisk, panel.svg.size),
+            0,
+        );
 
-        if (last.painted.size <= MAX_BYTES && last.svg.size <= MAX_BYTES && last.front.size <= MAX_BYTES && last.back.size <= MAX_BYTES && largestPanel <= MAX_BYTES) {
+        if (
+            last.painted.size <= MAX_BYTES &&
+            last.svg.size <= MAX_BYTES &&
+            last.front.size <= MAX_BYTES &&
+            last.back.size <= MAX_BYTES &&
+            largestPanel <= MAX_BYTES
+        ) {
             return last;
         }
     }
 
     if (!last) {
-        throw new Error("The print file could not be encoded.");
+        throw new Error('The print file could not be encoded.');
     }
 
     return last;
@@ -74,23 +89,29 @@ export function renderPlacedPanel(
     placement: Placement,
     outputWidth: number,
 ): HTMLCanvasElement {
-    const outputHeight = Math.max(1, Math.round(outputWidth * (panel.heightMm / panel.widthMm)));
-    const canvas = document.createElement("canvas");
+    const outputHeight = Math.max(
+        1,
+        Math.round(outputWidth * (panel.heightMm / panel.widthMm)),
+    );
+    const canvas = document.createElement('canvas');
     canvas.width = outputWidth;
     canvas.height = outputHeight;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext('2d');
 
     if (!context) {
         return canvas;
     }
 
-    const cover = Math.max(outputWidth / Math.max(image.width, 1), outputHeight / Math.max(image.height, 1));
+    const cover = Math.max(
+        outputWidth / Math.max(image.width, 1),
+        outputHeight / Math.max(image.height, 1),
+    );
     const drawW = image.width * cover * placement.scale;
     const drawH = image.height * cover * placement.scale;
     const panX = (placement.panX / ATLAS_SIZE) * outputWidth;
     const panY = (placement.panY / ATLAS_SIZE) * outputWidth;
 
-    context.fillStyle = "#ffffff";
+    context.fillStyle = '#ffffff';
     context.fillRect(0, 0, outputWidth, outputHeight);
     context.save();
     context.translate(outputWidth / 2 + panX, outputHeight / 2 + panY);
@@ -101,10 +122,10 @@ export function renderPlacedPanel(
 }
 
 export function averageColor(canvas: HTMLCanvasElement): string {
-    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext('2d', { willReadFrequently: true });
 
     if (!context || canvas.width < 1 || canvas.height < 1) {
-        return "#ffffff";
+        return '#ffffff';
     }
 
     let red = 0;
@@ -116,7 +137,12 @@ export function averageColor(canvas: HTMLCanvasElement): string {
     for (let index = 0; index < data.length; index += 4 * 24) {
         const alpha = data[index + 3];
 
-        if (alpha < 16 || (data[index] > 245 && data[index + 1] > 245 && data[index + 2] > 245)) {
+        if (
+            alpha < 16 ||
+            (data[index] > 245 &&
+                data[index + 1] > 245 &&
+                data[index + 2] > 245)
+        ) {
             continue;
         }
 
@@ -127,20 +153,36 @@ export function averageColor(canvas: HTMLCanvasElement): string {
     }
 
     if (count === 0) {
-        return "#ffffff";
+        return '#ffffff';
     }
 
-    const channel = (value: number) => Math.round(value / count).toString(16).padStart(2, "0");
+    const channel = (value: number) =>
+        Math.round(value / count)
+            .toString(16)
+            .padStart(2, '0');
 
     return `#${channel(red)}${channel(green)}${channel(blue)}`;
 }
 
-export function buildElementLayoutSvg(template: GarmentTemplate, elements: DesignElement[], shirtColor: string): string {
-    const slots: Array<Slot & { markup: string }> = template.panels.map((panel) => ({
-        panel,
-        href: "",
-        markup: panelMarkup(panel, elements.filter((element) => element.visible && elementOnPanel(element, panel.id)), shirtColor),
-    }));
+export function buildElementLayoutSvg(
+    template: GarmentTemplate,
+    elements: DesignElement[],
+    shirtColor: string,
+): string {
+    const slots: Array<Slot & { markup: string }> = template.panels.map(
+        (panel) => ({
+            panel,
+            href: '',
+            markup: panelMarkup(
+                panel,
+                elements.filter(
+                    (element) =>
+                        element.visible && elementOnPanel(element, panel.id),
+                ),
+                shirtColor,
+            ),
+        }),
+    );
 
     return layoutSvg(slots, true);
 }
@@ -156,25 +198,47 @@ async function buildFiles(
     const atlas = renderSheet(image, boxes, edit, size);
     const half = size / 2;
     const slots: Slot[] = template.panels.map((panel) => {
-        if (panel.preview.target === "atlasLeft" || panel.preview.target === "atlasRight") {
-            const frameX = panel.preview.target === "atlasLeft" ? 0 : half;
+        if (
+            panel.preview.target === 'atlasLeft' ||
+            panel.preview.target === 'atlasRight'
+        ) {
+            const frameX = panel.preview.target === 'atlasLeft' ? 0 : half;
             const fit = panelFit(panel, frameX, 0, half, size);
 
             return { panel, href: cropDataUrl(atlas, fit) };
         }
 
-        return { panel, href: renderPlacedPanel(image, panel, placementOf(design, panel.id), 900).toDataURL("image/jpeg", 0.82) };
+        return {
+            panel,
+            href: renderPlacedPanel(
+                image,
+                panel,
+                placementOf(design, panel.id),
+                900,
+            ).toDataURL('image/jpeg', 0.82),
+        };
     });
-    const frontPanel = panelById(template, "front");
-    const backPanel = panelById(template, "back");
+    const frontPanel = panelById(template, 'front');
+    const backPanel = panelById(template, 'back');
     const frontFit = frontPanel ? panelFit(frontPanel, 0, 0, half, size) : null;
     const backFit = backPanel ? panelFit(backPanel, half, 0, half, size) : null;
 
     return {
-        painted: await canvasBlob(atlas, "image/png"),
-        svg: svgBlob(layoutSvg(slots.map((slot) => ({ ...slot, markup: "" })), false)),
-        front: frontPanel && frontFit ? await cutPanelBlob(atlas, frontFit) : await canvasBlob(atlas, "image/png"),
-        back: backPanel && backFit ? await cutPanelBlob(atlas, backFit) : await canvasBlob(atlas, "image/png"),
+        painted: await canvasBlob(atlas, 'image/png'),
+        svg: svgBlob(
+            layoutSvg(
+                slots.map((slot) => ({ ...slot, markup: '' })),
+                false,
+            ),
+        ),
+        front:
+            frontPanel && frontFit
+                ? await cutPanelBlob(atlas, frontFit)
+                : await canvasBlob(atlas, 'image/png'),
+        back:
+            backPanel && backFit
+                ? await cutPanelBlob(atlas, backFit)
+                : await canvasBlob(atlas, 'image/png'),
         panels: slots.map((slot) => ({
             id: slot.panel.id,
             label: slot.panel.label,
@@ -185,12 +249,19 @@ async function buildFiles(
     };
 }
 
-function layoutSvg(slots: Array<Slot & { markup?: string }>, vector: boolean): string {
+function layoutSvg(
+    slots: Array<Slot & { markup?: string }>,
+    vector: boolean,
+): string {
     const margin = 12;
     const gap = 16;
     const label = 8;
-    const bodies = slots.filter((slot) => slot.panel.id === "front" || slot.panel.id === "back");
-    const rest = slots.filter((slot) => slot.panel.id !== "front" && slot.panel.id !== "back");
+    const bodies = slots.filter(
+        (slot) => slot.panel.id === 'front' || slot.panel.id === 'back',
+    );
+    const rest = slots.filter(
+        (slot) => slot.panel.id !== 'front' && slot.panel.id !== 'back',
+    );
     const placed: Array<Slot & { markup?: string; x: number; y: number }> = [];
     let cursor = margin;
     let rowHeight = 0;
@@ -221,7 +292,9 @@ function layoutSvg(slots: Array<Slot & { markup?: string }>, vector: boolean): s
     }
 
     const width = Math.max(firstWidth, secondWidth, 40);
-    const body = placed.map((slot) => panelSvg(slot, slot.x, slot.y - label, vector)).join("\n");
+    const body = placed
+        .map((slot) => panelSvg(slot, slot.x, slot.y - label, vector))
+        .join('\n');
 
     return rootSvg(width, height, body);
 }
@@ -231,7 +304,11 @@ function singlePanelSvg(slot: Slot & { markup?: string }): string {
     const width = slot.panel.widthMm;
     const height = slot.panel.heightMm + label;
 
-    return rootSvg(width, height, panelSvg({ ...slot, x: 0, y: label }, 0, 0, Boolean(slot.markup)));
+    return rootSvg(
+        width,
+        height,
+        panelSvg({ ...slot, x: 0, y: label }, 0, 0, Boolean(slot.markup)),
+    );
 }
 
 function rootSvg(width: number, height: number, body: string): string {
@@ -243,11 +320,16 @@ function rootSvg(width: number, height: number, body: string): string {
 </svg>`;
 }
 
-function panelSvg(slot: Slot & { markup?: string; x?: number; y?: number }, x: number, y: number, vector: boolean): string {
+function panelSvg(
+    slot: Slot & { markup?: string; x?: number; y?: number },
+    x: number,
+    y: number,
+    vector: boolean,
+): string {
     const panel = slot.panel;
     const label = 8;
     const art = vector
-        ? slot.markup || ""
+        ? slot.markup || ''
         : `<image href="${slot.href}" xlink:href="${slot.href}" x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" />`;
     const safe = panel.safeMm;
     const safeWidth = Math.max(0, panel.widthMm - safe * 2);
@@ -264,8 +346,14 @@ function panelSvg(slot: Slot & { markup?: string; x?: number; y?: number }, x: n
 </svg>`;
 }
 
-function panelMarkup(panel: Panel, elements: DesignElement[], shirtColor: string): string {
-    const shapes = elements.map((element) => elementMarkup(legacyToMm(element, panel))).join("");
+function panelMarkup(
+    panel: Panel,
+    elements: DesignElement[],
+    shirtColor: string,
+): string {
+    const shapes = elements
+        .map((element) => elementMarkup(legacyToMm(element, panel)))
+        .join('');
 
     return `<rect x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" fill="${escapeXml(shirtColor)}" />${shapes}`;
 }
@@ -275,156 +363,251 @@ let shadowCounter = 0;
 /** SVG for one millimetre element. It pivots, flips, and wraps exactly like the editor does. */
 function elementMarkup(source: DesignElement): string {
     // A text box is as tall as its wrapped lines, whatever height was saved with it.
-    const element = source.type === "text" ? { ...source, height: layoutText(source).height } : source;
-    const box: Box = { x: element.x, y: element.y, width: element.width, height: element.height };
+    const element =
+        source.type === 'text'
+            ? { ...source, height: layoutText(source).height }
+            : source;
+    const box: Box = {
+        x: element.x,
+        y: element.y,
+        width: element.width,
+        height: element.height,
+    };
     const pivot = pivotOf(element, box);
     const parts: string[] = [];
 
     if (element.rotation) {
-        parts.push(`rotate(${n(element.rotation)} ${n(pivot.x)} ${n(pivot.y)})`);
+        parts.push(
+            `rotate(${n(element.rotation)} ${n(pivot.x)} ${n(pivot.y)})`,
+        );
     }
 
     const flipX = element.scaleX || 1;
     const flipY = element.scaleY || 1;
 
     if (flipX !== 1 || flipY !== 1) {
-        parts.push(`translate(${n(pivot.x)} ${n(pivot.y)}) scale(${n(flipX)} ${n(flipY)}) translate(${n(-pivot.x)} ${n(-pivot.y)})`);
+        parts.push(
+            `translate(${n(pivot.x)} ${n(pivot.y)}) scale(${n(flipX)} ${n(flipY)}) translate(${n(-pivot.x)} ${n(-pivot.y)})`,
+        );
     }
 
-    const turn = parts.length > 0 ? ` transform="${parts.join(" ")}"` : "";
-    const opacity = element.opacity < 1 ? ` opacity="${n(element.opacity)}"` : "";
+    const turn = parts.length > 0 ? ` transform="${parts.join(' ')}"` : '';
+    const opacity =
+        element.opacity < 1 ? ` opacity="${n(element.opacity)}"` : '';
 
-    if (element.type === "text") {
+    if (element.type === 'text') {
         return textMarkup(element, box, turn, opacity);
     }
 
-    if (element.type === "image" && isEmbeddable(element.src)) {
+    if (element.type === 'image' && isEmbeddable(element.src)) {
         return `<image href="${escapeXml(element.src)}" xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
     }
 
-    if (element.type === "shape") {
+    if (element.type === 'shape') {
         return shapeMarkup(element, box, turn, opacity);
     }
 
-    if (element.type === "line") {
+    if (element.type === 'line') {
         return lineMarkup(element, box, turn, opacity);
     }
 
-    if (element.type === "sticker" && element.svg.includes("<svg")) {
+    if (element.type === 'sticker' && element.svg.includes('<svg')) {
         return stickerMarkup(element, box, turn, opacity);
     }
 
-    return "";
+    return '';
 }
 
-function stickerMarkup(element: StickerElement, box: Box, turn: string, opacity: string): string {
-    const svg = element.svg.replace(/<\?xml[^>]*>/g, "");
+function stickerMarkup(
+    element: StickerElement,
+    box: Box,
+    turn: string,
+    opacity: string,
+): string {
+    const svg = element.svg.replace(/<\?xml[^>]*>/g, '');
 
     return `<svg x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity}>${svg}</svg>`;
 }
 
-function lineMarkup(element: LineElement, box: Box, turn: string, opacity: string): string {
-    const source = element.points?.length ? element.points : [0, 0, box.width, 0];
-    const points = source.map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value)).join(" ");
-    const dash = element.dash?.length ? ` stroke-dasharray="${element.dash.map(n).join(" ")}"` : "";
+function lineMarkup(
+    element: LineElement,
+    box: Box,
+    turn: string,
+    opacity: string,
+): string {
+    const source = element.points?.length
+        ? element.points
+        : [0, 0, box.width, 0];
+    const points = source
+        .map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value))
+        .join(' ');
+    const dash = element.dash?.length
+        ? ` stroke-dasharray="${element.dash.map(n).join(' ')}"`
+        : '';
 
-    return `<polyline points="${points}" fill="none" stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linecap="${element.lineCap || "round"}" stroke-linejoin="${element.lineJoin || "round"}"${dash}${turn}${opacity} />`;
+    return `<polyline points="${points}" fill="none" stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linecap="${element.lineCap || 'round'}" stroke-linejoin="${element.lineJoin || 'round'}"${dash}${turn}${opacity} />`;
 }
 
-function textMarkup(element: TextElement, box: Box, turn: string, opacity: string): string {
+function textMarkup(
+    element: TextElement,
+    box: Box,
+    turn: string,
+    opacity: string,
+): string {
     const layout = layoutText(element, box.width);
-    const anchor = element.align === "left" ? "start" : element.align === "right" ? "end" : "middle";
-    const x = element.align === "left" ? box.x : element.align === "right" ? box.x + box.width : box.x + box.width / 2;
-    const weight = element.fontWeight === "bold" ? ` font-weight="700"` : "";
-    const style = element.fontStyle === "italic" ? ` font-style="italic"` : "";
-    const decoration = element.textDecoration === "underline" ? ` text-decoration="underline"` : "";
-    const spacing = element.letterSpacing ? ` letter-spacing="${n(element.letterSpacing)}"` : "";
-    const stroke = element.stroke && (element.strokeWidth || 0) > 0
-        ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth || 0)}" stroke-linejoin="round" paint-order="stroke fill"`
-        : "";
-    let filter = "";
-    let defs = "";
+    const anchor =
+        element.align === 'left'
+            ? 'start'
+            : element.align === 'right'
+              ? 'end'
+              : 'middle';
+    const x =
+        element.align === 'left'
+            ? box.x
+            : element.align === 'right'
+              ? box.x + box.width
+              : box.x + box.width / 2;
+    const weight = element.fontWeight === 'bold' ? ` font-weight="700"` : '';
+    const style = element.fontStyle === 'italic' ? ` font-style="italic"` : '';
+    const decoration =
+        element.textDecoration === 'underline'
+            ? ` text-decoration="underline"`
+            : '';
+    const spacing = element.letterSpacing
+        ? ` letter-spacing="${n(element.letterSpacing)}"`
+        : '';
+    const stroke =
+        element.stroke && (element.strokeWidth || 0) > 0
+            ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth || 0)}" stroke-linejoin="round" paint-order="stroke fill"`
+            : '';
+    let filter = '';
+    let defs = '';
 
     if (element.shadowBlur && element.shadowBlur > 0) {
         shadowCounter += 1;
         const id = `shadow-${shadowCounter}`;
-        defs = `<defs><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(element.shadowBlur / 2)}" /><feOffset dx="${n(element.shadowOffsetX || 0)}" dy="${n(element.shadowOffsetY || 0)}" result="blur" /><feFlood flood-color="${escapeXml(element.shadowColor || "#000000")}" /><feComposite in2="blur" operator="in" /><feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>`;
+        defs = `<defs><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(element.shadowBlur / 2)}" /><feOffset dx="${n(element.shadowOffsetX || 0)}" dy="${n(element.shadowOffsetY || 0)}" result="blur" /><feFlood flood-color="${escapeXml(element.shadowColor || '#000000')}" /><feComposite in2="blur" operator="in" /><feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>`;
         filter = ` filter="url(#${id})"`;
     }
 
     const lines = layout.lines
         .map((line, index) => {
-            const y = box.y + (index + 0.5) * layout.lineHeight + layout.baselineShift;
+            const y =
+                box.y +
+                (index + 0.5) * layout.lineHeight +
+                layout.baselineShift;
 
-            return `<tspan x="${n(x)}" y="${n(y)}">${escapeXml(line) || "&#160;"}</tspan>`;
+            return `<tspan x="${n(x)}" y="${n(y)}">${escapeXml(line) || '&#160;'}</tspan>`;
         })
-        .join("");
+        .join('');
 
     return `${defs}<text font-size="${n(layout.fontSize)}" font-family="${escapeXml(fontStack(element.fontFamily))}" text-anchor="${anchor}" fill="${escapeXml(element.fill)}"${weight}${style}${decoration}${spacing}${stroke}${filter}${turn}${opacity} xml:space="preserve">${lines}</text>`;
 }
 
-function shapeMarkup(element: ShapeElement, box: Box, turn: string, opacity: string): string {
-    const fill = escapeXml(element.fill && element.fill !== "transparent" ? element.fill : "none");
-    const stroke = element.strokeWidth > 0 && element.stroke ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linejoin="round"` : "";
+function shapeMarkup(
+    element: ShapeElement,
+    box: Box,
+    turn: string,
+    opacity: string,
+): string {
+    const fill = escapeXml(
+        element.fill && element.fill !== 'transparent' ? element.fill : 'none',
+    );
+    const stroke =
+        element.strokeWidth > 0 && element.stroke
+            ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linejoin="round"`
+            : '';
 
-    if (element.shapeType === "circle") {
+    if (element.shapeType === 'circle') {
         return `<ellipse cx="${n(box.x + box.width / 2)}" cy="${n(box.y + box.height / 2)}" rx="${n(box.width / 2)}" ry="${n(box.height / 2)}" fill="${fill}"${stroke}${turn}${opacity} />`;
     }
 
     const polygon = shapePolygon(element.shapeType, box.width, box.height);
 
     if (polygon) {
-        const points = polygon.map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value)).join(" ");
+        const points = polygon
+            .map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value))
+            .join(' ');
 
         return `<polygon points="${points}" fill="${fill}"${stroke}${turn}${opacity} />`;
     }
 
-    const radius = Math.max(0, Math.min(element.cornerRadius ?? 0, box.width / 2, box.height / 2));
-    const round = radius > 0 ? ` rx="${n(radius)}" ry="${n(radius)}"` : "";
+    const radius = Math.max(
+        0,
+        Math.min(element.cornerRadius ?? 0, box.width / 2, box.height / 2),
+    );
+    const round = radius > 0 ? ` rx="${n(radius)}" ry="${n(radius)}"` : '';
 
     return `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}"${round} fill="${fill}"${stroke}${turn}${opacity} />`;
 }
 
 function cropDataUrl(source: HTMLCanvasElement, rect: PanelRect): string {
-    const canvas = document.createElement("canvas");
+    const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(rect.width));
     canvas.height = Math.max(1, Math.round(rect.height));
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext('2d');
 
     if (!context) {
-        return "";
+        return '';
     }
 
-    context.fillStyle = "#ffffff";
+    context.fillStyle = '#ffffff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+    context.drawImage(
+        source,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+    );
 
-    return canvas.toDataURL("image/jpeg", 0.82);
+    return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-async function cutPanelBlob(source: HTMLCanvasElement, rect: PanelRect): Promise<Blob> {
-    const canvas = document.createElement("canvas");
+async function cutPanelBlob(
+    source: HTMLCanvasElement,
+    rect: PanelRect,
+): Promise<Blob> {
+    const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(rect.width));
     canvas.height = Math.max(1, Math.round(rect.height));
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext('2d');
 
     if (!context) {
-        return canvasBlob(canvas, "image/png");
+        return canvasBlob(canvas, 'image/png');
     }
 
-    context.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+    context.drawImage(
+        source,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+    );
 
-    return canvasBlob(canvas, "image/png");
+    return canvasBlob(canvas, 'image/png');
 }
 
-export function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+export function canvasBlob(
+    canvas: HTMLCanvasElement,
+    type: string,
+    quality?: number,
+): Promise<Blob> {
     return new Promise((resolve, reject) => {
         canvas.toBlob(
             (blob) => {
                 if (blob) {
                     resolve(blob);
                 } else {
-                    reject(new Error("The print file could not be encoded."));
+                    reject(new Error('The print file could not be encoded.'));
                 }
             },
             type,
@@ -434,17 +617,26 @@ export function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: nu
 }
 
 function svgBlob(svg: string): Blob {
-    return new Blob([svg], { type: "image/svg+xml" });
+    return new Blob([svg], { type: 'image/svg+xml' });
 }
 
 function isEmbeddable(src: string): boolean {
-    return src.startsWith("data:image/") || src.startsWith("/") || src.startsWith("http://") || src.startsWith("https://");
+    return (
+        src.startsWith('data:image/') ||
+        src.startsWith('/') ||
+        src.startsWith('http://') ||
+        src.startsWith('https://')
+    );
 }
 
 function escapeXml(value: string): string {
-    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }
 
 function n(value: number): string {
-    return Number.isFinite(value) ? value.toFixed(2) : "0";
+    return Number.isFinite(value) ? value.toFixed(2) : '0';
 }

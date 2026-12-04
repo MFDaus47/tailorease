@@ -1,17 +1,22 @@
-import { ATLAS_SIZE, measureSheet  } from "@/components/apparel/ShirtModel";
-import type {PixelRect} from "@/components/apparel/ShirtModel";
-import { paintWarpedHalf } from "@/lib/image-warp";
-import type { Placement, SheetEdit } from "@/lib/sheet-edit";
+import { ATLAS_SIZE, measureSheet } from '@/components/apparel/ShirtModel';
+import type { PixelRect } from '@/components/apparel/ShirtModel';
+import { paintWarpedHalf } from '@/lib/image-warp';
+import type { Placement, SheetEdit } from '@/lib/sheet-edit';
 
 type SheetSource = CanvasImageSource & { width: number; height: number };
 
 const scratch = new Map<string, HTMLCanvasElement>();
 
-export function renderSheet(image: SheetSource, boxes: { left: PixelRect; right: PixelRect }, edit: SheetEdit, outputSize: number): HTMLCanvasElement {
-    const canvas = document.createElement("canvas");
+export function renderSheet(
+    image: SheetSource,
+    boxes: { left: PixelRect; right: PixelRect },
+    edit: SheetEdit,
+    outputSize: number,
+): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
     canvas.width = outputSize;
     canvas.height = outputSize;
-    const context = canvas.getContext("2d");
+    const context = canvas.getContext('2d');
 
     if (!context) {
         return canvas;
@@ -30,25 +35,53 @@ export function paintTemplate(
     outputSize: number,
 ) {
     const placed = takeScratch(outputSize);
-    const placedContext = placed.getContext("2d", { willReadFrequently: true });
+    const placedContext = placed.getContext('2d', { willReadFrequently: true });
 
     if (!placedContext) {
         return;
     }
 
     const frameWidth = outputSize / 2;
-    placedContext.fillStyle = "#ffffff";
+    placedContext.fillStyle = '#ffffff';
     placedContext.fillRect(0, 0, outputSize, outputSize);
     paintHalf(placedContext, image, boxes.left, 0, edit.front, outputSize);
-    paintHalf(placedContext, image, boxes.right, frameWidth, edit.back, outputSize);
+    paintHalf(
+        placedContext,
+        image,
+        boxes.right,
+        frameWidth,
+        edit.back,
+        outputSize,
+    );
 
-    context.fillStyle = "#ffffff";
+    context.fillStyle = '#ffffff';
     context.fillRect(0, 0, outputSize, outputSize);
-    paintWarpedHalf(context, placed, 0, frameWidth, outputSize, outputSize, "front", edit.pushes);
-    paintWarpedHalf(context, placed, frameWidth, frameWidth, outputSize, outputSize, "back", edit.pushes);
+    paintWarpedHalf(
+        context,
+        placed,
+        0,
+        frameWidth,
+        outputSize,
+        outputSize,
+        'front',
+        edit.pushes,
+    );
+    paintWarpedHalf(
+        context,
+        placed,
+        frameWidth,
+        frameWidth,
+        outputSize,
+        outputSize,
+        'back',
+        edit.pushes,
+    );
 }
 
-export function measurePlacedSheet(image: SheetSource, crop: boolean): { left: PixelRect; right: PixelRect } {
+export function measurePlacedSheet(
+    image: SheetSource,
+    crop: boolean,
+): { left: PixelRect; right: PixelRect } {
     return measureSheet(image, crop);
 }
 
@@ -70,10 +103,19 @@ function paintHalf(
     context.beginPath();
     context.rect(frameX, 0, frameWidth, frameHeight);
     context.clip();
-    context.translate(frameX + frameWidth / 2 + placement.panX * unit, frameHeight / 2 + placement.panY * unit);
+    context.translate(
+        frameX + frameWidth / 2 + placement.panX * unit,
+        frameHeight / 2 + placement.panY * unit,
+    );
     context.scale(placement.scale, placement.scale);
     context.translate(-frameWidth / 2, -frameHeight / 2);
-    context.drawImage(image, -content.x * fillX, -content.y * fillY, image.width * fillX, image.height * fillY);
+    context.drawImage(
+        image,
+        -content.x * fillX,
+        -content.y * fillY,
+        image.width * fillX,
+        image.height * fillY,
+    );
     context.restore();
 }
 
@@ -82,7 +124,7 @@ function takeScratch(outputSize: number): HTMLCanvasElement {
     let canvas = scratch.get(key);
 
     if (!canvas) {
-        canvas = document.createElement("canvas");
+        canvas = document.createElement('canvas');
         scratch.set(key, canvas);
     }
 
