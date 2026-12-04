@@ -915,7 +915,9 @@ The order page thread aligns each bubble to the person viewing it. While that pa
 - `VectorRasterizer` also decides the file kind from its bytes, not from the client extension.
 - **Designer saves** (`DesignController::store`): `elements` up to 500; `preview` up to 3 MB decoded and checked with `getimagesizefromstring` to be a real PNG or JPEG. Failures are validation errors on `preview`.
 - **JSON errors.** `bootstrap/app.php` renders JSON errors for `api/*`, for requests that expect JSON, and for requests that ask for `application/x-ndjson` (the vector preview, which needs a readable 422 message).
-- Not done yet (rest of P0-5): SVG sanitising, the private disk with an authorised file route, and rasterizer throttling, locking and timeouts.
+- **Every SVG is sanitised.** `App\Support\SvgSanitizer::clean()` (enshrined/svg-sanitize with remote references removed) strips scripts, `on*` handlers, `foreignObject`, `javascript:` links and any href that points outside the file; it returns null for anything that is not an SVG. `inline()` is the same without the XML declaration, for markup kept in a field. It runs on: uploaded SVGs in `OrderController::storePublic()` (print layout, panels, SVG shop file), `DesignController::storeSvg()` (the designer's `print_svg`; a layout that is not an SVG is not kept), `StickerController` (stickers, replacing the old `<script` check; a non-SVG is a validation error on `svg`), and `VectorRasterizer`, which draws an SVG from its cleaned copy so a link inside it cannot make the server read another file. Migration `2026_12_05_000006_sanitize_stored_svgs` cleaned the stickers and the SVG files already under `designs/`.
+- **Tests never write to real storage.** `tests/Pest.php` fakes the `public` and `local` disks before every feature test.
+- Not done yet (rest of P0-5): the private disk with an authorised file route, and rasterizer throttling, locking and timeouts.
 
 ### Product Images
 - Mock data uses both local paths (`/products-images/...`) and Unsplash URLs

@@ -13,6 +13,7 @@ use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Rules\IsUploadKind;
 use App\Support\PaymentFormatter;
+use App\Support\SvgSanitizer;
 use App\Support\UploadKind;
 use App\Support\VectorRasterizer;
 use Illuminate\Http\JsonResponse;
@@ -21,7 +22,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -442,7 +445,21 @@ class OrderController extends Controller
     private function storePublic(UploadedFile $file): string
     {
         // A server-made name and the extension of what the file really is.
-        return '/storage/'.$file->storeAs('designs', Str::uuid().'.'.UploadKind::extensionFor($file), 'public');
+        $name = Str::uuid().'.'.UploadKind::extensionFor($file);
+
+        if (str_ends_with($name, '.svg')) {
+            $clean = SvgSanitizer::clean((string) file_get_contents((string) $file->getRealPath()));
+
+            if ($clean === null) {
+                throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);
+            }
+
+            Storage::disk('public')->put('designs/'.$name, $clean);
+
+            return '/storage/designs/'.$name;
+        }
+
+        return '/storage/'.$file->storeAs('designs', $name, 'public');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile

@@ -60,7 +60,14 @@ class UploadKind
             return false;
         }
 
-        $data = (string) file_get_contents($path);
+        return self::isSvgString((string) file_get_contents($path));
+    }
+
+    /**
+     * Well-formed XML whose root element is svg, with no entity declarations.
+     */
+    public static function isSvgString(string $data): bool
+    {
         $data = preg_replace('/^\xEF\xBB\xBF/', '', $data) ?? '';
 
         if (! str_starts_with(ltrim($data), '<')) {

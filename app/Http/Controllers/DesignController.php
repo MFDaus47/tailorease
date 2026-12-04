@@ -7,6 +7,7 @@ use App\Models\Sticker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use App\Support\SvgSanitizer;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -157,12 +158,14 @@ class DesignController extends Controller
 
     private function storeSvg(mixed $svg): ?string
     {
-        if (! is_string($svg) || trim($svg) === '' || ! str_contains($svg, '<svg')) {
+        $clean = is_string($svg) ? SvgSanitizer::clean($svg) : null;
+
+        if ($clean === null) {
             return null;
         }
 
         $path = 'designs/'.Str::uuid().'.svg';
-        Storage::disk('public')->put($path, $svg);
+        Storage::disk('public')->put($path, $clean);
 
         return '/storage/'.$path;
     }

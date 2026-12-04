@@ -36,6 +36,20 @@ class VectorRasterizer
             throw new \RuntimeException('The vector file could not be read.');
         }
 
+        // An SVG is drawn from its cleaned copy, so a link inside it cannot make the server read another file.
+        $cleanSvg = null;
+
+        if ($extension === 'svg') {
+            $clean = SvgSanitizer::clean((string) file_get_contents($input));
+
+            if ($clean === null || ($cleanSvg = tempnam(sys_get_temp_dir(), 'svg-')) === false) {
+                throw new \RuntimeException('The vector file could not be read.');
+            }
+
+            file_put_contents($cleanSvg, $clean);
+            $input = $cleanSvg;
+        }
+
         $output = tempnam(sys_get_temp_dir(), 'print-');
 
         if ($output === false) {
@@ -94,6 +108,9 @@ class VectorRasterizer
             }
             if (is_string($copied) && is_file($copied)) {
                 @unlink($copied);
+            }
+            if (is_string($cleanSvg) && is_file($cleanSvg)) {
+                @unlink($cleanSvg);
             }
         }
     }

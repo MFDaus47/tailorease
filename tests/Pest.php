@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 require_once __DIR__.'/Support/order-helpers.php';
@@ -18,6 +19,11 @@ require_once __DIR__.'/Support/order-helpers.php';
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // Uploads in tests go to a throwaway disk, never into storage/app.
+    ->beforeEach(function () {
+        Storage::fake('public');
+        Storage::fake('local');
+    })
     ->in('Feature');
 
 /*
