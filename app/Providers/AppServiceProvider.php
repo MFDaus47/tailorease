@@ -3,7 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Passkey;
+use App\Support\AuthMail;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -32,6 +35,16 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureDefaults();
         $this->configureRateLimits();
+        $this->configureMail();
+    }
+
+    /**
+     * The verification and password reset mails say who they are from, not "Laravel".
+     */
+    protected function configureMail(): void
+    {
+        VerifyEmail::toMailUsing(fn (object $user, string $url) => AuthMail::verify($user, $url));
+        ResetPassword::toMailUsing(fn (object $user, string $token) => AuthMail::reset($user, $token));
     }
 
     /**

@@ -442,10 +442,11 @@ It has a `role` state (`"customer"` | `"tailor"`) and a `view` state. The `rende
 - **Passkeys** (WebAuthn) via `@laravel/passkeys` package
 - **Two-Factor Authentication** via Fortify's built-in 2FA
 - Session-based auth with Inertia
+- **Mail.** `APP_NAME` is `Tailor-Ease`, so mail headers, subjects and `VITE_APP_NAME` use the shop's name. `App\Support\AuthMail` is the wording of the verification and password reset mails (set in `AppServiceProvider::configureMail()` through `VerifyEmail::toMailUsing` and `ResetPassword::toMailUsing`). In development the `mailpit` compose service catches every mail (inbox at `http://localhost:8025`, bound to 127.0.0.1); `.env.example` has the SMTP settings to use on a real server, and `MAIL_FROM_ADDRESS` must be changed to an address on a domain you own (with SPF and DKIM) or mail goes to spam. Verification and reset mails are sent during the request, not queued: queueing needs a production worker (P0-7). `phpunit.xml` sets the mailer to `array` and `APP_NAME` to `Tailor-Ease`.
 
 ### Route Protection
 - `auth` middleware on all authenticated routes (`routes/web.php:11`)
-- `verified` middleware on most routes (requires email verification)
+- `verified` middleware on most routes and it is enforced: `User` implements `MustVerifyEmail`, so an unverified account is sent to `verification.notice` from every route behind `verified`. The profile page (`settings/profile`) is outside `verified` on purpose, so a mistyped email can be corrected. Registering, and changing the email on the profile, both send a verification mail; a changed email is unverified until confirmed. Migration `2026_12_05_000008_verify_existing_users` marked every account that existed before enforcement as verified (once).
 - Tailor routes use the `tailor` middleware (`EnsureUserIsTailor`), which aborts with 403 unless `role` is `tailor`
 
 ### Role-Based Access

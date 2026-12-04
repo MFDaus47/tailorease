@@ -20,9 +20,14 @@ services:
       CACHE_STORE: mongodb
       QUEUE_CONNECTION: mongodb
       QUEUE_FAILED_DRIVER: file
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
     depends_on:
       mongo-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     command: >
       sh -c "composer install &&
       npm install --no-audit --no-fund &&
@@ -31,6 +36,12 @@ services:
       'php -d upload_max_filesize=60M -d post_max_size=100M -d memory_limit=512M -d max_execution_time=60 -d max_input_time=60 artisan serve --host=0.0.0.0 --port=8000'
       'php artisan queue:listen --tries=1'
       'npm run dev -- --host 0.0.0.0 --port 5173'"
+
+  # Catches every mail the app sends while developing. Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
 
   mongodb:
     image: mongo:8
