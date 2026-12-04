@@ -15,6 +15,8 @@ import { composeSheetPreview } from '@/lib/print-sheet';
 import { emptyDesign } from '@/lib/production-doc';
 import { exportProductionFiles } from '@/lib/production-export';
 import { measurePlacedSheet } from '@/lib/sheet-paint';
+import { BULK_SIZES, MAX_PER_SIZE, emptyQtys, normalizeSizes, sumSizes } from '@/lib/sizes';
+import type { BulkSize } from '@/lib/sizes';
 import { isVectorFile, rasterizeForPreview } from '@/lib/vector-preview';
 import type { DesignElement } from '@/types/designer';
 
@@ -48,9 +50,6 @@ type Product = {
     orders: number;
 };
 
-type BulkSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
-const BULK_SIZES: BulkSize[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-
 type OrderItem = {
     uid: string; // client-side unique id
     product: Product;
@@ -59,9 +58,10 @@ type OrderItem = {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-const MAX_PER_SIZE = 9999;
+function SizeStepper({ value: shown, onChange, active, label }: { value: number; onChange: (v: number) => void; active: boolean; label: string }) {
+    // A quantity that came back from the server as "4" must not turn into "41" on +.
+    const value = Math.max(0, Math.floor(Number(shown)) || 0);
 
-function SizeStepper({ value, onChange, active, label }: { value: number; onChange: (v: number) => void; active: boolean; label: string }) {
     return (
         <div className="flex items-center gap-1.5">
             <button
@@ -384,7 +384,7 @@ function OrderItemCard({
     onRemove: (uid: string) => void;
 }) {
     const { product, sizes } = item;
-    const totalQty = Object.values(sizes).reduce((a, b) => a + b, 0);
+    const totalQty = sumSizes(sizes);
     const activeLines = BULK_SIZES.filter(s => sizes[s] > 0);
 
     return (
@@ -475,7 +475,6 @@ function OrderItemCard({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const emptyQtys = (): Record<BulkSize, number> => ({ XS: 0, S: 0, M: 0, L: 0, XL: 0, XXL: 0 });
 let uidCounter = 0;
 const newUid = () => `item-${++uidCounter}`;
 
@@ -501,20 +500,6 @@ async function shopLayout(url: string, modelPath: string | null, name: string | 
     return exportProductionFiles(image, boxes, doc, template);
 }
 
-// Orders are posted as multipart form data, so saved sizes can come back as strings ("50").
-// Added up as strings they join ("0" + "50" = "050"), which made every edited order fail validation.
-function cleanSizes(saved: unknown): Record<BulkSize, number> {
-    const source = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
-    const sizes = emptyQtys();
-
-    for (const size of BULK_SIZES) {
-        const value = Math.floor(Number(source[size]));
-        sizes[size] = Number.isFinite(value) && value > 0 ? Math.min(MAX_PER_SIZE, value) : 0;
-    }
-
-    return sizes;
-}
-
 function buildInitialItems(product: Product, orderToEdit: any, products: Product[]): OrderItem[] {
     if (orderToEdit?.items && Array.isArray(orderToEdit.items) && orderToEdit.items.length > 0) {
         return orderToEdit.items.map((it: any) => {
@@ -531,12 +516,12 @@ function buildInitialItems(product: Product, orderToEdit: any, products: Product
                 orders: 0,
             };
 
-            return { uid: newUid(), product: prod, sizes: cleanSizes(it.sizes) };
+            return { uid: newUid(), product: prod, sizes: normalizeSizes(it.sizes) };
         });
     }
 
     // Legacy single-product or fresh start
-    return [{ uid: newUid(), product, sizes: cleanSizes(orderToEdit?.sizes) }];
+    return [{ uid: newUid(), product, sizes: normalizeSizes(orderToEdit?.sizes) }];
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -560,7 +545,7 @@ function itemsFromDraft(draftItems: { productId: string; sizes: Record<string, n
     return draftItems.flatMap((entry) => {
         const found = products.find((candidate) => candidate.id === entry.productId);
 
-        return found ? [{ uid: newUid(), product: found, sizes: cleanSizes(entry.sizes) }] : [];
+        return found ? [{ uid: newUid(), product: found, sizes: normalizeSizes(entry.sizes) }] : [];
     });
 }
 
@@ -689,7 +674,7 @@ return found;
 
     // ── Derived totals ──────────────────────────────────────────────────────
     const allItemTotals = orderItems.map(item => {
-        const qty = Object.values(item.sizes).reduce((a, b) => a + b, 0);
+        const qty = sumSizes(item.sizes);
 
         return { uid: item.uid, qty, subtotal: qty * item.product.basePrice };
     });
@@ -699,7 +684,7 @@ return found;
     const depositRate = orderItems[0]?.product.depositRate ?? 0.5;
     const deposit = Math.round(subtotal * depositRate);
     const remaining = Math.max(0, Math.round(subtotal - deposit));
-    const canCheckout = totalQty > 0 && dueDate !== null && orderItems.every(it => Object.values(it.sizes).reduce((a,b) => a+b, 0) > 0);
+    const canCheckout = totalQty > 0 && dueDate !== null && orderItems.every(it => sumSizes(it.sizes) > 0);
 
     // ── Handlers ────────────────────────────────────────────────────────────
     const handleFile = (f?: File) => {
@@ -918,7 +903,7 @@ return found;
         setSubmitErrors([]);
 
         const items = orderItems.map(it => {
-            const qty = Object.values(it.sizes).reduce((a, b) => a + b, 0);
+            const qty = sumSizes(it.sizes);
 
             return {
                 product_id:     it.product.id,
@@ -1322,7 +1307,7 @@ return found;
                         {totalQty > 0 ? (
                             <div className="space-y-3 mb-4">
                                 {orderItems.map(item => {
-                                    const qty = Object.values(item.sizes).reduce((a, b) => a + b, 0);
+                                    const qty = sumSizes(item.sizes);
 
                                     if (qty === 0) {
 return null;

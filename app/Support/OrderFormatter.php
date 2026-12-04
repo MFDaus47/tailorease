@@ -46,6 +46,20 @@ class OrderFormatter
         return (string) $order->product_name;
     }
 
+    /**
+     * What the order form needs to edit an order. Quantities and money are numbers even
+     * for orders saved before they were, and the bulky design JSON stays on the server.
+     *
+     * @return array<string, mixed>
+     */
+    public static function forEdit(Order $order): array
+    {
+        $data = $order->toArray();
+        unset($data['design_doc'], $data['design_edit']);
+
+        return [...OrderNumbers::order($data), 'id' => (string) $order->id];
+    }
+
     public static function forCustomer(Order $order): array
     {
         $customer = $order->customer;

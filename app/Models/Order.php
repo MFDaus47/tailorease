@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\OrderNumber;
+use App\Support\OrderNumbers;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use MongoDB\Laravel\Eloquent\Model;
 
@@ -48,6 +49,10 @@ class Order extends Model
     protected $casts = [
         'due_date' => 'date',
         'has_design' => 'boolean',
+        'total_quantity' => 'integer',
+        'total' => 'float',
+        'deposit' => 'float',
+        'remaining_balance' => 'float',
     ];
 
     protected static function booted(): void
@@ -57,6 +62,48 @@ class Order extends Model
                 $order->number = OrderNumber::next();
             }
         });
+
+        // Casts do not reach inside sizes and items, so those are normalised here.
+        static::saving(function (Order $order): void {
+            foreach (OrderNumbers::order(self::numericAttributes($order)) as $key => $value) {
+                $order->setAttribute($key, $value);
+            }
+        });
+
+        // Eloquent treats the stored "4" and a new 4 as the same value and skips the write,
+        // so a string saved long ago would stay a string. Write those straight through.
+        static::saved(function (Order $order): void {
+            if ($order->wasRecentlyCreated) {
+                return;
+            }
+
+            $stale = [];
+
+            foreach (self::numericAttributes($order) as $key => $value) {
+                if (self::encode($order->getRawOriginal($key)) !== self::encode($value)) {
+                    $stale[$key] = $value;
+                }
+            }
+
+            if ($stale !== []) {
+                $order->newQuery()->whereKey($order->getKey())->toBase()->update($stale);
+            }
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function numericAttributes(Order $order): array
+    {
+        $keys = ['sizes', 'total_quantity', 'total', 'deposit', 'remaining_balance', 'items'];
+
+        return array_intersect_key($order->getAttributes(), array_flip($keys));
+    }
+
+    private static function encode(mixed $value): string
+    {
+        return (string) json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
     }
 
     public function customer(): BelongsTo

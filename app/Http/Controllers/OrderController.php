@@ -184,7 +184,7 @@ class OrderController extends Controller
 
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
-            'orderToEdit' => $order,
+            'orderToEdit' => OrderFormatter::forEdit($order),
             'design' => $design,
             'productId' => $order->product_id,
         ]);

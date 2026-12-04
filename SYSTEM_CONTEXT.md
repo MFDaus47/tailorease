@@ -243,6 +243,10 @@ Product (1) ──< (N) Order
 - `sizes` and `items` are stored as native BSON arrays (no JSON string cast)
 - `due_date` → `date`
 - `has_design` → `boolean`
+- `total_quantity` → `integer`; `total`, `deposit`, `remaining_balance` → `float`
+- Casts do not reach inside nested arrays, so a `saving` hook runs the order's `sizes`, `items.*.sizes`, quantities and money through `App\Support\OrderNumbers::order()`. A `saved` hook writes any value still stored as a string, because Eloquent treats the stored `"4"` and a new `4` as unchanged and skips the write.
+- The order form posts multipart data, so every value arrives as a string. `StoreOrderRequest::prepareForValidation()` converts clear numbers with `OrderNumbers::coerceInput()` and leaves anything else for validation to reject. Orders saved before this (TE-1002, TE-1004) held strings, and the edit page added them as text (4 pieces became 4,000). Migration `2026_12_05_000001_normalize_order_numbers` re-saves every order and sets `products.deposit_rate` to 0.5 where it was null. It is safe to run again.
+- `OrderFormatter::forEdit()` is what `orders/{order}/edit` sends as `orderToEdit`: the order with numeric values, without the large `design_doc` and `design_edit` JSON.
 
 ---
 
@@ -854,10 +858,9 @@ const remaining = Math.max(0, Math.round(subtotal - deposit));
 
 ### Size Handling
 - Frontend uses `BulkSize` type: `'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'`
-- Backend `sizes` field is an array. It can be either:
-  - List: `["M", "L", "XL"]` (just size names with quantities implied by separate field?)
-  - Assoc: `{"M": 2, "L": 1, "XL": 3}` (size → quantity mapping)
-- `total_quantity` is stored separately as integer
+- Backend `sizes` is stored as an assoc array of whole numbers, `{"M": 2, "L": 1, "XL": 3}` (size → quantity). Older orders may hold a plain list of labels, which `OrderNumbers` leaves alone.
+- `total_quantity` is stored separately as an integer
+- `resources/js/lib/sizes.ts` holds `BULK_SIZES`, `MAX_PER_SIZE`, `emptyQtys()`, `normalizeSizes()` (known sizes only, whole numbers, clamped) and `sumSizes()`. The order form hydrates saved sizes and drafts with `normalizeSizes()` and adds quantities only with `sumSizes()`. `SizeStepper` coerces its value, so a stray string cannot turn `+` into "41".
 
 ### Multi-Product Orders
 - `items` array stores per-product breakdown:
@@ -977,6 +980,8 @@ composer ci:check         # All checks combined
 - Test directory: `tests/`
 - PHPUnit config: `phpunit.xml` (MongoDB database `tailorease_testing`, `RefreshDatabase` on feature tests). `tests/bootstrap.php` writes that database name into `$_SERVER` as well as `$_ENV`, because Docker Compose already sets `MONGODB_DATABASE=tailorease` and Laravel reads `$_SERVER` first. `tests/TestCase.php` purges the `mongodb` connection on `DatabaseRefreshed`, because `db:wipe` (run by `migrate:fresh` once the migrations collection exists) disconnects it and the MongoDB connection doesn't reconnect before `RefreshDatabase` starts its transaction.
 - Run tests inside the app container: `docker compose exec app php artisan test`
+- **Vitest** runs frontend unit tests (`resources/js/**/*.test.ts`) with `npm test`, configured in `vitest.config.ts` (separate from `vite.config.ts` so tests skip the Laravel and font plugins). Tests so far: `lib/sizes.test.ts`.
+- `tests/Feature/OrderNumbersTest.php` posts string form values and checks what MongoDB really holds. Its helpers read through the query builder, because raw collection calls run outside the `RefreshDatabase` transaction and cannot see the test's data.
 
 ### Static Analysis
 - **Larastan** (PHPStan for Laravel) — config in `phpstan.neon`

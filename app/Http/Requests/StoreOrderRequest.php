@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\OrderNumbers;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreOrderRequest extends FormRequest
@@ -9,6 +10,17 @@ class StoreOrderRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * The form posts multipart data, so numbers arrive as strings. Convert the ones that
+     * are clearly numbers; anything else stays as sent and fails validation.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->merge(OrderNumbers::coerceInput($this->only([
+            'sizes', 'total_quantity', 'total', 'deposit', 'remaining_balance', 'items',
+        ])));
     }
 
     public function rules(): array
