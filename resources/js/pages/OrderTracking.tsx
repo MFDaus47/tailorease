@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import DesignPreview, { designFileGroups } from '@/components/orders/DesignPreview';
+import PaymentsCard from '@/components/orders/PaymentsCard';
+import type { Payment } from '@/components/orders/PaymentsCard';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { formatMyt } from '@/lib/datetime';
@@ -81,6 +83,7 @@ type Viewer = {
     canDecide: boolean;
     canPayDeposit: boolean;
     canPayBalance: boolean;
+    canVerifyPayments: boolean;
     canEdit: boolean;
 };
 
@@ -154,7 +157,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 export default function OrderTracking() {
-    const { order, messages = [], viewer } = usePage<{ order?: Order; messages?: Message[]; viewer?: Viewer }>().props;
+    const { order, messages = [], payments = [], viewer } = usePage<{ order?: Order; messages?: Message[]; payments?: Payment[]; viewer?: Viewer }>().props;
     const [newMsg, setNewMsg] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState('');
@@ -350,6 +353,8 @@ export default function OrderTracking() {
                             </button>
                         )}
                     </Card>
+
+                    <PaymentsCard payments={payments} canVerify={viewer.canVerifyPayments} />
 
                     {viewer.role === 'tailor' && history.length > 0 && (
                         <Card className="p-5">

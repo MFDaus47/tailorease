@@ -45,7 +45,7 @@
 ### User Roles
 | Role | Description |
 |------|-------------|
-| `customer` | Default role. Can browse catalog, place orders, track orders, make payments (mocked), use designer. |
+| `customer` | Default role. Can browse catalog, place orders, track orders, submit payments for a tailor to verify, use designer. |
 | `tailor` | Staff role. Can accept/reject orders, advance status, view all orders, export CSV, manage catalog. |
 
 > **NOTE:** Role is a non-standard attribute on the `users` table — it is NOT part of the default Laravel Fortify user model. It is accessed via `$user->getAttribute('role')`. There is currently no UI to assign roles — roles are set directly in the database or via seeder.
@@ -224,7 +224,7 @@ Fields: `name`, `slug` (unique), `category` (indexed), `tags` (array), `svg` (ma
 Fields: `user_id` (indexed), `order_id` (indexed, nullable until the order is submitted), `name`, `product_type`, `shirt_color`, `elements` (designer JSON, including sticker SVG snapshots and a `panel` of `front`, `back`, `sleeve_left`, `sleeve_right`, or `collar`), `production` (garment path and placement document, without a second copy of the elements), `preview_path` (the four-tile print atlas for a design saved after 2026-12-02; older saves are a snapshot of the canvas), `preview_layout` (`sheet` when that preview is the atlas, otherwise `full`), `print_path` (the millimetre panel layout SVG written when the design is saved), timestamps.
 
 #### `payments`
-Fields: `order_id` (indexed), `amount_sen` (whole sen), `kind` (`deposit` or `balance`), `recorded_by` (user id), timestamps. No card data is stored.
+Fields: `order_id` (indexed), `kind` (`deposit` or `balance`), `method` (`bank_transfer`, `duitnow`, `cash`, or `legacy`), `amount_sen` (whole sen, always set by the server), `status` (`pending`, `verified`, `rejected`; indexed), `reference`, `receipt_path` (private disk), `submitted_by`, `verified_by`, `verified_at`, `note` (the rejection reason), `active_key`, timestamps. `active_key` is `"{order_id}:{kind}"` while a payment is pending or verified and null once rejected. A unique partial index on it means one live payment per order and kind, even when two requests race. No card data exists anywhere.
 
 #### `messages`
 Fields: `order_id` (indexed), `user_id`, `body`, `sender_role` (`customer` or `tailor`), timestamps.
@@ -370,8 +370,8 @@ The shell is a fixed-height row. The sidebar stays in place. The content column 
 | `OrderForm.tsx` | order-form | OrderForm | Bulk order form with multi-product support |
 | `OrderTracking.tsx` | order-tracking | OrderTracking | Order detail, progress, and chat. Tailors can accept or reject a pending order here. Customers can pay or edit when the status allows it. |
 | `MyOrders.tsx` | my-orders | MyOrders | Customer's order list |
-| `Checkout.tsx` | checkout | Checkout | Customer payment mock (card or online banking). Card fields never leave the browser. |
-| `PaymentSuccess.tsx` | payment-success | PaymentSuccess | Payment success page |
+| `Checkout.tsx` | checkout | Checkout | Shows the shop's bank, DuitNow and cash instructions, then the customer submits method, reference and an optional receipt. Shows "waiting for the tailor" while a payment is pending. |
+| `PaymentSuccess.tsx` | payment-success | PaymentSuccess | "Sent for verification" page after a submission |
 | `PaymentFailed.tsx` | payment-failed | PaymentFailed | Payment failed page |
 | `IncomingOrders.tsx` | incoming | IncomingOrders | Tailor's incoming pending orders |
 | `TailorDashboard.tsx` | tailor.dashboard | TailorDashboard | Tailor dashboard (rendered inside CustomerDashboard) |
@@ -488,7 +488,7 @@ pending → accepted → deposit_paid → in_production → quality_check → re
 
 ### Business Rules
 1. Only `pending` orders can be accepted or rejected
-2. A tailor can move an order only to the next status: `pending → accepted → deposit_paid → in_production → quality_check → ready → completed`. Reject is allowed only from `pending`. A deposit payment is the customer path from `accepted` to `deposit_paid`. A balance payment is recorded while the order is `ready` and does not change the status. The production board shows `accepted` through `ready` in columns that fit the page. `completed` stays a real status and is listed on All Orders, not on the board.
+2. A tailor can move an order only to the next status: `pending → accepted → deposit_paid → in_production → quality_check → ready → completed`. Reject is allowed only from `pending`. The move from `accepted` to `deposit_paid` is not offered by hand (`updateStatus` answers 422): it happens when a tailor verifies the deposit payment. A balance payment is submitted while the order is `ready`, and verifying it does not change the status. `ready → completed` needs verified payments of at least the order total, or a tailor-written `override_reason` that is stored in the history note. The production board shows `accepted` through `ready` in columns that fit the page. `completed` stays a real status and is listed on All Orders, not on the board.
 3. When an order is edited by a customer, status resets to `pending`
 4. Deposit rate is per product (`deposit_rate`, 0.5 when null). The order deposit is the sum of each item's subtotal times its own rate, rounded once to a whole sen
 5. `remaining_balance_sen = total_sen - deposit_sen`
@@ -640,12 +640,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
     Route::get('order-tracking/{order}', [OrderController::class, 'show'])->name('order-tracking');
     
-    // Payments (mocked)
+    // Payments (customer submits, tailor verifies)
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
+    Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
+    // tailor group: POST payments/{payment}/verify and payments/{payment}/reject
     
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
 });
@@ -830,7 +832,7 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 ## 14. KEY BUSINESS LOGIC
 
 ### Who can act on an order
-`OrderController::show` passes a `viewer` object. A tailor looking at a `pending` order gets Accept and Reject on the order page and on Incoming. Pay Deposit and Pay Balance are only for the customer who owns the order, and only at `accepted` and `ready`. Edit and resubmit is only for that customer while the order is `pending` or `rejected`. Checkout and recording a payment return 403 for a tailor. Back from the order page goes to My Orders, Incoming (if the tailor is still reviewing a pending order), or All Orders.
+`OrderController::show` passes a `viewer` object. A tailor looking at a `pending` order gets Accept and Reject on the order page and on Incoming. Pay Deposit and Pay Balance are only for the customer who owns the order, only at `accepted` and `ready`, and not while a payment of that kind is already pending or verified. The page also gets `payments` and `viewer.canVerifyPayments` (tailors). Edit and resubmit is only for that customer while the order is `pending` or `rejected`. Checkout and submitting a payment return 403 for a tailor. Back from the order page goes to My Orders, Incoming (if the tailor is still reviewing a pending order), or All Orders.
 
 ### Messages
 The order page thread aligns each bubble to the person viewing it. While that page is open, `usePoll` reloads the `messages` prop every 4 seconds and throttles that reload when the tab is in the background. The poll stops when the page unmounts. There is no websocket. WhatsApp is not connected.
@@ -838,9 +840,19 @@ The order page thread aligns each bubble to the person viewing it. While that pa
 ### Status History and Transitions
 - Every status change goes through `Order::transitionTo($to, ?User $by, ?string $note, array $extra)`. Nothing else writes `status`. It checks the move with `OrderStatus::canTransition()` (one step forward, `pending → rejected`, and `rejected → pending` when the customer resubmits), then runs one update that matches only while the order is still in the status the caller loaded, setting the new status and pushing a history entry together. An illegal move throws `InvalidOrderTransition` (HTTP 422). A second tab or a parallel request throws `StaleOrderTransition` (HTTP 409), writes nothing, and the caller sends no notification, so accepting twice records one entry and one notification.
 - `status_history` is an array of `{from, to, at (UTC), by_user_id, by_role, note}`. The order's `creating` hook writes the first entry (`from: null, to: pending, by customer`). Migration `2026_12_05_000003_backfill_status_history` gave older orders a single `system` entry ("Status when history began"); their earlier steps were never recorded, so none are invented.
-- Writers: `TailorOrderController::updateStatus`, `accept`, `reject`; `PaymentController::store` (the deposit moves the order first, then the payment is recorded, so a repeated request stops before a second deposit exists); `OrderController::update` (a rejected order goes back to `pending` and clears `rejection_reason`; editing a pending order is not a status change).
+- Writers: `TailorOrderController::updateStatus`, `accept`, `reject`; `PaymentController::verify` (the deposit payment is claimed with a `pending → verified` update that matches only while it is still pending, then the order moves to `deposit_paid`; if the order cannot move, the claim is undone); `OrderController::update` (a rejected order goes back to `pending` and clears `rejection_reason`; editing a pending order is not a status change).
 - Rejecting stores the reason in `rejection_reason` and as the history note. `notes` is never changed.
 - Pages get `order.history` (`from`, `to`, `at` as UTC ISO 8601, `by_role`, `note`) and `order.rejectionReason`. `OrderTracking` shows when each step was reached in Malaysia time and the rejection reason, and tailors also see a "Status history" list. `resources/js/lib/datetime.ts` has `formatMyt()` and `formatMytDate()` (`en-MY`, `Asia/Kuala_Lumpur`).
+
+### Payments
+- **Customer path.** On an `accepted` order they pay the deposit, on a `ready` order the balance. `POST /orders/{order}/payments` takes `kind`, `method` (`bank_transfer`, `duitnow`, `cash`), `reference` (required unless cash, up to 100 characters) and an optional `receipt` (jpg, png or pdf, up to `config('payment.receipt_max_kb')`, 5120 by default; the type is checked from the file's content). The amount is the order's `deposit_sen` or `remaining_balance_sen`, never the request. The payment is saved as `pending`, the order does not move, and the tailors are notified.
+- **One live payment per order and kind.** A second submit while one is pending or verified goes to the payment-failed page. The unique partial index on `payments.active_key` is the real guard against two requests at once; the controller also catches the duplicate-key error, deletes the stored receipt and shows the same page. A rejected payment frees the slot so the customer can submit again.
+- **Tailor path.** `POST /payments/{payment}/verify` and `/reject` (tailor group). Both match only a payment that is still `pending`, so a second click is a 409 and changes nothing. Verifying a deposit then runs `Order::transitionTo('deposit_paid', ...)` with the note "Deposit verified". Rejecting needs a reason (stored in `note`, sent to the customer in a notification). Tailors see the Payments card on the order page with a receipt link and Verify and Reject.
+- **Receipts** are stored on the private `local` disk under `payment-receipts/` with a generated name, and are served only by `GET /payments/{payment}/receipt` to the order's customer or a tailor (anyone else gets 404), with `nosniff` and no caching.
+- **Completion.** `TailorOrderController::completionNote()` adds up `verified` payments. Below `total_sen` the request fails with a validation error on `override_reason`; the All Orders panel and the Kanban card then ask for a reason, and the reason is stored in the history note ("Completed without full verified payment (RM x of RM y): ...").
+- **Bank details** come from `config/payment.php` and `.env`: `PAYMENT_BANK_NAME`, `PAYMENT_ACCOUNT_NAME`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_DUITNOW_ID`. Unset, the checkout page shows "Set PAYMENT_...", so fill them in before going live.
+- Migration `2026_12_05_000004_payment_verification` marks every earlier payment `verified` with method `legacy`, renames `recorded_by` to `submitted_by`, gives the first live payment per order and kind its `active_key`, and creates the indexes. Safe to run again.
+- Tests: `tests/Feature/PaymentFlowTest.php`. `PaymentFactory` makes a verified deposit; `->pending()`, `->rejected()` and `->balance()` change that.
 
 ### Money and Pricing
 - **Whole sen everywhere in storage.** RM 1.00 = 100. `products.base_price_sen`, `orders.total_sen`, `deposit_sen`, `remaining_balance_sen`, `orders.items.*.base_price_sen`, `subtotal_sen`, and `payments.amount_sen` are integers. `App\Support\Money` converts (`toSen`, `toRm`, `format`, `rate`) and avoids float drift (1.005 * 100 is 100.49999999999999). Migration `2026_12_05_000002_money_to_sen` converted the old ringgit floats and removed `base_price`, `total`, `deposit`, `remaining_balance`, `items.*.base_price`, `items.*.subtotal`, and `amount`. It is safe to run again.
@@ -999,7 +1011,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 
 3. **Duplicate `CalendarPicker`:** Still defined inside `OrderForm.tsx` rather than a shared component. Due dates are calendar days: `toIsoDate`/`fromIsoDate` use local parts, because `toISOString()` and `new Date('YYYY-MM-DD')` shifted the day by the UTC offset.
 
-4. **Payments are records, not a card charge.** Checkout shows a card or online-banking form, but the browser posts only `kind` (`deposit` or `balance`) and writes a `payments` document. Card numbers are not sent or stored. There is no Stripe or other gateway. Only the customer who owns the order can open checkout.
+4. **Payments are verified by a tailor, not charged.** There is no gateway (P1-34 is open). The customer pays the shop by bank transfer, DuitNow or cash and submits the reference and an optional receipt. See "Payments" in section 14. Only the customer who owns the order can open checkout.
 
 5. **Notifications are not live.** They are written when an order, payment, or message changes, and the next page visit shows the ones for the current role. The order thread polls for new messages. There is no websocket. WhatsApp is not integrated.
 
@@ -1018,7 +1030,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
    - `CalendarPicker` → `resources/js/components/shared/CalendarPicker.tsx`
    - `STATUS_CONFIG` → `resources/js/constants/orderStatus.ts`
    - `urgencyMeta()` → `resources/js/utils/dateUtils.ts`
-2. **Replace the deposit record with a payment gateway** when a merchant account exists. The checkout form is only a mock.
+2. **Add a payment gateway** when a merchant account exists. Manual verification (section 14) would stay as the fallback for cash and transfers.
 3. **WhatsApp (or another outside channel) for order messages**, if in-app chat is not enough. The current thread is the working draft.
 4. **Add a role management UI** (roles are still set in the database or seeder)
 5. **Send email** for order confirmations and status changes

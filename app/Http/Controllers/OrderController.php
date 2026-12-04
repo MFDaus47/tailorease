@@ -6,10 +6,12 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
+use App\Support\PaymentFormatter;
 use App\Support\VectorRasterizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -84,6 +86,12 @@ class OrderController extends Controller
         return Inertia::render('OrderTracking', [
             'order' => OrderFormatter::forCustomer($order),
             'messages' => $messages,
+            'payments' => Payment::query()
+                ->where('order_id', (string) $order->id)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (Payment $payment) => PaymentFormatter::present($payment))
+                ->all(),
             'viewer' => $this->viewer($request, $order),
         ]);
     }
@@ -724,10 +732,16 @@ class OrderController extends Controller
         return [
             'role' => $isTailor ? 'tailor' : 'customer',
             'canDecide' => $isTailor && $status === 'pending',
-            'canPayDeposit' => $owns && ! $isTailor && $status === 'accepted',
-            'canPayBalance' => $owns && ! $isTailor && $status === 'ready',
+            'canPayDeposit' => $owns && ! $isTailor && $status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'),
+            'canPayBalance' => $owns && ! $isTailor && $status === 'ready' && ! $this->hasLivePayment($order, 'balance'),
+            'canVerifyPayments' => $isTailor,
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
         ];
+    }
+
+    private function hasLivePayment(Order $order, string $kind): bool
+    {
+        return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
     }
 
     private function visibleOrder(Request $request, Order $order): Order

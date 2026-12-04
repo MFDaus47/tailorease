@@ -123,13 +123,17 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
             ->where('viewer.canDecide', false));
 
     $this->actingAs($customer)
-        ->post(route('orders.payments.store', $order), ['kind' => 'deposit'])
+        ->post(route('orders.payments.store', $order), ['kind' => 'deposit', 'method' => 'cash'])
         ->assertRedirect(route('orders.payment-success', $order));
 
-    expect($order->fresh()->status)->toBe('deposit_paid');
+    expect($order->fresh()->status)->toBe('accepted');
 
     $payment = App\Models\Payment::query()->where('order_id', (string) $order->id)->firstOrFail();
     expect($payment->amount_sen)->toBe(4000)->and($order->fresh()->deposit_sen)->toBe(4000);
+
+    $this->actingAs($tailor)->post(route('payments.verify', $payment))->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('deposit_paid');
 
     $this->actingAs($tailor)
         ->post(route('all-orders.update-status', $order), ['status' => 'in_production'])

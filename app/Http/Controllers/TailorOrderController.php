@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class TailorOrderController extends Controller
@@ -71,6 +73,7 @@ class TailorOrderController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'string'],
+            'override_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
         $order = Order::with('customer')->findOrFail($order->id);
@@ -80,7 +83,18 @@ class TailorOrderController extends Controller
             abort(422, 'That status change is not allowed.');
         }
 
-        $order->transitionTo($next, $request->user());
+        // The deposit moves the order when its payment is verified, never by hand.
+        if ($next === 'deposit_paid') {
+            abort(422, 'Verify the deposit payment to mark the deposit paid.');
+        }
+
+        $note = null;
+
+        if ($next === 'completed') {
+            $note = $this->completionNote($order, trim((string) ($data['override_reason'] ?? '')));
+        }
+
+        $order->transitionTo($next, $request->user(), $note);
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order status updated.');
@@ -184,6 +198,31 @@ class TailorOrderController extends Controller
         $this->notifyStatus($order, $reason);
 
         return back()->with('success', 'Order rejected.');
+    }
+
+    /**
+     * An order is completed once verified payments cover its total. Short of that, a tailor
+     * must give a reason, and the reason goes into the order's history.
+     */
+    private function completionNote(Order $order, string $overrideReason): ?string
+    {
+        $paid = (int) Payment::query()
+            ->where('order_id', (string) $order->id)
+            ->where('status', Payment::VERIFIED)
+            ->sum('amount_sen');
+        $total = (int) $order->total_sen;
+
+        if ($paid >= $total) {
+            return null;
+        }
+
+        if ($overrideReason === '') {
+            throw ValidationException::withMessages([
+                'override_reason' => 'Verified payments are '.Money::format($paid).' of '.Money::format($total).'. Verify the balance, or give a reason to complete without it.',
+            ]);
+        }
+
+        return 'Completed without full verified payment ('.Money::format($paid).' of '.Money::format($total).'): '.$overrideReason;
     }
 
     private function notifyStatus(Order $order, ?string $reason = null): void

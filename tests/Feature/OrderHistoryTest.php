@@ -4,6 +4,7 @@ use App\Exceptions\InvalidOrderTransition;
 use App\Exceptions\StaleOrderTransition;
 use App\Models\AppNotification;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -134,16 +135,22 @@ test('resubmitting a rejected order is recorded and a pending edit is not', func
         ->and($fresh->rejection_reason)->toBeNull();
 });
 
-test('the customer deposit moves the order once and records who did it', function () {
+test('a submitted deposit leaves the order alone until the tailor verifies it', function () {
     $customer = User::factory()->create();
+    $tailor = User::factory()->tailor()->create();
     $order = Order::factory()->forCustomer($customer)->accepted()->create();
 
-    $this->actingAs($customer)->post(route('orders.payments.store', $order), ['kind' => 'deposit'])->assertRedirect();
+    $this->actingAs($customer)->post(route('orders.payments.store', $order), ['kind' => 'deposit', 'method' => 'cash'])->assertRedirect();
+
+    expect($order->fresh()->status)->toBe('accepted')
+        ->and(count($order->fresh()->status_history))->toBe(count($order->status_history));
+
+    $this->actingAs($tailor)->post(route('payments.verify', Payment::query()->firstOrFail()))->assertRedirect();
 
     $fresh = $order->fresh();
 
     expect($fresh->status)->toBe('deposit_paid')
-        ->and(collect($fresh->status_history)->last()['by_role'])->toBe('customer');
+        ->and(collect($fresh->status_history)->last()['by_role'])->toBe('tailor');
 });
 
 test('the tracking page lists the history for the customer', function () {

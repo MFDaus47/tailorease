@@ -40,9 +40,9 @@ type AllOrdersPageProps = {
     orders: Order[];
 };
 
+// The deposit moves an order when its payment is verified, so there is no step from accepted here.
 const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
     pending: 'accepted',
-    accepted: 'deposit_paid',
     deposit_paid: 'in_production',
     in_production: 'quality_check',
     quality_check: 'ready',
@@ -153,6 +153,8 @@ export default function AllOrders() {
     const [filter, setFilter] = useState<string>('all');
     const [selected, setSelected] = useState<Order | null>(null);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
+    const [overrideReason, setOverrideReason] = useState('');
+    const [overrideAsked, setOverrideAsked] = useState('');
 
     const filtered = useMemo(() => orders.filter(order => {
         const term = search.trim().toLowerCase();
@@ -169,14 +171,17 @@ export default function AllOrders() {
 
         setUpdatingId(selected.id);
 
-        router.post(`/all-orders/${encodeURIComponent(selected.id)}/status`, { status }, {
+        router.post(`/all-orders/${encodeURIComponent(selected.id)}/status`, { status, override_reason: overrideReason }, {
             preserveScroll: true,
             onSuccess: () => {
+                setOverrideReason('');
+                setOverrideAsked('');
                 setSelected(current => current ? { ...current, status } : current);
                 setOrders(current => current.map(order => order.id === selected.id ? { ...order, status } : order));
                 setUpdatingId(null);
             },
-            onError: () => {
+            onError: (errors) => {
+                setOverrideAsked(errors.override_reason ?? '');
                 setUpdatingId(null);
             },
         });
@@ -381,9 +386,32 @@ export default function AllOrders() {
                             </select>
                         </div>
 
+                        {selected.status === 'accepted' && (
+                            <p className="text-xs text-muted-foreground">This order moves to Deposit Paid when you verify the customer's deposit payment on the order page.</p>
+                        )}
+
+                        {overrideAsked && (
+                            <div className="space-y-1.5">
+                                <p className="text-xs text-red-700">{overrideAsked}</p>
+                                <input
+                                    value={overrideReason}
+                                    onChange={e => setOverrideReason(e.target.value)}
+                                    placeholder="Reason for completing without full payment"
+                                    maxLength={255}
+                                    className="w-full px-3 py-2 text-sm bg-muted rounded-lg border border-border focus:outline-none"
+                                />
+                            </div>
+                        )}
+
                         <button
-                            onClick={() => updateStatus(selected.status)}
-                            disabled={updatingId === selected.id}
+                            onClick={() => {
+                                const next = NEXT_STATUS[selected.status];
+
+                                if (next) {
+                                    updateStatus(next);
+                                }
+                            }}
+                            disabled={updatingId === selected.id || !NEXT_STATUS[selected.status]}
                             className="w-full py-2.5 bg-primary text-primary-foreground text-sm font-semibold rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {updatingId === selected.id ? 'Updating...' : 'Update Status'}

@@ -31,6 +31,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
+    Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
 
     Route::inertia('print-lab', 'PrintLab')->name('print-lab');
@@ -46,6 +47,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');
         Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
         Route::post('all-orders/{order}/status', [TailorOrderController::class, 'updateStatus'])->name('all-orders.update-status');
+        Route::post('payments/{payment}/verify', [PaymentController::class, 'verify'])->name('payments.verify');
+        Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
         Route::get('all-orders/export', [TailorOrderController::class, 'export'])->name('all-orders.export');
         Route::get('kanban', [TailorOrderController::class, 'kanban'])->name('kanban');
         Route::get('manage-catalog', [ProductController::class, 'manage'])->name('manage-catalog');

@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Archive, ChevronRight, Image } from 'lucide-react';
+import { useState } from 'react';
 import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
@@ -19,7 +20,7 @@ type Order = {
 };
 
 const COLUMNS: { key: OrderStatus; label: string; next: OrderStatus | 'completed' | null; action: string }[] = [
-    { key: 'accepted', label: 'Accepted', next: 'deposit_paid', action: 'Deposit paid' },
+    { key: 'accepted', label: 'Accepted', next: null, action: '' },
     { key: 'deposit_paid', label: 'Deposit Paid', next: 'in_production', action: 'Start production' },
     { key: 'in_production', label: 'In Production', next: 'quality_check', action: 'Send to check' },
     { key: 'quality_check', label: 'Quality Check', next: 'ready', action: 'Mark ready' },
@@ -30,8 +31,19 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
     const page = usePage<{ orders?: Order[] }>();
     const boardOrders = orders.length ? orders : (page.props.orders ?? []);
 
+    // Set when completing an order that is not fully paid: the tailor must say why.
+    const [asking, setAsking] = useState<{ id: string; message: string } | null>(null);
+    const [reason, setReason] = useState('');
+
     const moveForward = (order: Order, next: OrderStatus | 'completed') => {
-        router.post(`/all-orders/${encodeURIComponent(order.id)}/status`, { status: next }, { preserveScroll: true });
+        router.post(`/all-orders/${encodeURIComponent(order.id)}/status`, { status: next, override_reason: asking?.id === order.id ? reason : '' }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAsking(null);
+                setReason('');
+            },
+            onError: (errors) => setAsking(errors.override_reason ? { id: order.id, message: errors.override_reason } : null),
+        });
     };
 
     return (
@@ -62,6 +74,21 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                             <span className="text-xs font-semibold text-foreground">{formatRM(order.total)}</span>
                                             <span className="text-xs text-muted-foreground">{order.size}</span>
                                         </div>
+                                        {column.key === 'accepted' && (
+                                            <p className="mt-2 text-[11px] text-muted-foreground">Moves on when the deposit is verified.</p>
+                                        )}
+                                        {asking?.id === order.id && (
+                                            <div className="mt-2 space-y-1.5">
+                                                <p className="text-[11px] text-red-700">{asking.message}</p>
+                                                <input
+                                                    value={reason}
+                                                    onChange={(event) => setReason(event.target.value)}
+                                                    placeholder="Reason to complete anyway"
+                                                    maxLength={255}
+                                                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs focus:outline-none"
+                                                />
+                                            </div>
+                                        )}
                                         {column.next && (
                                             <button
                                                 onClick={() => moveForward(order, column.next as OrderStatus | 'completed')}

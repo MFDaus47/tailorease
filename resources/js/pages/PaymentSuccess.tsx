@@ -15,9 +15,9 @@ export default function PaymentSuccess({ order, payment }: { order: Order; payme
 
     return (
         <div className="max-w-lg space-y-4 py-8">
-            <h1 className="text-xl font-bold text-foreground">Payment recorded</h1>
+            <h1 className="text-xl font-bold text-foreground">Payment sent for verification</h1>
             <p className="text-sm text-muted-foreground">
-                {kind} of {formatRM(amount)} for {orderNumber(order)} was recorded in TailorEase. It was not sent to a payment gateway.
+                Your {kind.toLowerCase()} of {formatRM(amount)} for {orderNumber(order)} is waiting for the tailor. They check the money arrived and confirm it here. You will get a notification.
             </p>
             <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-sm">
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Order</span><span className="font-medium">{orderNumber(order)}</span></div>
