@@ -4,7 +4,7 @@
 > Every AI agent, developer, or contributor MUST read this file before modifying the system.
 > When changes are made, the agent MUST update the relevant sections of this file.
 >
-> **Last updated:** 2026-11-30
+> **Last updated:** 2026-12-05
 > **System version:** Latest (Laravel 13 + React 19 + Inertia 3)
 
 ---
@@ -196,7 +196,7 @@ Connection settings: `DB_CONNECTION=mongodb`, `MONGODB_URI`, `MONGODB_DATABASE`.
 Fields: `name`, `email` (unique), `role` (`customer` or `tailor`, default `customer`, indexed), `email_verified_at`, `password`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`, `remember_token`, timestamps. `role` is fillable. Deleting a user deletes that user's orders.
 
 #### `orders`
-Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total`, `deposit`, `remaining_balance`, `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer preview), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
+Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total`, `deposit`, `remaining_balance`, `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer atlas when the saved design uses `preview_layout` `sheet`), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
 
 The MongoDB id stays the route key. `number` is assigned in `OrderNumber` from a `counters` document (`_id: orders`) when the order is created. Screens show `number`, and `order_name` when the customer set one. CSV export uses `number`.
 
@@ -218,7 +218,7 @@ WebAuthn credentials. Unique `credential_id`, index on `user_id`. The app model 
 Fields: `name`, `slug` (unique), `category` (indexed), `tags` (array), `svg` (markup string), `active` (indexed, default true), timestamps. The designer loads active stickers. A design element stores a copy of the SVG, so hiding a sticker later does not blank an existing design.
 
 #### `designs`
-Fields: `user_id` (indexed), `order_id` (indexed, nullable until the order is submitted), `name`, `product_type`, `shirt_color`, `elements` (designer JSON, including sticker SVG snapshots and a `panel` of `front`, `back`, `sleeve_left`, `sleeve_right`, or `collar`), `production` (garment path and placement document, without a second copy of the elements), `preview_path`, `print_path` (the panel layout SVG written when the design is saved), timestamps.
+Fields: `user_id` (indexed), `order_id` (indexed, nullable until the order is submitted), `name`, `product_type`, `shirt_color`, `elements` (designer JSON, including sticker SVG snapshots and a `panel` of `front`, `back`, `sleeve_left`, `sleeve_right`, or `collar`), `production` (garment path and placement document, without a second copy of the elements), `preview_path` (the four-tile print atlas for a design saved after 2026-12-02; older saves are a snapshot of the canvas), `preview_layout` (`sheet` when that preview is the atlas, otherwise `full`), `print_path` (the millimetre panel layout SVG written when the design is saved), timestamps.
 
 #### `payments`
 Fields: `order_id` (indexed), `amount`, `kind` (`deposit` or `balance`), `recorded_by` (user id), timestamps. No card data is stored.
@@ -416,20 +416,19 @@ It has a `role` state (`"customer"` | `"tailor"`) and a `view` state. The `rende
 | File | Purpose |
 |------|---------|
 | `DesignerPage.tsx` | Full-screen designer workspace orchestrator |
-| `DesignCanvas.tsx` | Konva 2D canvas with shirt silhouette, elements layer, transformer |
+| `DesignCanvas.tsx` | Konva 2D canvas for one pattern piece: millimetre stage, rulers, cut-line mask, smart snapping, zoom and pan, in-place text editing, zone overlay |
+| `CanvasToolbar.tsx` | Piece tabs with layer counts, zone / cut line / grid / snap toggles, zoom |
 | `Studio3DLiveView.tsx` | Three.js 3D shirt live preview |
 | `StudioShowcaseModal.tsx` | Export/showcase modal |
-| `StudioRulers.tsx` | Measurement rulers overlay |
 | `Topbar.tsx` | Designer top toolbar (undo/redo, view mode, product type, export, save) |
 | `LeftSidebar.tsx` | Tools panel (text, shapes, stickers, images, lines, templates, colors) |
-| `RightSidebar.tsx` | Properties panel (transform, typography, layers, image filters) |
-| `MultiSidePreviewDock.tsx` | Panel switcher for front, back, sleeves, and collar, plus the 3D modes |
-| `ZoomToolbar.tsx` | Floating zoom controls |
-| `OpenDesignerButton.tsx` | Button that opens designer from OrderForm (opens in new tab via `window.open`) |
+| `RightSidebar.tsx` | Properties panel (place in zone, copy to piece, transform, typography, shapes, lines, layers from every piece, image filters) |
+| `MultiSidePreviewDock.tsx` | Live thumbnails and layer counts per piece, plus the 3D modes. An inline strip under the canvas, not an overlay. |
+| `OpenDesignerButton.tsx` | Styled button (Tailwind; it used to have no CSS and rendered as bare text) that visits `/designer`. Props: `returnTo`, `label`, `variant`, `onBeforeOpen`. |
 | `AlignmentToolbar.tsx` | Quick alignment buttons |
 | `AssetLibrary.tsx` | Asset picker |
 | `KeyboardShortcutsPanel.tsx` | Keyboard shortcuts modal |
-| `PreflightInspectorModal.tsx` | Pre-flight quality/cost inspector |
+| `PreflightInspectorModal.tsx` | Pre-flight check per piece (past the cut line, low-resolution images, tiny type, hairlines, low contrast with the shirt, font not loaded, blank front or back), then the unit cost. A finding focuses its layer. |
 | `TextEffectsPanel.tsx` | Text styling (stroke, shadow, transform) |
 
 ### Apparel 3D Components
@@ -512,7 +511,7 @@ interface DesignerState {
   elements: DesignElement[];    // All design elements
   selectedId: string | null;    // Currently selected element ID
   shirtColor: string;           // Current shirt color (hex)
-  activeView: ShirtView;        // "front" | "back"
+  activeView: ShirtView;        // "front" | "back" | "sleeve_left" | "sleeve_right" | "collar"
   viewMode: ViewMode;           // "2d" | "split" | "3d"
   productType: ProductType;     // "tshirt" | "hoodie" | "polo" | "jersey"
   printZone: PrintZone;         // "front" | "back" | "left_chest" | "sleeve_left" | "sleeve_right"
@@ -537,35 +536,41 @@ interface DesignerState {
 | `line` | `LineElement` | Vector line with points, stroke, dash |
 
 ### Canvas Architecture
-- **2D Canvas:** React Konva `Stage` (400×420px logical size)
-  - Shirt body rendered as `Line` shapes. Front and back use the body silhouette. Left sleeve, right sleeve, and collar use their own silhouettes. Elements carry a `panel` and only the active panel is drawn. An element with no panel still shows on both front and back.
-  - Print zone overlay (dashed rectangle at x=110, y=80, w=180, h=220)
-  - Optional grid overlay
-  - Elements rendered in a separate `Layer` above the shirt
-  - `Transformer` component handles resize/rotate of selected element
-  - Snap-to-center guides (vertical + horizontal center of print zone)
+- **2D Canvas:** React Konva stage sized to the active pattern piece from `public/templates/<garment>.json`, so a sleeve is wide and a collar is shallow. Pieces are Front, Back, Left sleeve, Right sleeve, and Collar when the garment has one. A tab strip above the canvas (`CanvasToolbar`) switches pieces and shows how many layers each holds; the thumbnail dock below does the same and keeps the split view when you change piece.
+  - The stage is the media box in millimetres, drawn at `fit × zoom` pixels per millimetre (so it stays sharp when zoomed). A red edge is the bleed. The pattern outline is the cut, filled with the shirt colour. A dashed blue inset is the safe area, a dotted line is the centre line, and NECK / HEM or SHOULDER / CUFF labels orient each piece. The workspace behind it is lighter for dark shirts and darker for pale ones. "Cut line" dims everything outside the outline (artwork there prints but is cut away). Rulers are in millimetres with a live cursor marker; the status bar shows the cursor, or X / Y / W / H / angle while you drag or resize.
+  - Elements are stored in millimetres on their piece (`units: "mm"`) with x, y, width, height as the unrotated box. **Every element turns and flips about its centre**, on the canvas, in the atlas, and in the SVG. Older saves (stage pixels, top-left pivot, or the shared `panel: "sleeve"`) are converted by `legacyToMm` / `pieceIdOf` when the pattern loads, keeping the same picture.
+  - Smart snapping while dragging: the dragged box's left / centre / right and top / middle / bottom snap to the safe-area edges, the piece centre, and other layers on the piece, within 7 screen pixels, with magenta guide lines. Rotation snaps every 45°. Resize handles: corners keep proportions for images, stickers, and text (Shift frees them); side handles change a text box's width; a line has only its end handles.
+  - Zoom 25%–600%: toolbar, `+` / `−`, or Ctrl + wheel at the pointer. Pan with Space + drag, middle mouse, or the scrollbars. Ctrl+0 fits.
+  - Double-click text to edit it in place. The box height always follows the wrapped lines.
+  - "Zones" shows placement zones for the piece (`lib/placement-zones.ts`): left / right / center chest, full / lower front, upper / center / full / lower back, sleeve badge, cuff band, full sleeve, and the collar band. "Left" is the wearer's left (the right side of the front piece). The properties panel's **Place in zone** chips fit the selected layer into a zone, centred, and hovering a chip outlines the zone on the canvas.
+  - **Copy to piece** puts a copy of a layer on another piece. Between the two sleeves the position is mirrored. Ctrl+C / Ctrl+V also copy across pieces. Loading a preset template replaces only the front piece; the other pieces keep their artwork.
+  - Optional 20 mm grid. The property sidebar edits position, size, rotation, opacity, type (font, bold, italic, underline, alignment, letter spacing, leading, stroke, shadow), shapes (fill or none, stroke, corner radius), and lines (colour, width, solid / dashed / dotted, ends). Image and sticker width and height stay in proportion.
+  - Shapes: rectangle, circle, triangle, diamond, hexagon, star, plus lines. Their outlines come from `shapePolygon` in `lib/element-render.ts`, shared by all three renderers.
+  - Fonts: Inter, Poppins, Montserrat, Oswald, Playfair Display, Bebas Neue, Roboto, and Open Sans are loaded by the Vite font plugin (`designerFonts` in `vite.config.ts`, not preloaded). `ensureFonts` (`lib/designer-fonts.ts`) waits for them before the canvas, the atlas, or the SVG measures text.
+
+- **One layout, three renderers:** `lib/element-render.ts` holds the line breaks (`layoutText`), shape outlines, and pivots. The Konva canvas, the atlas painter (`lib/designer-atlas.ts`), and the shop SVG (`lib/production-export.ts`) all use it, so wrapped text, stroke, letter spacing, line height, shadow, dashes, flips, and rotation match between the screen, the 3D shirt, and the print file.
 
 - **3D View:** React Three Fiber + Drei
   - Uses `ShirtModel` component (3D mesh). Each view clones the GLB scene and its materials before writing, so collar color and the print do not stick to the cached model.
   - Meshes whose names match placket, button, or lining get a solid trim material and no texture. A collar mesh uses the collar panel when one is passed, and otherwise uses the trim color. A mesh named `Plane` is a Blender helper and is not drawn. Every other mesh gets the print.
-  - `layout="full"` (a normal picture, and the designer stage export) keeps the GLB's own UVs. `layout="sheet"` on `/print-lab` paints a front-left / back-right frame. Front-facing triangles read the left half and back-facing triangles read the right half, mirrored. Pattern outlines come from `public/templates/<garment>.json` (front, back, both sleeves, and a collar when the garment has one). They are nominal size M shapes, not a graded sewing block and not a trace of the mesh. On that test page, drag and per-panel scale move the picture. Points on the front and back outlines slide nearby pixels and leave the outline where it is. The shirt is given that painted frame with `fit` scale 1, offset 0, and crop off. “Start from the drawing, not the white margin” only changes which source pixels first fill the front and back frames, then the placement resets. A collar mesh reads the collar panel. Sleeve regions of the body mesh are tinted from the sleeve panels; the models do not have a separate sleeve unwrap. Placket, buttons, and lining stay a solid trim color. Print meshes use white as `material.color` so the shirt color does not tint a full-color print.
+  - `layout="full"` (a single picture that is not a print sheet) keeps the GLB's own UVs. `layout="sheet"` paints a front-left / back-right frame, and with `mapSleeves` the bottom half is the sleeves. `/print-lab` still uses the older front/back frame. Front-facing triangles read the left half and back-facing triangles read the right half, mirrored. Pattern outlines come from `public/templates/<garment>.json` (front, back, both sleeves, and a collar when the garment has one). They are nominal size M shapes, not a graded sewing block and not a trace of the mesh. On that test page, drag and per-panel scale move the picture. Points on the front and back outlines slide nearby pixels and leave the outline where it is. The shirt is given that painted frame with `fit` scale 1, offset 0, and crop off. “Start from the drawing, not the white margin” only changes which source pixels first fill the front and back frames, then the placement resets. A collar mesh reads the collar panel. With `mapSleeves`, each mesh named `FABRIC 2` reads the sleeve tile for its side of the shirt. Without that flag, sleeve regions of the body mesh can be tinted from the sleeve panels. Placket, buttons, and lining stay a solid trim color. Print meshes use white as `material.color` so the shirt color does not tint a full-color print.
   - `production-export.ts` writes an Illustrator SVG in millimetres: every panel on one sheet, the outline as the cut, a red media box, and a blue safe inset, plus one SVG per panel. The order form does not show the editor. Submitting a picture builds that layout in the background. Saving in the designer stores the same kind of SVG on the design, and the order uses it when that design is selected. An uploaded AI, PDF, EPS, or SVG is kept as the shop file and is not cut into new panels. Its preview finds the separate pieces on the page. The panel with the deeper neck curve is the front; the flatter panel is the back. A piece with a domed shoulder cap is a sleeve, on whichever page it is drawn. It keeps its own proportions: the tile is cropped to the area inside the cut line and the preview stores its width-to-height ratio. The body panel keeps its real shape, including the curved armhole and the side stripe, and is not stretched into a rectangle. Only the art inside the cut line is shown on the shirt. What lies outside the line (page white, the line itself, the bleed) is replaced by the colour of the nearest art inside it, so no white or line reaches the hem or a seam. A solid line of any colour is traced, including where it curves in at the neck, armhole, and hem. A mark inside that line, such as a chest logo, stays. A dashed line uses the strong ring just inside the outer edge and is trimmed further in so the dashes do not show. White page and the colour outside the line are bleed: they are printed on the shop file and cut away, so they are not drawn on the mockup. A single picture, with no separate sleeve piece, stays on the GLB UVs.
   - A sheet order stores the original image, `design_doc`, the front/back `design_edit`, the painted frame on `design_file_path`, the model path, the layout SVG, and the per-panel SVGs. Reopening the order paints from the original plus `design_doc` (or `design_edit` on older orders). The draft also sits in IndexedDB. An AI, PDF, EPS, or SVG upload is stored on `design_vector_path` and is the file the shop should print. `POST /designs/rasterize` (Ghostscript, Poppler, or librsvg in the app image) makes a PNG so that file can still be placed in the editor and on the mockup. If the server cannot read it, an SVG can still be rasterized in the browser; other vector types stay as a download without a mockup.
   - A mesh whose center is more than twice the main garment's size away from that garment is removed before centering. That hid an experimental export whose `Button_2` was at scale 100, outside the shirt, and the centering box followed it.
   - `OrbitControls` for interaction
   - The studio viewer loads an environment map. The order-form viewer uses the scene lights, so a failed environment download does not take down the form.
   - `CameraController` for front/back animation
-  - Live texture updates via `live3dDataUrl` state. The designer preview stays `layout="full"` and still gets the solid trim. Front and back from the 2D canvas are not split into the atlas.
+  - The designer does not snapshot the canvas onto the model. `composeDesignerPreview` paints each panel from its elements, in the same millimetres as the shop SVG, into the upload atlas: front top-left, back top-right, left sleeve bottom-left, right sleeve bottom-right. The studio viewer uses `layout="sheet"` and `mapSleeves`. A collar panel is a separate texture on the collar mesh. Trim uses the shirt color. The panel buttons show those panel paintings.
 
 ### Design Flow
-1. User opens designer from OrderForm (new tab or inline)
+1. User opens designer from the OrderForm Artwork card (same tab; see Designer Save Flow)
 2. `DesignerPage` loads, reads `?id=` (campaign/order ID) and `?campaign=` params
 3. `useDesigner()` initializes state (default: dark shirt, front view, split mode)
 4. User adds elements via left sidebar tools
 5. Each mutation pushes to history stack (max 50 entries)
-6. On element changes, `sync3dTexture()` exports canvas to PNG and updates 3D texture
-7. Save posts the element JSON and a PNG/JPEG preview to `POST /designs`. The preview file is stored on the `public` disk. The browser returns to the `return` path with `?design={id}`.
-8. Submitting the order stores `design_id` and copies the preview path onto `design_file_path`.
+6. On element, color, or garment changes, `sync3dTexture()` rebuilds the print atlas and updates the 3D shirt
+7. Save posts the element JSON, `preview_layout: sheet`, the atlas JPEG, and the panel SVG to `POST /designs`. The files are stored on the `public` disk. The browser returns to the `return` path with `?design={id}`.
+8. Submitting the order stores `design_id` and copies the atlas onto `design_file_path`. The order form shows that atlas with `layout="sheet"` and `mapSleeves`, and rebuilds it from the elements so the collar panel is included. An uploaded vector still takes the preview instead.
 
 ### Templates
 Built-in presets: `esports`, `varsity`, `cyberpunk`, `vintage`. Each is a predefined array of `DesignElement` objects.
@@ -577,17 +582,27 @@ Built-in presets: `esports`, `varsity`, `cyberpunk`, `vintage`. Each is a predef
 ### Keyboard Shortcuts
 | Shortcut | Action |
 |----------|--------|
-| Ctrl/Cmd + Z | Undo |
+| Ctrl/Cmd + Z | Undo (keeps the selection) |
 | Ctrl/Cmd + Y / Ctrl/Cmd + Shift + Z | Redo |
+| Ctrl/Cmd + S | Save the design (ignored while a save is running or the canvas is empty) |
 | Ctrl/Cmd + G | Toggle grid |
-| Ctrl/Cmd + 0 | Fit to canvas |
-| Ctrl/Cmd + A | Select all |
+| Ctrl/Cmd + 0 | Fit to window |
+| `+` / `−` | Zoom in / out |
+| Ctrl/Cmd + wheel | Zoom at the pointer |
+| Space + drag, middle mouse | Pan |
+| Tab / Shift + Tab | Next / previous layer on this piece (from the canvas only) |
+| Ctrl/Cmd + A | Select the top layer on this piece |
+| Alt + 1 to 5 | Jump to a piece |
+| Ctrl/Cmd + C / V | Copy / paste a layer, onto any piece |
 | Delete/Backspace | Delete selected |
 | Ctrl/Cmd + D | Duplicate |
-| Shift + H | Flip horizontal |
-| Shift + V | Flip vertical |
-| Arrow keys | Nudge (1px, Shift = 10px) |
+| Shift + H / Shift + V | Flip horizontal / vertical |
+| Arrow keys | Nudge (1 mm, Shift = 10 mm) |
+| Double-click text | Edit in place (Enter commits, Shift + Enter new line, Esc cancels) |
 | Escape | Deselect |
+| ? | Show the shortcut list |
+
+Typing in a field never triggers a shortcut.
 
 ### Designer CSS
 - Separate stylesheet: `resources/css/designer.css`
@@ -701,22 +716,20 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 
 ### Designer Save Flow
 ```
-1. OrderForm renders OpenDesignerButton
-   → onClick: window.open('/designer?id=123&campaign=MyOrder')
+1. OrderForm "Design it in the studio" (OpenDesignerButton)
+   → onBeforeOpen: writes the unfinished form (name, notes, due date, trim colour, products and sizes) to
+     sessionStorage and any uploaded file to IndexedDB (lib/order-draft.ts, scope `new` or `edit:<orderId>`)
+   → router.visit('/designer?campaign=<product>&model=<glb>&return=<path>[&order=][&design=][&raster=]')
+     `return` is built by OrderForm (`/order-form?product=<id>` or `/orders/<id>/edit`), never copied from the address bar.
 
-2. DesignerPage opens in new tab
-   → Reads ?id= and ?campaign= from URL
-   → storageKey = 'tailorease_design_url_123'
+2. DesignerPage reads those params. `model` fixes the garment: the Topbar shows the product name instead of the
+   type switcher, and the type starts as polo/jersey/t-shirt from the model (productTypeForModel).
 
-3. User designs, clicks "Save Design"
-   → exportToDataURL("image/jpeg") captures canvas
-   → sessionStorage.setItem(storageKey, dataUrl)
-   → If onSave callback: onSave(dataUrl) → updates OrderForm's designUrl state
-   → Else: window.history.back()
+3. Save Design → POST /designs → redirect to `<return>?design=<id>`.
+   Back → history.back() to the form, which restores the draft.
 
-4. Back in OrderForm tab
-   → ShirtViewer shows the design on 3D shirt
-   → On form submit: fileName = extracted from sessionStorage or passed via onSave
+4. OrderForm remounts with the `design` prop. The draft is read once, then cleared; a notice says what was kept.
+   An uploaded file comes back from IndexedDB unless a new design replaced it.
 ```
 
 ### Tailor Order Management Flow
@@ -862,8 +875,14 @@ const remaining = Math.max(0, Math.round(subtotal - deposit));
   ```
 - Top-level `sizes`, `product_id`, `product_name`, `total_quantity` are set from the FIRST item for backward compatibility
 
+### Order Form Artwork
+- The Artwork card has two sources, and only one is used. A **studio design** (the `design` prop, `studio` state) shows a thumbnail card with Edit design / Remove design. An **upload** shows the drop zone. Choosing one drops the other, and the summary lists which one is attached.
+- Submit sends `design_id` only for an attached studio design. Dropping or replacing it sends no id (before, the old id stayed and the design came back). A studio design takes its shop files from the design's saved millimetre SVG through `applySavedPrint`, never from a layout re-derived out of the preview atlas. A studio design that replaces other artwork on an edit sends `sheet_removed`, and the server then clears the old pieces and applies the design's print layout.
+- Quantities are typed (digits, up to 9999 per size) as well as stepped. Server validation errors are shown above the Submit button. A file over 300MB is refused in the browser. Submit waits while a file preview is being prepared.
+- The draft survives a visit to the designer only. It is not an autosave, it expires after 2 hours, and opening "New order" later starts clean.
+
 ### Design File Handling
-- The designer saves a `designs` document and a preview image on the `public` disk. Export as SVG builds the same millimetre panel layout from the elements on each panel. `?raster=` on `/designer` places an uploaded preview image on the current panel when the path is under `/storage/` or `/templates/`.
+- The designer saves a `designs` document, the print atlas, and the millimetre panel SVG on the `public` disk. Export as SVG downloads that shop layout. Export as PNG or JPEG downloads the atlas. `?raster=` on `/designer` places an uploaded preview image on the current panel when the path is under `/storage/` or `/templates/`.
 - `orders.design_id` points at that document. `design_file_path` is the preview URL when the order uses that designer save.
 - A PNG or JPG dropped on the order form stays the shirt preview. On submit the browser also builds the panel layout (front, back, sleeves, and collar when the garment has one) and stores that SVG as `design_print_path`, with one SVG per panel. The customer does not have to supply an Illustrator file. An AI, PDF, EPS, or SVG is stored on `design_vector_path` as the shop file and is not split into new production panels. When that file is several pieces on one page, the shirt preview puts the collared panel (the deeper neck curve) on the front, the flatter panel on the back, and a sleeve, recognised by its shoulder cap on any page, on the arms. The mockup draws only the art inside the cut line. The shop file still prints the bleed outside that line, and the outline is where it is cut. A single picture is not rearranged. A raster is stored for the preview when the server can read it. `clear_sheet` drops an older generated layout when a finished vector replaces it. The visible pattern editor lives only at `/print-lab`.
 - An AI, PDF, EPS, or SVG from the order form is stored on `design_vector_path`. That file is the authoritative production file. A raster is stored beside it when the container can read the format. Removing the picture sends `sheet_removed` and clears the stored design files. While a design file is uploading, the order form shows how much has been sent. Preparing the preview then counts pages as they are drawn, and placing the pieces fills the rest of the bar. Submitting the order shows the same kind of bar for the form upload.
@@ -885,10 +904,9 @@ const remaining = Math.max(0, Math.round(subtotal - deposit));
 - Product documents store `image_path`
 
 ### Design Exports
-- Designer exports are JPEG/PNG data URLs
-- Stored in `sessionStorage` (client-side only)
-- When passed to `ShirtViewer` from a saved design, the image is the texture (`layout="full"`)
-- An image dropped on the order form is shown on the normal shirt preview. Trim color stays in component state and is not stored on the order.
+- A designer save stores the print atlas as a JPEG and the shop layout as an SVG on the `public` disk
+- A saved design with `preview_layout` `sheet` is shown on the order form with the same front, back, and sleeve projection as an uploaded print file
+- An image dropped on the order form is placed by piece detection. Trim color stays in component state and is not stored on the order.
 
 ---
 
@@ -906,6 +924,7 @@ docker compose exec app php artisan test
 ```
 
 - App: `http://localhost:8000` (PHP, queue listener, and Vite in one container)
+- Compose publishes ports 8000 (app), 5173 (Vite), and 27017 (MongoDB) on `127.0.0.1` only, so other machines on the same Wi-Fi cannot reach them (MongoDB has no auth in dev). Use `docker compose exec mongodb mongosh` or `localhost` from the host. Re-run `docker compose up -d` to apply a change to the bindings.
 - The `app` container runs as UID/GID 1000 (the WSL user) with `HOME=/tmp`, so `vendor`, `node_modules`, logs, and Wayfinder output stay owned by you, not root.
 - Vite: port 5173, HMR host `localhost`, native file watching. `node_modules` is in the project folder (Linux builds of the native packages).
 - Inertia server rendering is off in this dev setup (`inertia({ ssr: false })` and `INERTIA_SSR_ENABLED` defaults to false).
@@ -979,7 +998,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 
 2. **Duplicate `STATUS_CONFIG`:** Still defined in more than one page. Shared status labels are not a single module yet.
 
-3. **Duplicate `CalendarPicker`:** Still defined inside `OrderForm.tsx` rather than a shared component.
+3. **Duplicate `CalendarPicker`:** Still defined inside `OrderForm.tsx` rather than a shared component. Due dates are calendar days: `toIsoDate`/`fromIsoDate` use local parts, because `toISOString()` and `new Date('YYYY-MM-DD')` shifted the day by the UTC offset.
 
 4. **Payments are records, not a card charge.** Checkout shows a card or online-banking form, but the browser posts only `kind` (`deposit` or `balance`) and writes a `payments` document. Card numbers are not sent or stored. There is no Stripe or other gateway. Only the customer who owns the order can open checkout.
 

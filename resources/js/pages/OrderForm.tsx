@@ -4,16 +4,19 @@ import {
     Calendar, ArrowRight, Info, ChevronDown, ChevronRight, Plus, Trash2, X, Package,
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
-import ShirtViewer from '@/components/apparel/ShirtViewer';
 import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
+import type { PrintLayout } from '@/components/apparel/ShirtModel';
+import ShirtViewer from '@/components/apparel/ShirtViewer';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
+import { composeDesignerPreview } from '@/lib/designer-atlas';
 import { loadGarmentTemplate } from '@/lib/garment-template';
+import { clearDraft, deleteFiles, draftScope, readDraft, saveFiles, takeFiles, writeDraft } from '@/lib/order-draft';
+import { composeSheetPreview } from '@/lib/print-sheet';
 import { emptyDesign } from '@/lib/production-doc';
 import { exportProductionFiles } from '@/lib/production-export';
 import { measurePlacedSheet } from '@/lib/sheet-paint';
 import { isVectorFile, rasterizeForPreview } from '@/lib/vector-preview';
-import { composeSheetPreview } from '@/lib/print-sheet';
-import type { PrintLayout } from '@/components/apparel/ShirtModel';
+import type { DesignElement } from '@/types/designer';
 
 function UploadMeter({ label, percent }: { label: string; percent: number | null }) {
     return (
@@ -56,12 +59,16 @@ type OrderItem = {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function SizeStepper({ value, onChange, active }: { value: number; onChange: (v: number) => void; active: boolean }) {
+const MAX_PER_SIZE = 9999;
+
+function SizeStepper({ value, onChange, active, label }: { value: number; onChange: (v: number) => void; active: boolean; label: string }) {
     return (
         <div className="flex items-center gap-1.5">
             <button
+                type="button"
                 onClick={() => onChange(Math.max(0, value - 1))}
                 disabled={value === 0}
+                aria-label={`One fewer ${label}`}
                 className={`w-7 h-7 rounded-md border flex items-center justify-center text-sm font-semibold transition-all select-none ${
                     value === 0
                         ? 'border-border text-muted-foreground/40 cursor-not-allowed'
@@ -70,11 +77,23 @@ function SizeStepper({ value, onChange, active }: { value: number; onChange: (v:
             >
                 −
             </button>
-            <span className={`w-8 text-center text-sm font-bold tabular-nums transition-colors ${active ? 'text-indigo-600' : 'text-foreground'}`}>
-                {value}
-            </span>
+            {/* Typed counts matter for bulk orders: nobody wants to click + fifty times. */}
+            <input
+                type="text"
+                inputMode="numeric"
+                value={value}
+                aria-label={`Quantity for ${label}`}
+                onFocus={e => e.currentTarget.select()}
+                onChange={e => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    onChange(Math.min(MAX_PER_SIZE, digits === '' ? 0 : parseInt(digits, 10)));
+                }}
+                className={`w-12 h-7 text-center text-sm font-bold tabular-nums rounded-md border border-transparent bg-transparent hover:border-border focus:border-indigo-400 focus:bg-card focus:outline-none focus:ring-2 focus:ring-indigo-100 transition-colors ${active ? 'text-indigo-600' : 'text-foreground'}`}
+            />
             <button
-                onClick={() => onChange(value + 1)}
+                type="button"
+                onClick={() => onChange(Math.min(MAX_PER_SIZE, value + 1))}
+                aria-label={`One more ${label}`}
                 className="w-7 h-7 rounded-md border border-border flex items-center justify-center text-sm font-semibold text-foreground hover:bg-muted active:scale-95 transition-all select-none"
             >
                 +
@@ -90,13 +109,35 @@ function Card({ children, className = '' }: { children: React.ReactNode; classNa
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
 
+// Due dates are calendar days, not instants. Building them from local parts keeps the day
+// the customer clicked: going through toISOString()/new Date('YYYY-MM-DD') shifts it by the
+// UTC offset, so someone in Malaysia who picked the 20th would send the 19th.
+function toIsoDate(date: Date): string {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+
+    return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function fromIsoDate(value: string): Date {
+    const [year, month, day] = value.slice(0, 10).split('-').map(Number);
+
+    return new Date(year, (month || 1) - 1, day || 1);
+}
+
+function formatDueDate(value: string, long = true): string {
+    return fromIsoDate(value).toLocaleDateString('en-US', long
+        ? { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }
+        : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 function urgencyMeta(dateStr: string | null): { label: string; color: string; bg: string; border: string } | null {
     if (!dateStr) {
 return null;
 }
 
     const today = new Date(); today.setHours(0,0,0,0);
-    const due = new Date(dateStr); due.setHours(0,0,0,0);
+    const due = fromIsoDate(dateStr);
     const days = Math.round((due.getTime() - today.getTime()) / 86400000);
 
     if (days < 0)  {
@@ -123,7 +164,7 @@ function CalendarPicker({ value, onChange, label = 'Expected Due Date', minDaysF
     const [open, setOpen] = useState(false);
     const today = new Date(); today.setHours(0,0,0,0);
     const minDate = new Date(today); minDate.setDate(today.getDate() + minDaysFromNow);
-    const initView = value ? new Date(value) : new Date(minDate);
+    const initView = value ? fromIsoDate(value) : new Date(minDate);
     const [viewYear, setViewYear] = useState(initView.getFullYear());
     const [viewMonth, setViewMonth] = useState(initView.getMonth());
     const triggerRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +222,7 @@ setViewMonth(m => m + 1);
 cells.push(null);
 }
 
-    const selectedDate = value ? new Date(value) : null;
+    const selectedDate = value ? fromIsoDate(value) : null;
     const isSelected = (d: number) => selectedDate?.getFullYear() === viewYear && selectedDate?.getMonth() === viewMonth && selectedDate?.getDate() === d;
     const isDisabled = (d: number) => new Date(viewYear, viewMonth, d) < minDate;
     const isToday = (d: number) => {
@@ -190,9 +231,9 @@ cells.push(null);
  return t.getFullYear() === viewYear && t.getMonth() === viewMonth && t.getDate() === d; 
 };
     const select = (d: number) => {
- const chosen = new Date(viewYear, viewMonth, d); onChange(chosen.toISOString().slice(0, 10)); setOpen(false); 
+ onChange(toIsoDate(new Date(viewYear, viewMonth, d))); setOpen(false);
 };
-    const displayValue = value ? new Date(value).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }) : null;
+    const displayValue = value ? formatDueDate(value) : null;
     const urgency = urgencyMeta(value);
 
     return (
@@ -397,7 +438,7 @@ function OrderItemCard({
                                 {active && <p className="text-xs text-indigo-500 font-medium mt-0.5">RM{product.basePrice} × {qty} = RM{lineTotal}</p>}
                             </div>
                             <div className="flex items-center gap-3">
-                                <SizeStepper value={qty} onChange={v => onSizeChange(item.uid, size, v)} active={active} />
+                                <SizeStepper value={qty} onChange={v => onSizeChange(item.uid, size, v)} active={active} label={`${product.name} size ${size}`} />
                                 {active ? <span className="text-xs font-semibold text-indigo-600 w-14 text-right tabular-nums">RM{lineTotal}</span> : <span className="w-14" />}
                             </div>
                         </div>
@@ -460,6 +501,20 @@ async function shopLayout(url: string, modelPath: string | null, name: string | 
     return exportProductionFiles(image, boxes, doc, template);
 }
 
+// Orders are posted as multipart form data, so saved sizes can come back as strings ("50").
+// Added up as strings they join ("0" + "50" = "050"), which made every edited order fail validation.
+function cleanSizes(saved: unknown): Record<BulkSize, number> {
+    const source = (saved && typeof saved === 'object' ? saved : {}) as Record<string, unknown>;
+    const sizes = emptyQtys();
+
+    for (const size of BULK_SIZES) {
+        const value = Math.floor(Number(source[size]));
+        sizes[size] = Number.isFinite(value) && value > 0 ? Math.min(MAX_PER_SIZE, value) : 0;
+    }
+
+    return sizes;
+}
+
 function buildInitialItems(product: Product, orderToEdit: any, products: Product[]): OrderItem[] {
     if (orderToEdit?.items && Array.isArray(orderToEdit.items) && orderToEdit.items.length > 0) {
         return orderToEdit.items.map((it: any) => {
@@ -476,42 +531,77 @@ function buildInitialItems(product: Product, orderToEdit: any, products: Product
                 orders: 0,
             };
 
-            return { uid: newUid(), product: prod, sizes: it.sizes ?? emptyQtys() };
+            return { uid: newUid(), product: prod, sizes: cleanSizes(it.sizes) };
         });
     }
 
     // Legacy single-product or fresh start
-    return [{ uid: newUid(), product, sizes: orderToEdit?.sizes ?? emptyQtys() }];
+    return [{ uid: newUid(), product, sizes: cleanSizes(orderToEdit?.sizes) }];
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
+
+type StudioDesign = {
+    id: string;
+    name?: string;
+    preview: string;
+    previewLayout?: string;
+    shirtColor?: string;
+    elements?: DesignElement[];
+};
+
+const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
+
+function baseName(path: string): string {
+    return decodeURIComponent(path.split('?')[0].split('/').pop() || path);
+}
+
+function itemsFromDraft(draftItems: { productId: string; sizes: Record<string, number> }[], products: Product[]): OrderItem[] {
+    return draftItems.flatMap((entry) => {
+        const found = products.find((candidate) => candidate.id === entry.productId);
+
+        return found ? [{ uid: newUid(), product: found, sizes: cleanSizes(entry.sizes) }] : [];
+    });
+}
 
 export default function OrderForm({ product, orderToEdit, products = [], design = null, productId = null }: {
     product?: Product | null;
     orderToEdit?: any;
     products?: Product[];
-    design?: { id: string; preview: string } | null;
+    design?: StudioDesign | null;
     productId?: string | null;
 }) {
+    const scope = draftScope(orderToEdit?.id ? String(orderToEdit.id) : null);
+    // Written just before the designer visit, so it is only here when the customer came back from it.
+    const [draft] = useState(() => (typeof window === 'undefined' ? null : readDraft(scope)));
     const [color] = useState('#ffffff');
-    const [trimColor, setTrimColor] = useState('#ffffff');
+    const [trimColor, setTrimColor] = useState(draft?.trimColor === '#000000' ? '#000000' : '#ffffff');
     const [designFile, setDesignFile] = useState<File | null>(null);
+    // A design saved in the studio. It is one of two artwork sources; an uploaded file replaces it and the other way round.
+    const [studio, setStudio] = useState<StudioDesign | null>(design);
+    const studioSheet = studio?.previewLayout === 'sheet';
     const [designUrl, setDesignUrl] = useState<string | null>(
-        orderToEdit?.design_vector_raster_path || design?.preview || orderToEdit?.design_file_path || null,
+        design?.preview || orderToEdit?.design_vector_raster_path || orderToEdit?.design_file_path || null,
     );
-    const [fileName, setFileName] = useState<string | null>(orderToEdit?.design_vector_path || orderToEdit?.design_file_path || null);
+    const [fileName, setFileName] = useState<string | null>(
+        design ? null : (orderToEdit?.design_vector_path || orderToEdit?.design_file_path || null),
+    );
     const [vectorFile, setVectorFile] = useState<File | null>(null);
     const [vectorRemoved, setVectorRemoved] = useState(false);
     const [designRemoved, setDesignRemoved] = useState(false);
-    const [rasterUrl, setRasterUrl] = useState<string | null>(orderToEdit?.design_vector_raster_path ?? null);
-    const [shirtLayout, setShirtLayout] = useState<PrintLayout>('full');
-    const [mapSleeves, setMapSleeves] = useState(false);
+    const [rasterUrl, setRasterUrl] = useState<string | null>(design ? null : (orderToEdit?.design_vector_raster_path ?? null));
+    const [shirtLayout, setShirtLayout] = useState<PrintLayout>(studioSheet ? 'sheet' : 'full');
+    const [mapSleeves, setMapSleeves] = useState(studioSheet);
+    const [collarUrl, setCollarUrl] = useState<string | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [submitErrors, setSubmitErrors] = useState<string[]>([]);
     const [fileProgress, setFileProgress] = useState<{ label: string; percent: number | null } | null>(null);
     const [submitPercent, setSubmitPercent] = useState<number | null>(null);
     const previewToken = useRef(0);
     const fileJob = useRef(0);
     const uploadAbort = useRef<AbortController | null>(null);
+    const draftRestored = useRef(false);
 
     const showOnShirt = (url: string, pages: string[] = [], onPlace?: (done: number, total: number) => void) => {
         const token = previewToken.current + 1;
@@ -519,6 +609,7 @@ export default function OrderForm({ product, orderToEdit, products = [], design 
         setDesignUrl(url);
         setShirtLayout('full');
         setMapSleeves(false);
+        setCollarUrl(null);
 
         return composeSheetPreview(pages.length > 1 ? pages : url, onPlace).then((atlas) => {
             if (token !== previewToken.current || !atlas) {
@@ -530,10 +621,10 @@ export default function OrderForm({ product, orderToEdit, products = [], design 
             setMapSleeves(true);
         }).catch(() => undefined);
     };
-    const [orderName, setOrderName] = useState(orderToEdit?.order_name || '');
-    const [notes, setNotes] = useState(orderToEdit?.notes || '');
+    const [orderName, setOrderName] = useState(draft?.orderName ?? orderToEdit?.order_name ?? '');
+    const [notes, setNotes] = useState(draft?.notes ?? orderToEdit?.notes ?? '');
     const [dueDate, setDueDate] = useState<string | null>(
-        orderToEdit?.due_date ? new Date(orderToEdit.due_date).toISOString().slice(0, 10) : null
+        draft ? draft.dueDate : (orderToEdit?.due_date ? String(orderToEdit.due_date).slice(0, 10) : null),
     );
     const [dragging, setDragging] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -551,15 +642,50 @@ return product;
 
         if (requested) {
             const found = products.find((item) => item.id === requested);
-            if (found) return found;
+
+            if (found) {
+return found;
+}
         }
 
         return products[0];
     };
 
     const initialProduct = getInitialProduct();
-    const [orderItems, setOrderItems] = useState<OrderItem[]>(() => initialProduct ? buildInitialItems(initialProduct, orderToEdit, products) : []);
+    const [orderItems, setOrderItems] = useState<OrderItem[]>(() => {
+        if (!initialProduct) {
+            return [];
+        }
+
+        const kept = draft ? itemsFromDraft(draft.items, products) : [];
+
+        return kept.length > 0 ? kept : buildInitialItems(initialProduct, orderToEdit, products);
+    });
     const modelPath = orderItems[0]?.product?.modelPath || null;
+
+    // Paint a studio design from its elements so the collar panel and the sleeves are on the shirt too.
+    useEffect(() => {
+        if (!studio || studio.previewLayout !== 'sheet' || !Array.isArray(studio.elements)) {
+            return;
+        }
+
+        const token = previewToken.current + 1;
+        previewToken.current = token;
+
+        void loadGarmentTemplate(modelPath || DEFAULT_MODEL_PATH)
+            .then((template) => composeDesignerPreview(template, studio.elements as DesignElement[], studio.shirtColor || '#ffffff'))
+            .then((preview) => {
+                if (token !== previewToken.current) {
+                    return;
+                }
+
+                setDesignUrl(preview.atlas);
+                setShirtLayout('sheet');
+                setMapSleeves(true);
+                setCollarUrl(preview.collar);
+            })
+            .catch(() => undefined);
+    }, [studio, modelPath]);
 
     // ── Derived totals ──────────────────────────────────────────────────────
     const allItemTotals = orderItems.map(item => {
@@ -581,10 +707,21 @@ return product;
             return;
         }
 
+        if (f.size > MAX_UPLOAD_BYTES) {
+            setFileError(`${f.name} is larger than 300MB. Export a smaller file or send the shop a link in the notes.`);
+
+            return;
+        }
+
         fileJob.current += 1;
         const job = fileJob.current;
         uploadAbort.current?.abort();
+        // An upload replaces a design made in the studio. The preview token drops any studio paint still in flight.
+        previewToken.current += 1;
+        setStudio(null);
+        setCollarUrl(null);
         setFileError(null);
+        setNotice(null);
         setFileName(f.name);
         setDesignRemoved(false);
         const stillCurrent = () => fileJob.current === job;
@@ -647,6 +784,7 @@ return product;
         setVectorFile(null);
         setVectorRemoved(true);
         setRasterUrl(null);
+
         if (f.type.startsWith('image/')) {
             const slow = window.setTimeout(() => {
                 if (stillCurrent()) {
@@ -664,6 +802,7 @@ return product;
                 });
             }).finally(() => {
                 window.clearTimeout(slow);
+
                 if (stillCurrent()) {
                     setFileProgress(null);
                 }
@@ -688,6 +827,87 @@ return product;
         setOrderItems(prev => [...prev, { uid: newUid(), product: p, sizes: emptyQtys() }]);
     };
 
+    const removeStudio = () => {
+        previewToken.current += 1;
+        setStudio(null);
+        setDesignUrl(null);
+        setShirtLayout('full');
+        setMapSleeves(false);
+        setCollarUrl(null);
+        setDesignRemoved(true);
+    };
+
+    const removeUpload = () => {
+        fileJob.current += 1;
+        uploadAbort.current?.abort();
+        previewToken.current += 1;
+        setFileProgress(null);
+
+        if (designUrl?.startsWith('blob:')) {
+            URL.revokeObjectURL(designUrl);
+        }
+
+        setFileName(null);
+        setDesignFile(null);
+        setDesignUrl(null);
+        setShirtLayout('full');
+        setMapSleeves(false);
+        setDesignRemoved(true);
+        setVectorFile(null);
+        setVectorRemoved(true);
+        setRasterUrl(null);
+    };
+
+    // The designer is another page. Keep the form, and any uploaded file, so Back or Save returns to it intact.
+    const stashForDesigner = async () => {
+        const upload = vectorFile ?? designFile;
+
+        writeDraft(scope, {
+            savedAt: Date.now(),
+            orderName,
+            notes,
+            dueDate,
+            trimColor,
+            items: orderItems.map(item => ({ productId: item.product.id, sizes: item.sizes })),
+            hadFile: upload !== null,
+        });
+
+        if (upload) {
+            await saveFiles(scope, { design: vectorFile ? null : designFile, vector: vectorFile });
+        } else {
+            await deleteFiles(scope);
+        }
+    };
+
+    // Coming back from the designer: put the file back, unless a new design now takes its place.
+    useEffect(() => {
+        if (!draft || draftRestored.current) {
+            return;
+        }
+
+        draftRestored.current = true;
+        // A design the order did not already have means the customer saved something new in the studio.
+        const replaced = design !== null && String(orderToEdit?.design_id ?? '') !== design.id;
+
+        void (async () => {
+            const files = draft.hadFile && !replaced ? await takeFiles(scope) : null;
+            clearDraft(scope);
+            const upload = files?.vector ?? files?.design ?? null;
+
+            if (upload) {
+                handleFile(upload);
+                setNotice('Welcome back. Your order details and uploaded file were kept.');
+            } else if (draft.hadFile && !replaced) {
+                setFileError('Your uploaded file could not be kept while you were in the designer. Please attach it again.');
+                setNotice('Welcome back. Your order details were kept.');
+            } else {
+                setNotice(replaced ? 'Design added. Your order details were kept.' : 'Welcome back. Your order details were kept.');
+            }
+        })();
+        // The draft is read once on mount.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const submitOrder = async () => {
         if (!canCheckout) {
             return;
@@ -695,6 +915,7 @@ return product;
 
         setProcessing(true);
         setFileError(null);
+        setSubmitErrors([]);
 
         const items = orderItems.map(it => {
             const qty = Object.values(it.sizes).reduce((a, b) => a + b, 0);
@@ -721,8 +942,10 @@ return product;
             remaining_balance: remaining,
             due_date:          dueDate,
             notes:             notes || null,
-            has_design:        !!(design?.id || designFile || fileName),
-            design_id:         design?.id ?? orderToEdit?.design_id ?? null,
+            has_design:        !!(studio || designFile || fileName),
+            // Only a design that is still attached is sent. Dropping or replacing it must also drop the id,
+            // or the server keeps showing the old design.
+            design_id:         studio?.id ?? null,
             items,
             sheet_removed:     false,
             clear_sheet:       false,
@@ -730,19 +953,28 @@ return product;
 
         if (designRemoved) {
             payload.sheet_removed = true;
+        } else if (studio) {
+            // The shop files come from the design itself (its millimetre layout), never from the preview picture.
+            // A different design than the order already had also clears the older upload's pieces.
+            if (orderToEdit && String(orderToEdit.design_id ?? '') !== studio.id) {
+                payload.sheet_removed = true;
+            }
         } else if (vectorFile) {
             if (designFile) {
                 payload.design_file = designFile;
             }
+
             payload.design_vector = vectorFile;
             payload.clear_sheet = true;
             payload.has_design = true;
         } else if (designUrl) {
             try {
                 const printed = await shopLayout(designUrl, modelPath, fileName);
+
                 if (designFile) {
                     payload.design_file = designFile;
                 }
+
                 payload.design_print = new File([printed.svg], 'print-layout.svg', { type: 'image/svg+xml' });
                 payload.design_front = new File([printed.front], 'front-piece.png', { type: 'image/png' });
                 payload.design_back = new File([printed.back], 'back-piece.png', { type: 'image/png' });
@@ -750,10 +982,13 @@ return product;
                 payload.design_doc = JSON.stringify(printed.doc);
                 payload.design_model_path = printed.doc.garment || modelPath || DEFAULT_MODEL_PATH;
                 payload.design_panel_labels = JSON.stringify(Object.fromEntries(printed.panels.map((panel) => [panel.id, panel.label])));
+
                 for (const panel of printed.panels) {
                     payload[`design_panels[${panel.id}]`] = new File([panel.svg], `${panel.id}.svg`, { type: 'image/svg+xml' });
                 }
+
                 payload.has_design = true;
+
                 if (vectorRemoved) {
                     payload.vector_removed = true;
                 }
@@ -774,6 +1009,12 @@ return product;
                     setSubmitPercent(progress.percentage);
                 }
             },
+            onSuccess: () => clearDraft(scope),
+            // Without this a rejected order just stops spinning and the customer never learns why.
+            onError: (errors: Record<string, string>) => {
+                const messages = Object.values(errors);
+                setSubmitErrors(messages.length > 0 ? messages : ['The order could not be sent. Please try again.']);
+            },
             onFinish: () => {
                 setProcessing(false);
                 setSubmitPercent(null);
@@ -792,6 +1033,23 @@ return product;
     };
 
     const alreadyAddedIds = orderItems.map(it => it.product.id);
+
+    // Where the designer sends the customer after Save. Spelled out rather than copied from the address bar,
+    // so a leftover ?design= or a hash can never end up in it.
+    const firstProduct = orderItems[0]?.product;
+    const returnTo = orderToEdit
+        ? `/orders/${orderToEdit.id}/edit`
+        : `/order-form${firstProduct?.id ? `?product=${encodeURIComponent(firstProduct.id)}` : ''}`;
+    const designerProps = {
+        orderId: orderToEdit?.id ? String(orderToEdit.id) : undefined,
+        designId: studio?.id,
+        campaignName: firstProduct?.name ?? 'Order Design',
+        modelPath,
+        rasterUrl,
+        returnTo,
+        onBeforeOpen: stashForDesigner,
+    };
+    const artworkLabel = studio ? 'Studio design' : fileName ? baseName(fileName) : null;
 
     if (!initialProduct) {
         return (
@@ -816,14 +1074,22 @@ return product;
 
             {/* Header */}
             <div className="flex items-center gap-3">
-                <button onClick={goToCatalog} className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors">
+                <button type="button" onClick={goToCatalog} aria-label="Back to catalog" className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors">
                     <ChevronLeft size={18} />
                 </button>
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">Bulk Order</h1>
+                    <h1 className="text-xl font-bold text-foreground">{orderToEdit ? 'Edit Order' : 'Bulk Order'}</h1>
                     <p className="text-sm text-muted-foreground">Mix different apparel types in a single order — each with its own size breakdown.</p>
                 </div>
             </div>
+
+            {notice && (
+                <div role="status" className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+                    <Info size={15} className="mt-0.5 flex-shrink-0 text-indigo-500" />
+                    <p className="flex-1">{notice}</p>
+                    <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100"><X size={14} /></button>
+                </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 {/* ── Left: Form ── */}
@@ -881,82 +1147,141 @@ return product;
                         )}
                     </Card>
 
-                    {/* Design Upload */}
+                    {/* Artwork: design it in the studio, or upload a finished file */}
                     <Card className="p-4">
-                        <h3 className="text-sm font-semibold text-foreground mb-1">Design File <span className="text-muted-foreground font-normal">(Optional)</span></h3>
-                        <p className="text-xs text-muted-foreground mb-3">Upload a picture. The shop print file is made from it. If you already have an Illustrator, PDF, or SVG file, you can upload that instead.</p>
-                        <div
-                            onDragOver={e => {
- e.preventDefault(); setDragging(true); 
-}}
-                            onDragLeave={() => setDragging(false)}
-                            onDrop={e => {
- e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files[0]); 
-}}
-                            onClick={() => fileRef.current?.click()}
-                            className={`border-2 border-dashed rounded-xl p-7 text-center cursor-pointer transition-all ${dragging ? 'border-primary bg-accent scale-[1.01]' : 'border-border hover:border-indigo-300 hover:bg-muted/30'}`}
-                        >
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                className="hidden"
-                                onChange={e => {
- const f = e.target.files?.[0]; handleFile(f); 
-}}
-                                accept="image/*,.pdf,.ai,.eps,.svg"
-                            />
-                            {fileName ? (
-                                <div>
-                                    <div className="flex items-center justify-center gap-3">
-                                        <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center">
-                                            <FileText size={16} className="text-indigo-600" />
+                        <h3 className="text-sm font-semibold text-foreground mb-1">Artwork <span className="text-muted-foreground font-normal">(Optional)</span></h3>
+                        <p className="text-xs text-muted-foreground mb-3">Design it in the studio, or upload a finished file. The shop print files are made from whichever you use, and a new choice replaces the old one.</p>
+
+                        {studio ? (
+                            <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:flex-row sm:items-center">
+                                <div className="h-24 w-[72px] flex-shrink-0 overflow-hidden rounded-lg border border-border bg-white">
+                                    <img
+                                        src={studio.preview}
+                                        alt="Front of your studio design"
+                                        className={studioSheet ? 'h-[200%] w-[200%] max-w-none' : 'h-full w-full object-contain'}
+                                    />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-semibold text-foreground">{studio.name || 'Studio design'}</p>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Designed in the studio
+                                        {Array.isArray(studio.elements) ? ` · ${studio.elements.length} element${studio.elements.length === 1 ? '' : 's'}` : ''}
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">The shop receives the print layout saved with this design.</p>
+                                </div>
+                                <div className="flex flex-shrink-0 items-center gap-3 sm:flex-col sm:items-stretch sm:gap-1.5">
+                                    <OpenDesignerButton {...designerProps} designId={studio.id} label="Edit design" variant="outline" />
+                                    <button type="button" onClick={removeStudio} className="text-xs text-red-500 hover:underline">Remove design</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-label="Upload a design file"
+                                    onKeyDown={e => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            fileRef.current?.click();
+                                        }
+                                    }}
+                                    onDragOver={e => {
+                                        e.preventDefault();
+                                        setDragging(true);
+                                    }}
+                                    onDragLeave={() => setDragging(false)}
+                                    onDrop={e => {
+                                        e.preventDefault();
+                                        setDragging(false);
+                                        handleFile(e.dataTransfer.files[0]);
+                                    }}
+                                    onClick={() => fileRef.current?.click()}
+                                    className={`border-2 border-dashed rounded-xl p-7 text-center cursor-pointer transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${dragging ? 'border-primary bg-accent scale-[1.01]' : 'border-border hover:border-indigo-300 hover:bg-muted/30'}`}
+                                >
+                                    <input
+                                        ref={fileRef}
+                                        type="file"
+                                        className="hidden"
+                                        onChange={e => {
+                                            handleFile(e.target.files?.[0]);
+                                            // Picking the same file again after removing it must still fire.
+                                            e.target.value = '';
+                                        }}
+                                        accept="image/*,.pdf,.ai,.eps,.svg"
+                                    />
+                                    {fileName ? (
+                                        <div>
+                                            <div className="flex items-center justify-center gap-3">
+                                                <div className="w-9 h-9 rounded-lg bg-indigo-100 flex items-center justify-center">
+                                                    <FileText size={16} className="text-indigo-600" />
+                                                </div>
+                                                <div className="text-left">
+                                                    <p className="text-sm font-semibold text-foreground break-all">{baseName(fileName)}</p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={e => {
+                                                            e.stopPropagation();
+                                                            removeUpload();
+                                                        }}
+                                                        className="text-xs text-red-500 hover:underline mt-0.5"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            {fileProgress && (
+                                                <div className="mx-auto mt-3 max-w-sm" onClick={e => e.stopPropagation()}>
+                                                    <UploadMeter label={fileProgress.label} percent={fileProgress.percent} />
+                                                </div>
+                                            )}
                                         </div>
-                                        <div className="text-left">
-                                            <p className="text-sm font-semibold text-foreground">{fileName}</p>
-                                            <button onClick={e => {
-                                                e.stopPropagation();
-                                                fileJob.current += 1;
-                                                uploadAbort.current?.abort();
-                                                setFileProgress(null);
-                                                if (designUrl?.startsWith('blob:')) {
-                                                    URL.revokeObjectURL(designUrl);
-                                                }
-                                                setFileName(null);
-                                                setDesignFile(null);
-                                                setDesignUrl(null);
-                                                setShirtLayout('full');
-                                                setMapSleeves(false);
-                                                setDesignRemoved(true);
-                                                setVectorFile(null);
-                                                setVectorRemoved(true);
-                                                setRasterUrl(null);
-                                            }} className="text-xs text-red-500 hover:underline mt-0.5">Remove</button>
-                                        </div>
-                                    </div>
-                                    {fileProgress && (
-                                        <div className="mx-auto mt-3 max-w-sm" onClick={e => e.stopPropagation()}>
-                                            <UploadMeter label={fileProgress.label} percent={fileProgress.percent} />
-                                        </div>
+                                    ) : (
+                                        <>
+                                            <Upload size={26} className={`mx-auto mb-2.5 ${dragging ? 'text-primary' : 'text-muted-foreground'}`} />
+                                            <p className="text-sm font-semibold text-foreground">Drop your design file here</p>
+                                            <p className="text-xs text-muted-foreground mt-1">or <span className="text-indigo-600 font-medium">click to browse</span> · PNG, JPG, AI, PDF, EPS, SVG up to 300MB</p>
+                                            <p className="text-xs text-muted-foreground mt-1">A picture is enough. The print file is made from it. Already have an Illustrator, PDF or SVG file? Upload that instead.</p>
+                                        </>
                                     )}
                                 </div>
-                            ) : (
-                                <>
-                                    <Upload size={26} className={`mx-auto mb-2.5 ${dragging ? 'text-primary' : 'text-muted-foreground'}`} />
-                                    <p className="text-sm font-semibold text-foreground">Drop your design file here</p>
-                                    <p className="text-xs text-muted-foreground mt-1">or <span className="text-indigo-600 font-medium">click to browse</span> · PNG, JPG, AI, PDF, EPS, SVG up to 300MB</p>
-                                </>
-                            )}
-                        </div>
+
+                                <div className="mt-4 flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+                                    <span className="h-px flex-1 bg-border" />
+                                    or
+                                    <span className="h-px flex-1 bg-border" />
+                                </div>
+                                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <p className="text-xs text-muted-foreground sm:max-w-sm">
+                                        Place text, logos and stickers on each piece of the garment and watch it on a 3D shirt.
+                                        {fileName ? ' Saving a design replaces the file above.' : ''}
+                                    </p>
+                                    <OpenDesignerButton
+                                        {...designerProps}
+                                        label={fileName ? 'Design in the studio instead' : 'Design it in the studio'}
+                                        variant={fileName ? 'outline' : 'primary'}
+                                    />
+                                </div>
+                            </>
+                        )}
+
+                        {fileError && <p role="alert" className="mt-3 text-xs text-red-600">{fileError}</p>}
+                        {orderItems.length > 1 && (studio || fileName) && (
+                            <p className="mt-3 text-xs text-muted-foreground">
+                                Artwork applies to the whole order and is previewed on {orderItems[0].product.name}, the first product.
+                            </p>
+                        )}
                     </Card>
 
                     {/* 3D Viewer */}
                     <Card className="p-4">
                         <h3 className="text-sm font-semibold text-foreground mb-1">3D Viewer <span className="text-muted-foreground font-normal">(Optional)</span></h3>
-                        <p className="text-xs text-muted-foreground mb-3">Preview the shirt color and where the uploaded picture sits. Collar, placket, and buttons use the trim color.</p>
+                        <p className="text-xs text-muted-foreground mb-3">Preview the shirt color and where your artwork sits. Collar, placket, and buttons use the trim color.</p>
                         <div className="flex items-center gap-2 mb-3">
                                 <span className="text-xs text-muted-foreground">Collar and placket</span>
                                 <button
                                     type="button"
+                                    aria-pressed={trimColor === '#ffffff'}
                                     onClick={() => setTrimColor('#ffffff')}
                                     className={`px-3 py-1.5 text-sm border rounded-md ${trimColor === '#ffffff' ? 'border-indigo-600 bg-white text-foreground' : 'border-border bg-muted text-foreground'}`}
                                 >
@@ -964,23 +1289,14 @@ return product;
                                 </button>
                                 <button
                                     type="button"
+                                    aria-pressed={trimColor === '#000000'}
                                     onClick={() => setTrimColor('#000000')}
                                     className={`px-3 py-1.5 text-sm border rounded-md ${trimColor === '#000000' ? 'border-indigo-600 bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
                                 >
                                     Black
                                 </button>
                         </div>
-                        <OpenDesignerButton
-                            orderId={orderToEdit?.id}
-                            designId={design?.id ?? orderToEdit?.design_id}
-                            campaignName={orderItems[0]?.product?.name ?? "Order Design"}
-                            modelPath={modelPath}
-                            rasterUrl={rasterUrl}
-                        />
-                        <div className="mt-3">
-                            <ShirtViewer color={color} trimColor={trimColor} designUrl={designUrl} modelPath={modelPath} layout={shirtLayout} mapSleeves={mapSleeves} />
-                        </div>
-                        {fileError && <p className="mt-2 text-xs text-red-600">{fileError}</p>}
+                        <ShirtViewer color={color} trimColor={trimColor} designUrl={designUrl} modelPath={modelPath} layout={shirtLayout} mapSleeves={mapSleeves} collarUrl={collarUrl} />
                     </Card>
 
                     {/* Special Instructions */}
@@ -1056,6 +1372,10 @@ return null;
                                 <span className="text-muted-foreground">Total pieces</span>
                                 <span className={`font-bold tabular-nums ${totalQty > 0 ? 'text-indigo-600' : 'text-muted-foreground'}`}>{totalQty} pcs</span>
                             </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-muted-foreground">Artwork</span>
+                                <span className={`truncate text-right font-medium ${artworkLabel ? 'text-foreground' : 'text-muted-foreground'}`} title={artworkLabel ?? undefined}>{artworkLabel ?? 'None'}</span>
+                            </div>
                             <div className="flex justify-between border-t border-border pt-2.5">
                                 <span className="font-semibold text-foreground">Subtotal</span>
                                 <span className="font-bold text-foreground text-base tabular-nums">RM{subtotal.toLocaleString()}</span>
@@ -1069,7 +1389,7 @@ return null;
                                         <span className="text-xs font-bold text-indigo-100">Deposit required later</span>
                                         <span className="text-lg font-black text-white tabular-nums">RM{deposit.toFixed(0)}</span>
                                     </div>
-                                    <p className="text-xs text-indigo-300 mt-0.5">{depositRate * 100}% of subtotal · paid after acceptance</p>
+                                    <p className="text-xs text-indigo-300 mt-0.5">{Math.round(depositRate * 100)}% of subtotal · paid after acceptance</p>
                                 </div>
                                 <div className="bg-indigo-50 px-4 py-2.5 flex items-center justify-between">
                                     <span className="text-xs text-indigo-600 font-medium">Balance on collection</span>
@@ -1085,7 +1405,7 @@ return null;
                                 <div className="flex-1 min-w-0">
                                     <p className="text-xs text-muted-foreground">Expected due date</p>
                                     <p className="text-xs font-bold text-foreground mt-0.5">
-                                        {new Date(dueDate).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })}
+                                        {formatDueDate(dueDate)}
                                     </p>
                                 </div>
                                 {(() => {
@@ -1101,20 +1421,32 @@ return null;
                             </div>
                         )}
 
+                        {submitErrors.length > 0 && (
+                            <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+                                <p className="font-semibold">The order was not sent.</p>
+                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                    {submitErrors.map((message, index) => <li key={index}>{message}</li>)}
+                                </ul>
+                            </div>
+                        )}
+
                         <button
+                            type="button"
                             onClick={submitOrder}
-                            disabled={!canCheckout || processing}
+                            disabled={!canCheckout || processing || fileProgress !== null}
                             className="w-full mt-4 py-2.5 bg-primary text-primary-foreground text-sm font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm flex items-center justify-center gap-2"
                         >
                             {processing ? (submitPercent !== null ? `Submitting ${submitPercent}%` : 'Submitting...') : (orderToEdit ? 'Resubmit Order Request' : 'Submit Order Request')} <ArrowRight size={15} />
                         </button>
                         {processing && <UploadMeter label="Sending the order" percent={submitPercent} />}
-                        {!canCheckout && (
+                        {!canCheckout ? (
                             <p className="text-xs text-center text-muted-foreground mt-1.5">
                                 {totalQty === 0 ? 'Add quantities to continue' : !dueDate ? 'Select a due date to continue' : 'All products need at least one size'}
                             </p>
+                        ) : fileProgress !== null && (
+                            <p className="text-xs text-center text-muted-foreground mt-1.5">Preparing your file. You can send the order in a moment.</p>
                         )}
-                        <button onClick={goToCatalog} className="w-full mt-2 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                        <button type="button" onClick={goToCatalog} className="w-full mt-2 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
                             Back to Catalog
                         </button>
                     </Card>

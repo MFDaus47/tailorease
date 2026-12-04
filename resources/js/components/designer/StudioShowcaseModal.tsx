@@ -5,6 +5,8 @@ interface StudioShowcaseModalProps {
   shirtColor: string;
   designUrl: string | null;
   productType: string;
+  modelPath?: string | null;
+  collarUrl?: string | null;
   onClose: () => void;
   onDownload: (format: "png" | "jpeg") => void;
 }
@@ -14,6 +16,8 @@ export default function StudioShowcaseModal({
   shirtColor,
   designUrl,
   productType,
+  modelPath = null,
+  collarUrl = null,
   onClose,
   onDownload,
 }: StudioShowcaseModalProps) {
@@ -47,7 +51,7 @@ export default function StudioShowcaseModal({
           <div className="flex flex-col gap-2">
             <span className="text-xs font-bold text-slate-300">Interactive 3D Render</span>
             <div className="h-[360px] rounded-xl overflow-hidden border border-slate-800">
-              <Studio3DLiveView color={shirtColor} designUrl={designUrl} productType={productType as any} />
+              <Studio3DLiveView color={shirtColor} designUrl={designUrl} productType={productType as any} modelPath={modelPath} collarUrl={collarUrl} trimColor={shirtColor} />
             </div>
           </div>
 

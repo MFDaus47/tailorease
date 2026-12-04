@@ -51,6 +51,19 @@ export function modelForProduct(productType: string, modelPath: string | null): 
     return "/models/mens_t_shirt.glb";
 }
 
+/** The designer's garment family for a model, so a polo opens as a polo. Unknown models read as a t-shirt. */
+export function productTypeForModel(modelPath: string | null): "tshirt" | "polo" | "jersey" {
+    if (modelPath && /polo|collared/.test(modelPath)) {
+        return "polo";
+    }
+
+    if (modelPath && /jersey/.test(modelPath)) {
+        return "jersey";
+    }
+
+    return "tshirt";
+}
+
 export function loadGarmentTemplate(modelPath: string): Promise<GarmentTemplate> {
     const id = templateIdFromModel(modelPath);
     const existing = cache.get(id);

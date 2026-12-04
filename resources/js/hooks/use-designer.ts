@@ -1,4 +1,8 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, type RefObject } from "react";
+import { panelById, type GarmentTemplate, type Panel } from "../lib/garment-template";
+import { clampIntoPanel, legacyToMm, pieceIdOf, safeFrame, toMillimetres } from "../lib/panel-space";
+import { fitIntoZone, type PlacementZone } from "../lib/placement-zones";
+import { elementOnPanel } from "../lib/production-doc";
 import type {
   DesignElement,
   DesignerState,
@@ -14,22 +18,26 @@ import type {
   PrintZone,
 } from "../types/designer";
 
-const DEFAULT_ZONE = { x: 110, y: 80, width: 180, height: 220 };
-
 function generateId() {
   return `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function clampToZone(
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): { x: number; y: number } {
-  const cx = Math.max(DEFAULT_ZONE.x, Math.min(x, DEFAULT_ZONE.x + DEFAULT_ZONE.width - width));
-  const cy = Math.max(DEFAULT_ZONE.y, Math.min(y, DEFAULT_ZONE.y + DEFAULT_ZONE.height - height));
+function centerIn(frame: { x: number; y: number; width: number; height: number }, width: number, height: number) {
+  return {
+    x: frame.x + Math.max(0, (frame.width - width) / 2),
+    y: frame.y + Math.max(0, (frame.height - height) / 2),
+  };
+}
 
-  return { x: cx, y: cy };
+/** Black or white, whichever reads on the shirt. */
+export function inkOn(shirt: string): string {
+  const clean = (shirt || "#ffffff").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const red = parseInt(full.substring(0, 2), 16) || 0;
+  const green = parseInt(full.substring(2, 4), 16) || 0;
+  const blue = parseInt(full.substring(4, 6), 16) || 0;
+
+  return (red * 299 + green * 587 + blue * 114) / 1000 > 150 ? "#111111" : "#ffffff";
 }
 
 export type StickerRecord = {
@@ -42,6 +50,8 @@ export type StickerRecord = {
 export function useDesigner(
   library: StickerRecord[] = [],
   initial?: { elements?: DesignElement[]; shirtColor?: string; productType?: ProductType } | null,
+  panelRef?: RefObject<Panel | null>,
+  templateRef?: RefObject<GarmentTemplate | null>,
 ) {
   const stageRef = useRef<any>(null);
   const libraryRef = useRef(library);
@@ -92,11 +102,14 @@ export function useDesigner(
 
       const newIndex = prev.historyIndex - 1;
 
+      const restored = [...prev.history[newIndex]];
+
       return {
         ...prev,
-        elements: [...prev.history[newIndex]],
+        elements: restored,
         historyIndex: newIndex,
-        selectedId: null,
+        // Keep the selection when the element still exists, so a few undos do not lose your place.
+        selectedId: restored.some((element) => element.id === prev.selectedId) ? prev.selectedId : null,
       };
     });
   }, []);
@@ -107,26 +120,34 @@ export function useDesigner(
 
       const newIndex = prev.historyIndex + 1;
 
+      const restored = [...prev.history[newIndex]];
+
       return {
         ...prev,
-        elements: [...prev.history[newIndex]],
+        elements: restored,
         historyIndex: newIndex,
-        selectedId: null,
+        // Keep the selection when the element still exists, so a few undos do not lose your place.
+        selectedId: restored.some((element) => element.id === prev.selectedId) ? prev.selectedId : null,
       };
     });
   }, []);
 
   // ── Add Elements ─────────────────────────────────────────────────────────
   const addText = useCallback((initialText = "YOUR TEXT HERE") => {
-    const pos = clampToZone(150, 150, 140, 40);
+    const frame = panelRef?.current ? safeFrame(panelRef.current) : { x: 12, y: 12, width: 200, height: 260 };
+    const fontSize = Math.round(Math.min(30, Math.max(8, frame.width * 0.055)));
+    const width = Math.min(frame.width * 0.85, 330);
+    const height = fontSize * 1.2;
+    const pos = centerIn(frame, width, height);
     const el: TextElement = {
       id: generateId(),
       type: "text",
       name: "Text",
+      units: "mm",
       x: pos.x,
       y: pos.y,
-      width: 140,
-      height: 40,
+      width,
+      height,
       rotation: 0,
       opacity: 1,
       locked: false,
@@ -134,18 +155,19 @@ export function useDesigner(
       scaleX: 1,
       scaleY: 1,
       text: initialText,
-      fontSize: 22,
+      fontSize,
       fontFamily: "Inter",
       fontStyle: "normal",
       fontWeight: "bold",
       textDecoration: "",
-      fill: "#ffffff",
+      fill: inkOn(state.shirtColor),
       align: "center",
-      letterSpacing: 1,
+      letterSpacing: 0.5,
+      lineHeight: 1.2,
       curvature: 0,
       stroke: "",
       strokeWidth: 0,
-      shadowColor: "rgba(0,0,0,0.5)",
+      shadowColor: "#000000",
       shadowBlur: 0,
       shadowOffsetX: 0,
       shadowOffsetY: 0,
@@ -154,19 +176,22 @@ export function useDesigner(
     const next = [...state.elements, { ...el, panel: viewRef.current }];
     pushHistory(next);
     setState((prev) => ({ ...prev, selectedId: el.id }));
-  }, [state.elements, pushHistory]);
+  }, [state.elements, state.shirtColor, pushHistory]);
 
   const addShape = useCallback(
     (shapeType: ShapeType) => {
-      const pos = clampToZone(155, 145, 90, 90);
+      const frame = panelRef?.current ? safeFrame(panelRef.current) : { x: 12, y: 12, width: 200, height: 260 };
+      const size = Math.min(frame.width, frame.height) * 0.28;
+      const pos = centerIn(frame, size, size);
       const el: ShapeElement = {
         id: generateId(),
         type: "shape",
         name: shapeType.charAt(0).toUpperCase() + shapeType.slice(1),
+        units: "mm",
         x: pos.x,
         y: pos.y,
-        width: 90,
-        height: 90,
+        width: size,
+        height: size,
         rotation: 0,
         opacity: 1,
         locked: false,
@@ -177,7 +202,7 @@ export function useDesigner(
         fill: "#6366f1",
         stroke: "#ffffff",
         strokeWidth: 0,
-        cornerRadius: shapeType === "rect" ? 8 : 0,
+        cornerRadius: shapeType === "rect" ? 2 : 0,
       };
       const next = [...state.elements, { ...el, panel: viewRef.current }];
       pushHistory(next);
@@ -188,15 +213,18 @@ export function useDesigner(
 
   const addSticker = useCallback(
     (sticker: { id: string; name: string; svg: string }) => {
-      const pos = clampToZone(160, 155, 60, 60);
+      const frame = panelRef?.current ? safeFrame(panelRef.current) : { x: 12, y: 12, width: 200, height: 260 };
+      const size = Math.min(frame.width, frame.height) * 0.22;
+      const pos = centerIn(frame, size, size);
       const el: StickerElement = {
         id: generateId(),
         type: "sticker",
         name: sticker.name,
+        units: "mm",
         x: pos.x,
         y: pos.y,
-        width: 60,
-        height: 60,
+        width: size,
+        height: size,
         rotation: 0,
         opacity: 1,
         locked: false,
@@ -217,15 +245,22 @@ export function useDesigner(
     (src: string, name: string) => {
       const img = new window.Image();
       img.onload = () => {
-        const maxW = 150;
-        const ratio = img.height / img.width;
-        const w = Math.min(maxW, img.width);
-        const h = w * ratio;
-        const pos = clampToZone(130, 130, w, h);
+        const frame = panelRef?.current ? safeFrame(panelRef.current) : { x: 12, y: 12, width: 200, height: 260 };
+        const ratio = img.height / Math.max(img.width, 1);
+        let w = frame.width * 0.42;
+        let h = w * ratio;
+
+        if (h > frame.height * 0.8) {
+          h = frame.height * 0.8;
+          w = h / Math.max(ratio, 0.01);
+        }
+
+        const pos = centerIn(frame, w, h);
         const el: ImageElement = {
           id: generateId(),
           type: "image",
           name,
+          units: "mm",
           src,
           x: pos.x,
           y: pos.y,
@@ -248,24 +283,27 @@ export function useDesigner(
   );
 
   const addLine = useCallback(() => {
-    const pos = clampToZone(150, 180, 100, 4);
+    const frame = panelRef?.current ? safeFrame(panelRef.current) : { x: 12, y: 12, width: 200, height: 260 };
+    const width = frame.width * 0.4;
+    const pos = centerIn(frame, width, 2);
     const el: LineElement = {
       id: generateId(),
       type: "line",
       name: "Line",
+      units: "mm",
       x: pos.x,
       y: pos.y,
-      width: 100,
-      height: 4,
+      width,
+      height: 2,
       rotation: 0,
       opacity: 1,
       locked: false,
       visible: true,
       scaleX: 1,
       scaleY: 1,
-      points: [0, 0, 100, 0],
+      points: [0, 1, width, 1],
       stroke: "#6366f1",
-      strokeWidth: 4,
+      strokeWidth: 1.2,
       lineCap: "round",
       lineJoin: "round",
       dash: [],
@@ -523,15 +561,23 @@ export function useDesigner(
       ];
     }
 
+    // The presets are laid out for the chest, so they always land on the front piece.
+    const frontPanel = (templateRef?.current ? panelById(templateRef.current, "front") : null) ?? panelRef?.current ?? null;
     const readyElements = templateElements
       .filter((element): element is DesignElement => element !== null)
-      .map((element) => ({ ...element, panel: element.panel ?? viewRef.current }));
+      .map((element) => {
+        const placed = { ...element, panel: "front" as ShirtView };
+
+        return frontPanel ? legacyToMm(placed, frontPanel) : placed;
+      });
 
     if (readyElements.length > 0) {
-      pushHistory(readyElements);
-      setState((prev) => ({ ...prev, selectedId: readyElements[0]?.id ?? null }));
+      // Other pieces keep their artwork; only the front is replaced.
+      const kept = state.elements.filter((element) => (element.panel ?? "front") !== "front");
+      pushHistory([...kept, ...readyElements]);
+      setState((prev) => ({ ...prev, activeView: "front", selectedId: readyElements[0]?.id ?? null }));
     }
-  }, [pushHistory]);
+  }, [pushHistory, state.elements]);
 
   // ── Update Elements ──────────────────────────────────────────────────────
   const updateElement = useCallback(
@@ -711,7 +757,9 @@ export function useDesigner(
 
   const alignElement = useCallback(
     (id: string, alignment: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => {
-      const zone = DEFAULT_ZONE;
+      const zone = panelRef?.current
+        ? safeFrame(panelRef.current)
+        : { x: 12, y: 12, width: 200, height: 260 };
       const next = state.elements.map((el) => {
         if (el.id !== id) return el;
         const updated = { ...el };
@@ -752,22 +800,121 @@ export function useDesigner(
     [state.elements, pushHistory]
   );
 
+  /** Select the top layer on the current piece. */
   const selectAll = useCallback(() => {
-    if (state.elements.length > 0) {
-      setState((prev) => ({ ...prev, selectedId: prev.elements[prev.elements.length - 1]?.id ?? null }));
+    setState((prev) => {
+      const onPiece = prev.elements.filter((element) => elementOnPanel(element, prev.activeView));
+
+      return onPiece.length > 0 ? { ...prev, selectedId: onPiece[onPiece.length - 1].id } : prev;
+    });
+  }, []);
+
+  /** Tab / Shift+Tab through the layers on the current piece. */
+  const cycleSelection = useCallback((direction: 1 | -1) => {
+    setState((prev) => {
+      const onPiece = prev.elements.filter((element) => element.visible && elementOnPanel(element, prev.activeView));
+
+      if (onPiece.length === 0) {
+        return prev;
+      }
+
+      const index = onPiece.findIndex((element) => element.id === prev.selectedId);
+      const next = index === -1 ? (direction === 1 ? 0 : onPiece.length - 1) : (index + direction + onPiece.length) % onPiece.length;
+
+      return { ...prev, selectedId: onPiece[next].id };
+    });
+  }, []);
+
+  /** Put a copy of an element on another piece, optionally mirrored left to right (for sleeves). */
+  const copyToPanel = useCallback(
+    (id: string, targetId: ShirtView, mirror = false) => {
+      const element = state.elements.find((item) => item.id === id);
+      const template = templateRef?.current;
+      const target = template ? panelById(template, targetId) : null;
+
+      if (!element || !template || !target) {
+        return;
+      }
+
+      const sourcePanel = panelById(template, pieceIdOf(element)) ?? target;
+      const source = legacyToMm(element, sourcePanel);
+      const placed = clampIntoPanel(
+        {
+          ...source,
+          id: generateId(),
+          panel: targetId,
+          name: `${source.name} (${target.label})`,
+          x: mirror ? sourcePanel.widthMm - source.x - source.width : source.x,
+          rotation: mirror ? -(source.rotation || 0) : source.rotation,
+        },
+        target,
+      ) as DesignElement;
+
+      pushHistory([...state.elements, placed]);
+      setState((prev) => ({ ...prev, activeView: targetId, selectedId: placed.id }));
+    },
+    [state.elements, pushHistory, templateRef],
+  );
+
+  const clipboard = useRef<DesignElement | null>(null);
+
+  const copySelected = useCallback(() => {
+    const element = state.elements.find((item) => item.id === state.selectedId);
+
+    if (element) {
+      clipboard.current = element;
     }
-  }, [state.elements]);
+
+    return Boolean(element);
+  }, [state.elements, state.selectedId]);
+
+  const pasteClipboard = useCallback(() => {
+    const copied = clipboard.current;
+    const panel = panelRef?.current;
+
+    if (!copied || !panel) {
+      return false;
+    }
+
+    const template = templateRef?.current;
+    const sourcePanel = template ? panelById(template, pieceIdOf(copied)) ?? panel : panel;
+    const source = legacyToMm(copied, sourcePanel);
+    const placed = clampIntoPanel({ ...source, id: generateId(), panel: viewRef.current, name: `${source.name} copy`, x: source.x + 10, y: source.y + 10 }, panel) as DesignElement;
+
+    clipboard.current = placed;
+    pushHistory([...state.elements, placed]);
+    setState((prev) => ({ ...prev, selectedId: placed.id }));
+
+    return true;
+  }, [state.elements, pushHistory, panelRef, templateRef]);
+
+  /** Size an element to a named placement zone and centre it there. */
+  const placeInZone = useCallback(
+    (id: string, zone: PlacementZone) => {
+      const element = state.elements.find((item) => item.id === id);
+      const panel = panelRef?.current;
+
+      if (!element || !panel) {
+        return;
+      }
+
+      const normalised = legacyToMm(element, panel);
+      const fitted = fitIntoZone(normalised, zone);
+      pushHistory(state.elements.map((item) => (item.id === id ? ({ ...normalised, ...fitted, rotation: 0 } as DesignElement) : item)));
+    },
+    [state.elements, pushHistory, panelRef],
+  );
 
   const setZoom = useCallback((zoom: number) => {
-    setState((prev) => ({ ...prev, zoom: Math.max(0.25, Math.min(4, zoom)) }));
+    setState((prev) => ({ ...prev, zoom: Math.max(0.25, Math.min(6, zoom)) }));
   }, []);
 
   const zoomIn = useCallback(() => {
-    setState((prev) => ({ ...prev, zoom: Math.min(4, prev.zoom + 0.15) }));
+    setState((prev) => ({ ...prev, zoom: Math.min(6, prev.zoom * 1.2) }));
   }, []);
 
   const zoomOut = useCallback(() => {
-    setState((prev) => ({ ...prev, zoom: Math.max(0.25, prev.zoom - 0.15) }));
+    setState((prev) => ({ ...prev, zoom: Math.max(0.25, prev.zoom / 1.2) }));
   }, []);
 
   const fitToCanvas = useCallback(() => {
@@ -791,6 +938,22 @@ export function useDesigner(
     },
     [state.elements]
   );
+
+  const migrateElements = useCallback((template: GarmentTemplate) => {
+    setState((prev) => {
+      if (prev.elements.every((element) => element.units === "mm")) {
+        return prev;
+      }
+
+      const convert = (list: DesignElement[]) => toMillimetres(list, template);
+
+      return {
+        ...prev,
+        elements: convert(prev.elements),
+        history: prev.history.map(convert),
+      };
+    });
+  }, []);
 
   const updateLive3dTexture = useCallback((dataUrl: string) => {
     setState((prev) => ({ ...prev, live3dDataUrl: dataUrl }));
@@ -845,6 +1008,11 @@ export function useDesigner(
     alignElement,
     nudgeElement,
     selectAll,
+    cycleSelection,
+    copyToPanel,
+    copySelected,
+    pasteClipboard,
+    placeInZone,
     setZoom,
     zoomIn,
     zoomOut,
@@ -852,6 +1020,7 @@ export function useDesigner(
     toggleGrid,
     toggleSnap,
     updateLive3dTexture,
+    migrateElements,
     undo,
     redo,
     exportToDataURL,

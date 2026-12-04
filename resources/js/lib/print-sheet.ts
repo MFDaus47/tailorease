@@ -18,6 +18,13 @@ export function sleeveAspect(atlas: string | null): number {
     return (atlas && sleeveAspects.get(atlas)) || 2;
 }
 
+/** Records the sleeve width-to-height for an atlas built outside `composeSheetPreview`. */
+export function rememberSleeveAspect(atlas: string, aspect: number): void {
+    if (atlas && aspect > 0) {
+        sleeveAspects.set(atlas, aspect);
+    }
+}
+
 /**
  * A sublimation file is separate pieces, sometimes on later pages. Tall panels are the
  * body. A sleeve is recognised by the domed shoulder cap inside its cut line, whichever

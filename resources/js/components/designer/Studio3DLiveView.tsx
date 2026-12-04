@@ -13,6 +13,7 @@ interface Studio3DLiveViewProps {
   productType?: ProductType;
   modelPath?: string | null;
   trimColor?: string;
+  collarUrl?: string | null;
   height?: string;
   className?: string;
 }
@@ -23,6 +24,7 @@ export default function Studio3DLiveView({
   productType = "tshirt",
   modelPath = null,
   trimColor = "#ffffff",
+  collarUrl = null,
   height = "100%",
   className = "",
 }: Studio3DLiveViewProps) {
@@ -93,7 +95,16 @@ export default function Studio3DLiveView({
           <directionalLight position={[2, 5, 3]} intensity={2.2} castShadow />
           <directionalLight position={[-2, -3, -2]} intensity={0.6} />
 
-          <ShirtModel color={color} rotation={0} designUrl={designUrl} modelPath={modelPath} trimColor={trimColor} />
+          <ShirtModel
+            color={color}
+            rotation={0}
+            designUrl={designUrl}
+            modelPath={modelPath}
+            trimColor={trimColor}
+            collarUrl={collarUrl}
+            layout={designUrl ? "sheet" : "full"}
+            mapSleeves={Boolean(designUrl)}
+          />
 
           <Environment preset={envPreset} />
           <OrbitControls makeDefault enableZoom maxPolarAngle={Math.PI / 1.7} minPolarAngle={Math.PI / 4} />

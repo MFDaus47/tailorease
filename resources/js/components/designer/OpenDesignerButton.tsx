@@ -1,4 +1,6 @@
 import { router } from "@inertiajs/react";
+import { Loader2, PenTool } from "lucide-react";
+import { useState } from "react";
 
 interface OpenDesignerButtonProps {
   orderId?: string;
@@ -7,7 +9,21 @@ interface OpenDesignerButtonProps {
   /** Product GLB to preview in the designer's 3D view. */
   modelPath?: string | null;
   rasterUrl?: string | null;
+  /** Where the designer sends the customer after Save. The server keeps only local paths. */
+  returnTo?: string;
+  label?: string;
+  variant?: "primary" | "outline";
+  disabled?: boolean;
+  /** Runs before the visit, for example to keep the unfinished form. A failure never blocks the visit. */
+  onBeforeOpen?: () => void | Promise<void>;
 }
+
+const VARIANTS = {
+  primary:
+    "bg-primary text-primary-foreground shadow-sm hover:bg-indigo-700 border border-transparent",
+  outline:
+    "bg-card text-foreground border border-border hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700",
+} as const;
 
 export default function OpenDesignerButton({
   orderId,
@@ -15,11 +31,30 @@ export default function OpenDesignerButton({
   campaignName = "Campaign",
   modelPath,
   rasterUrl,
+  returnTo,
+  label,
+  variant = "primary",
+  disabled = false,
+  onBeforeOpen,
 }: OpenDesignerButtonProps) {
-  const handleOpenDesigner = () => {
+  const [opening, setOpening] = useState(false);
+
+  const handleOpenDesigner = async () => {
+    if (opening || disabled) {
+      return;
+    }
+
+    setOpening(true);
+
+    try {
+      await onBeforeOpen?.();
+    } catch {
+      // The draft is a convenience. Opening the designer matters more.
+    }
+
     const params = new URLSearchParams({
       campaign: campaignName,
-      return: window.location.pathname + window.location.search,
+      return: returnTo ?? window.location.pathname + window.location.search,
     });
 
     if (orderId) {
@@ -38,25 +73,21 @@ export default function OpenDesignerButton({
       params.set("raster", rasterUrl);
     }
 
-    router.visit(`/designer?${params.toString()}`);
+    router.visit(`/designer?${params.toString()}`, {
+      onError: () => setOpening(false),
+      onCancel: () => setOpening(false),
+    });
   };
 
   return (
-    <div className="open-designer-wrapper">
-      <button
-        type="button"
-        className="open-designer-btn"
-        onClick={handleOpenDesigner}
-        aria-label="Open apparel designer"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M12 19l7-7 3 3-7 7-3-3z" />
-          <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-          <path d="M2 2l7.586 7.586" />
-          <circle cx="11" cy="11" r="2" />
-        </svg>
-        {designId ? "Edit design" : "Open designer"}
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={handleOpenDesigner}
+      disabled={disabled || opening}
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]}`}
+    >
+      {opening ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <PenTool size={16} aria-hidden="true" />}
+      {opening ? "Opening designer…" : (label ?? (designId ? "Edit design" : "Open designer"))}
+    </button>
   );
 }

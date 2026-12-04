@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from "react";
-import type { ShirtView, ViewMode, ProductType } from "../../types/designer";
-import { PANEL_VIEWS } from "../../lib/production-doc";
+import type { ViewMode, ProductType } from "../../types/designer";
 
 interface TopbarProps {
   campaignName: string;
-  activeView: ShirtView;
+  /** Set when the order fixed the garment. The type switcher is replaced by this name. */
+  garmentLabel?: string | null;
   viewMode: ViewMode;
   productType: ProductType;
   elementCount: number;
@@ -14,7 +14,6 @@ interface TopbarProps {
   showGrid: boolean;
   snapEnabled: boolean;
   onBack: () => void;
-  onViewChange: (view: ShirtView) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onProductTypeChange: (product: ProductType) => void;
   onUndo: () => void;
@@ -34,7 +33,7 @@ interface TopbarProps {
 
 export default function Topbar({
   campaignName,
-  activeView,
+  garmentLabel = null,
   viewMode,
   productType,
   elementCount,
@@ -44,7 +43,6 @@ export default function Topbar({
   showGrid,
   snapEnabled,
   onBack,
-  onViewChange,
   onViewModeChange,
   onProductTypeChange,
   onUndo,
@@ -150,34 +148,28 @@ export default function Topbar({
           </button>
         </div>
 
-        {/* Product Type Switcher */}
-        <select
-          value={productType}
-          onChange={(e: any) => onProductTypeChange(e.target.value)}
-          className="bg-slate-900 text-xs font-bold text-slate-200 border border-slate-800 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer hover:border-indigo-500/40"
-        >
-          <option value="tshirt">👕 Crewneck T-Shirt</option>
-          <option value="hoodie">🧥 Premium Hoodie</option>
-          <option value="polo">👔 Polo Shirt</option>
-          <option value="jersey">🎽 Athletic Jersey</option>
-        </select>
+        {/* Product Type Switcher. An order fixes the garment, so it shows the product instead of a switch that does nothing. */}
+        {garmentLabel ? (
+          <div
+            className="bg-slate-900 text-xs font-bold text-slate-200 border border-slate-800 rounded-lg px-2.5 py-1.5 max-w-[11rem] truncate"
+            title={`${garmentLabel} is the garment on your order`}
+          >
+            {garmentLabel}
+          </div>
+        ) : (
+          <select
+            value={productType}
+            onChange={(e: any) => onProductTypeChange(e.target.value)}
+            className="bg-slate-900 text-xs font-bold text-slate-200 border border-slate-800 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer hover:border-indigo-500/40"
+          >
+            <option value="tshirt">👕 Crewneck T-Shirt</option>
+            <option value="hoodie">🧥 Premium Hoodie</option>
+            <option value="polo">👔 Polo Shirt</option>
+            <option value="jersey">🎽 Athletic Jersey</option>
+          </select>
+        )}
 
         <div className="topbar-divider" aria-hidden="true" />
-
-        {/* Shirt View Toggle (Front / Back) */}
-        {viewMode !== "3d" && (
-          <div className="view-toggle flex flex-wrap" role="group" aria-label="Pattern panel">
-            {PANEL_VIEWS.map((panel) => (
-              <button
-                key={panel.id}
-                className={`view-toggle-btn ${activeView === panel.id ? "view-toggle-btn--active" : ""}`}
-                onClick={() => onViewChange(panel.id)}
-              >
-                {panel.label}
-              </button>
-            ))}
-          </div>
-        )}
 
         {/* Undo / Redo */}
         <button

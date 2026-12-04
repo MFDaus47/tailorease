@@ -50,8 +50,8 @@ interface Props {
     /** Solid color for collar, placket, and buttons. Defaults to white. */
     trimColor?: string;
     /**
-     * `sheet` splits an uploaded front-left / back-right image into the UV atlas.
-     * `full` uses the image as-is (the designer stage export).
+     * `sheet` is a front-left / back-right / sleeves-below atlas, from an upload or the designer.
+     * `full` uses the image as-is on the model's own UVs.
      */
     layout?: PrintLayout;
     /** Live sheet fit. Omitted values match the order form: crop on, scale 1, no offset. */

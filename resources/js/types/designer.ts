@@ -26,6 +26,8 @@ export interface BaseElement {
   scaleY: number;
   /** Which pattern panel this element belongs to. Older designs omit it and stay on the body. */
   panel?: ShirtView;
+  /** `mm` positions are on the pattern piece. Older designs omit it and use the old stage pixels. */
+  units?: "mm";
 }
 
 export interface TextElement extends BaseElement {

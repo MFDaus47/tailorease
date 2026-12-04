@@ -241,6 +241,20 @@ export default function LeftSidebar({
                   <span>Triangle</span>
                 </button>
 
+                <button className="tool-btn" onClick={() => onAddShape("diamond")} title="Add diamond shape">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <polygon points="12 2 22 12 12 22 2 12"/>
+                  </svg>
+                  <span>Diamond</span>
+                </button>
+
+                <button className="tool-btn" onClick={() => onAddShape("hexagon")} title="Add hexagon shape">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                    <polygon points="7 3 17 3 22 12 17 21 7 21 2 12"/>
+                  </svg>
+                  <span>Hexagon</span>
+                </button>
+
                 {onAddLine && (
                   <button className="tool-btn" onClick={onAddLine} title="Add line">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

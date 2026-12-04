@@ -51,10 +51,8 @@ export default function TextEffectsPanel({ element, onUpdate }: TextEffectsPanel
         <span className="text-xs font-medium text-slate-400">Uppercase</span>
         <button
           onClick={() =>
-            onUpdate(el.id, {
-              textTransform: el.textTransform === "uppercase" ? "none" : "uppercase",
-              text: el.textTransform === "uppercase" ? el.text.toLowerCase() : el.text.toUpperCase(),
-            })
+            // Only the display changes; the typed text keeps its own capitals.
+            onUpdate(el.id, { textTransform: el.textTransform === "uppercase" ? "none" : "uppercase" })
           }
           className={`px-3 py-1 rounded text-xs font-bold transition-all ${
             el.textTransform === "uppercase"
@@ -78,7 +76,7 @@ export default function TextEffectsPanel({ element, onUpdate }: TextEffectsPanel
               className="w-5 h-5 rounded border border-slate-700 bg-slate-900 cursor-pointer"
             />
             <span className="text-xs font-semibold text-slate-300 w-6 text-right">
-              {el.strokeWidth || 0}px
+              {el.strokeWidth || 0} mm
             </span>
           </div>
         </div>
@@ -100,12 +98,12 @@ export default function TextEffectsPanel({ element, onUpdate }: TextEffectsPanel
           <div className="flex items-center gap-2">
             <input
               type="color"
-              value={el.shadowColor || "#000000"}
+              value={/^#[0-9a-f]{6}$/i.test(el.shadowColor || "") ? (el.shadowColor as string) : "#000000"}
               onChange={(e) => onUpdate(el.id, { shadowColor: e.target.value })}
               className="w-5 h-5 rounded border border-slate-700 bg-slate-900 cursor-pointer"
             />
             <span className="text-xs font-semibold text-slate-300 w-6 text-right">
-              {el.shadowBlur || 0}
+              {el.shadowBlur || 0} mm
             </span>
           </div>
         </div>

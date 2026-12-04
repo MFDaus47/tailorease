@@ -1,13 +1,18 @@
 import { ATLAS_SIZE, type PixelRect } from "@/components/apparel/ShirtModel";
+import { fontStack } from "@/lib/designer-fonts";
+import { layoutText, pivotOf, shapePolygon, type Box } from "@/lib/element-render";
 import { panelById, panelFit, type GarmentTemplate, type Panel, type PanelRect } from "@/lib/garment-template";
+import { elementBoxMm, lengthMm, PRINT_ZONE } from "@/lib/legacy-units";
+import { legacyToMm } from "@/lib/panel-space";
 import { elementOnPanel, placementOf, toSheetEdit, type ProductionDesign } from "@/lib/production-doc";
 import { renderSheet } from "@/lib/sheet-paint";
 import type { Placement, SheetEdit } from "@/lib/sheet-edit";
-import type { DesignElement, ShapeElement, TextElement } from "@/types/designer";
+import type { DesignElement, LineElement, ShapeElement, StickerElement, TextElement } from "@/types/designer";
+
+export { elementBoxMm, lengthMm, PRINT_ZONE };
 
 const EXPORT_SIZES = [2048, 1536, 1024];
 const MAX_BYTES = 18 * 1024 * 1024;
-const ZONE = { x: 110, y: 80, width: 180, height: 220 };
 
 const PRINT_NOTE =
     "Panels are a nominal size M pattern at 100% millimetre scale. Print the whole panel, including the colour outside the black outline: that is the bleed. Cut on the black outline. Red is the outer edge of the sheet. Blue is the safe inset. The back panel is stored as printed; the mockup mirrors it onto the garment. When a vector file was uploaded, that file is the authoritative production art and this layout is the placement reference.";
@@ -256,24 +261,41 @@ function panelSvg(slot: Slot & { markup?: string; x?: number; y?: number }, x: n
 }
 
 function panelMarkup(panel: Panel, elements: DesignElement[], shirtColor: string): string {
-    const shapes = elements.map((element) => elementMarkup(element, panel)).join("");
+    const shapes = elements.map((element) => elementMarkup(legacyToMm(element, panel), panel)).join("");
 
     return `<rect x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" fill="${escapeXml(shirtColor)}" />${shapes}`;
 }
 
-function elementMarkup(element: DesignElement, panel: Panel): string {
-    const box = mapBox(element, panel);
-    const turn = element.rotation
-        ? ` transform="rotate(${element.rotation} ${box.x + box.width / 2} ${box.y + box.height / 2})"`
-        : "";
-    const opacity = element.opacity < 1 ? ` opacity="${element.opacity}"` : "";
+let shadowCounter = 0;
+
+/** SVG for one millimetre element. It pivots, flips, and wraps exactly like the editor does. */
+function elementMarkup(source: DesignElement, _panel: Panel): string {
+    // A text box is as tall as its wrapped lines, whatever height was saved with it.
+    const element = source.type === "text" ? { ...source, height: layoutText(source).height } : source;
+    const box: Box = { x: element.x, y: element.y, width: element.width, height: element.height };
+    const pivot = pivotOf(element, box);
+    const parts: string[] = [];
+
+    if (element.rotation) {
+        parts.push(`rotate(${n(element.rotation)} ${n(pivot.x)} ${n(pivot.y)})`);
+    }
+
+    const flipX = element.scaleX || 1;
+    const flipY = element.scaleY || 1;
+
+    if (flipX !== 1 || flipY !== 1) {
+        parts.push(`translate(${n(pivot.x)} ${n(pivot.y)}) scale(${n(flipX)} ${n(flipY)}) translate(${n(-pivot.x)} ${n(-pivot.y)})`);
+    }
+
+    const turn = parts.length > 0 ? ` transform="${parts.join(" ")}"` : "";
+    const opacity = element.opacity < 1 ? ` opacity="${n(element.opacity)}"` : "";
 
     if (element.type === "text") {
-        return textMarkup(element, box, turn, opacity, panel);
+        return textMarkup(element, box, turn, opacity);
     }
 
     if (element.type === "image" && isEmbeddable(element.src)) {
-        return `<image href="${escapeXml(element.src)}" xlink:href="${escapeXml(element.src)}" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"${turn}${opacity} />`;
+        return `<image href="${escapeXml(element.src)}" xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
     }
 
     if (element.type === "shape") {
@@ -281,85 +303,82 @@ function elementMarkup(element: DesignElement, panel: Panel): string {
     }
 
     if (element.type === "line") {
-        const innerW = panel.widthMm - panel.safeMm * 2;
-        const innerH = panel.heightMm - panel.safeMm * 2;
-        const points = element.points
-            .map((value, index) => {
-                const mapped = index % 2 === 0
-                    ? box.x + (value / ZONE.width) * innerW
-                    : box.y + (value / ZONE.height) * innerH;
-
-                return n(mapped);
-            })
-            .join(" ");
-
-        return `<polyline points="${points}" fill="none" stroke="${escapeXml(element.stroke)}" stroke-width="${n((element.strokeWidth / ZONE.height) * innerH)}"${turn}${opacity} />`;
+        return lineMarkup(element, box, turn, opacity);
     }
 
     if (element.type === "sticker" && element.svg.includes("<svg")) {
-        const svg = element.svg.replace(/<\?xml[^>]*>/g, "");
-
-        return `<svg x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"${turn}${opacity}>${svg}</svg>`;
+        return stickerMarkup(element, box, turn, opacity);
     }
 
     return "";
 }
 
-function textMarkup(
-    element: TextElement,
-    box: { x: number; y: number; width: number; height: number },
-    turn: string,
-    opacity: string,
-    panel: Panel,
-): string {
-    const innerH = panel.heightMm - panel.safeMm * 2;
-    const fontSize = Math.max(1, (element.fontSize / ZONE.height) * innerH);
-    const anchor = element.align === "left" ? "start" : element.align === "right" ? "end" : "middle";
-    const x = element.align === "left" ? box.x : element.align === "right" ? box.x + box.width : box.x + box.width / 2;
-    const text = element.textTransform === "uppercase"
-        ? element.text.toUpperCase()
-        : element.textTransform === "lowercase"
-            ? element.text.toLowerCase()
-            : element.text;
-    const weight = element.fontWeight === "bold" ? ` font-weight="700"` : "";
-    const style = element.fontStyle === "italic" ? ` font-style="italic"` : "";
+function stickerMarkup(element: StickerElement, box: Box, turn: string, opacity: string): string {
+    const svg = element.svg.replace(/<\?xml[^>]*>/g, "");
 
-    return `<text x="${n(x)}" y="${n(box.y + fontSize)}" font-size="${n(fontSize)}" font-family="sans-serif" text-anchor="${anchor}" fill="${escapeXml(element.fill)}"${weight}${style}${turn}${opacity}>${escapeXml(text)}</text>`;
+    return `<svg x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity}>${svg}</svg>`;
 }
 
-function shapeMarkup(element: ShapeElement, box: { x: number; y: number; width: number; height: number }, turn: string, opacity: string): string {
-    const fill = escapeXml(element.fill || "none");
-    const stroke = element.strokeWidth > 0 ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${element.strokeWidth}"` : "";
+function lineMarkup(element: LineElement, box: Box, turn: string, opacity: string): string {
+    const source = element.points?.length ? element.points : [0, 0, box.width, 0];
+    const points = source.map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value)).join(" ");
+    const dash = element.dash?.length ? ` stroke-dasharray="${element.dash.map(n).join(" ")}"` : "";
+
+    return `<polyline points="${points}" fill="none" stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linecap="${element.lineCap || "round"}" stroke-linejoin="${element.lineJoin || "round"}"${dash}${turn}${opacity} />`;
+}
+
+function textMarkup(element: TextElement, box: Box, turn: string, opacity: string): string {
+    const layout = layoutText(element, box.width);
+    const anchor = element.align === "left" ? "start" : element.align === "right" ? "end" : "middle";
+    const x = element.align === "left" ? box.x : element.align === "right" ? box.x + box.width : box.x + box.width / 2;
+    const weight = element.fontWeight === "bold" ? ` font-weight="700"` : "";
+    const style = element.fontStyle === "italic" ? ` font-style="italic"` : "";
+    const decoration = element.textDecoration === "underline" ? ` text-decoration="underline"` : "";
+    const spacing = element.letterSpacing ? ` letter-spacing="${n(element.letterSpacing)}"` : "";
+    const stroke = element.stroke && (element.strokeWidth || 0) > 0
+        ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth || 0)}" stroke-linejoin="round" paint-order="stroke fill"`
+        : "";
+    let filter = "";
+    let defs = "";
+
+    if (element.shadowBlur && element.shadowBlur > 0) {
+        shadowCounter += 1;
+        const id = `shadow-${shadowCounter}`;
+        defs = `<defs><filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(element.shadowBlur / 2)}" /><feOffset dx="${n(element.shadowOffsetX || 0)}" dy="${n(element.shadowOffsetY || 0)}" result="blur" /><feFlood flood-color="${escapeXml(element.shadowColor || "#000000")}" /><feComposite in2="blur" operator="in" /><feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs>`;
+        filter = ` filter="url(#${id})"`;
+    }
+
+    const lines = layout.lines
+        .map((line, index) => {
+            const y = box.y + (index + 0.5) * layout.lineHeight + layout.baselineShift;
+
+            return `<tspan x="${n(x)}" y="${n(y)}">${escapeXml(line) || "&#160;"}</tspan>`;
+        })
+        .join("");
+
+    return `${defs}<text font-size="${n(layout.fontSize)}" font-family="${escapeXml(fontStack(element.fontFamily))}" text-anchor="${anchor}" fill="${escapeXml(element.fill)}"${weight}${style}${decoration}${spacing}${stroke}${filter}${turn}${opacity} xml:space="preserve">${lines}</text>`;
+}
+
+function shapeMarkup(element: ShapeElement, box: Box, turn: string, opacity: string): string {
+    const fill = escapeXml(element.fill && element.fill !== "transparent" ? element.fill : "none");
+    const stroke = element.strokeWidth > 0 && element.stroke ? ` stroke="${escapeXml(element.stroke)}" stroke-width="${n(element.strokeWidth)}" stroke-linejoin="round"` : "";
 
     if (element.shapeType === "circle") {
         return `<ellipse cx="${n(box.x + box.width / 2)}" cy="${n(box.y + box.height / 2)}" rx="${n(box.width / 2)}" ry="${n(box.height / 2)}" fill="${fill}"${stroke}${turn}${opacity} />`;
     }
 
-    if (element.shapeType === "triangle") {
-        const points = `${n(box.x + box.width / 2)},${n(box.y)} ${n(box.x + box.width)},${n(box.y + box.height)} ${n(box.x)},${n(box.y + box.height)}`;
+    const polygon = shapePolygon(element.shapeType, box.width, box.height);
+
+    if (polygon) {
+        const points = polygon.map((value, index) => n((index % 2 === 0 ? box.x : box.y) + value)).join(" ");
 
         return `<polygon points="${points}" fill="${fill}"${stroke}${turn}${opacity} />`;
     }
 
-    if (element.shapeType === "diamond") {
-        const points = `${n(box.x + box.width / 2)},${n(box.y)} ${n(box.x + box.width)},${n(box.y + box.height / 2)} ${n(box.x + box.width / 2)},${n(box.y + box.height)} ${n(box.x)},${n(box.y + box.height / 2)}`;
+    const radius = Math.max(0, Math.min(element.cornerRadius ?? 0, box.width / 2, box.height / 2));
+    const round = radius > 0 ? ` rx="${n(radius)}" ry="${n(radius)}"` : "";
 
-        return `<polygon points="${points}" fill="${fill}"${stroke}${turn}${opacity} />`;
-    }
-
-    return `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" fill="${fill}"${stroke}${turn}${opacity} />`;
-}
-
-function mapBox(element: DesignElement, panel: Panel): { x: number; y: number; width: number; height: number } {
-    const innerW = panel.widthMm - panel.safeMm * 2;
-    const innerH = panel.heightMm - panel.safeMm * 2;
-
-    return {
-        x: panel.safeMm + ((element.x - ZONE.x) / ZONE.width) * innerW,
-        y: panel.safeMm + ((element.y - ZONE.y) / ZONE.height) * innerH,
-        width: (element.width / ZONE.width) * innerW,
-        height: (element.height / ZONE.height) * innerH,
-    };
+    return `<rect x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}"${round} fill="${fill}"${stroke}${turn}${opacity} />`;
 }
 
 function cropDataUrl(source: HTMLCanvasElement, rect: PanelRect): string {
