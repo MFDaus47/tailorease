@@ -292,7 +292,7 @@ Product (1) ──< (N) Order
 ### Form Requests
 
 #### StoreOrderRequest
-Validates order creation/update:
+Validates order creation/update. `OrderController::payload()` then stores only the keys in `STORED_FIELDS` and, inside `items`, only `product_id`, `product_name`, `sizes`, `total_quantity`, `base_price`, `subtotal`. A `design_id` must belong to the signed-in customer (403 otherwise), also when a file is uploaded with it. `has_design` is derived from the stored design paths and panels.
 - `product_id` — nullable string
 - `product_name` — required string, max 255
 - `sizes` — required array, min 1
@@ -302,7 +302,7 @@ Validates order creation/update:
 - `remaining_balance` — nullable numeric, min 0
 - `due_date` — required date, after today
 - `notes` — nullable string
-- `has_design` — boolean
+- `has_design` — boolean, accepted but ignored: the server sets it from the stored design paths
 - `design_file` — nullable file, max 300MB. For a sheet image this is the painted frame
 - `design_source` — nullable file, max 300MB, the original picture or the raster used to place a vector
 - `design_print`, `design_front`, `design_back` — nullable files, max 300MB. The layout SVG and the front and back cut PNGs
@@ -315,7 +315,7 @@ Validates order creation/update:
 - `sheet_removed` — nullable boolean. Clears the stored design files when the picture is removed
 - `clear_sheet` — nullable boolean. With a new `design_file`, drops a previously generated layout without removing the new file
 - `vector_removed` — nullable boolean. Clears only the uploaded vector
-- `design_file_path` — nullable string
+- `design_file_path` — not accepted. The preview path comes only from an uploaded `design_file` or from the customer's own design (`design_id`)
 - `items` — nullable array (multi-product)
 - `items.*.product_id` — nullable string
 - `items.*.product_name` — required_with:items

@@ -14,12 +14,30 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class OrderController extends Controller
 {
+    /** The order columns a request may set, directly or through a design it owns. */
+    private const STORED_FIELDS = [
+        'product_id', 'product_name', 'order_name', 'sizes', 'total_quantity', 'total', 'deposit',
+        'remaining_balance', 'due_date', 'notes', 'design_id', 'design_file_path', 'design_source_path',
+        'design_print_path', 'design_front_path', 'design_back_path', 'design_edit', 'design_doc',
+        'design_model_path', 'design_vector_path', 'design_vector_raster_path', 'design_vector_pages',
+        'design_layout_svg_path', 'design_panels',
+    ];
+
+    private const STORED_ITEM_FIELDS = ['product_id', 'product_name', 'sizes', 'total_quantity', 'base_price', 'subtotal'];
+
+    /** Any of these set means the order carries artwork. */
+    private const DESIGN_PATH_FIELDS = [
+        'design_id', 'design_file_path', 'design_source_path', 'design_print_path', 'design_front_path',
+        'design_back_path', 'design_vector_path', 'design_layout_svg_path',
+    ];
+
     public function dashboard(Request $request): RedirectResponse|Response
     {
         $user = $request->user();
@@ -268,7 +286,7 @@ class OrderController extends Controller
             'clear_sheet',
             'vector_removed',
         ]);
-        $validated['has_design'] = (bool) ($validated['has_design'] ?? false);
+        $this->authorizeDesign($request, $validated);
         $validated['order_name'] = filled($validated['order_name'] ?? null)
             ? trim((string) $validated['order_name'])
             : null;
@@ -336,10 +354,53 @@ class OrderController extends Controller
             $this->keepSheet($validated, $existing);
             $validated['design_file_path'] = $existing->design_file_path;
             $validated['design_id'] = $existing->design_id;
-            $validated['has_design'] = (bool) $existing->has_design;
         }
 
-        return $validated;
+        return $this->stored($validated, $existing);
+    }
+
+    /**
+     * An order may only point at a design its customer owns.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function authorizeDesign(Request $request, array &$validated): void
+    {
+        if (! filled($validated['design_id'] ?? null)) {
+            $validated['design_id'] = null;
+
+            return;
+        }
+
+        $design = Design::query()->find($validated['design_id']);
+        abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
+    }
+
+    /**
+     * Only these keys ever reach the database, and only in this shape. File paths come from
+     * files this server stored or from the customer's own design, never from the request.
+     * `has_design` follows from those paths instead of from a flag the client sends.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function stored(array $validated, ?Order $existing): array
+    {
+        $stored = Arr::only($validated, self::STORED_FIELDS);
+
+        if (is_array($validated['items'] ?? null)) {
+            $stored['items'] = array_map(
+                fn ($item) => Arr::only((array) $item, self::STORED_ITEM_FIELDS),
+                array_values($validated['items']),
+            );
+        }
+
+        $current = fn (string $key) => array_key_exists($key, $validated) ? $validated[$key] : $existing?->{$key};
+        $hasPanels = collect((array) $current('design_panels'))->isNotEmpty();
+
+        $stored['has_design'] = $hasPanels || collect(self::DESIGN_PATH_FIELDS)->contains(fn (string $key) => filled($current($key)));
+
+        return $stored;
     }
 
     /**

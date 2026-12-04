@@ -45,7 +45,6 @@ class StoreOrderRequest extends FormRequest
             'design_front' => 'nullable|file|max:307200',
             'design_back' => 'nullable|file|max:307200',
             'design_vector' => 'nullable|file|max:307200',
-            'design_file_path' => 'nullable|string',
             'design_edit' => 'nullable|string|max:200000',
             'design_doc' => 'nullable|string|max:200000',
             'design_panel_labels' => 'nullable|string|max:20000',
