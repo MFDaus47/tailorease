@@ -1,4 +1,5 @@
-import { ATLAS_SIZE, measureSheet, type PixelRect } from "@/components/apparel/ShirtModel";
+import { ATLAS_SIZE, measureSheet  } from "@/components/apparel/ShirtModel";
+import type {PixelRect} from "@/components/apparel/ShirtModel";
 import { paintWarpedHalf } from "@/lib/image-warp";
 import type { Placement, SheetEdit } from "@/lib/sheet-edit";
 

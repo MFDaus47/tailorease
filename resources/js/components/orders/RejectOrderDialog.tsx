@@ -29,7 +29,11 @@ export default function RejectOrderDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+        <Dialog open={open} onOpenChange={(next) => {
+ if (!next) {
+close();
+} 
+}}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>Reject order</DialogTitle>

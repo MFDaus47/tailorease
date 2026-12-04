@@ -1,12 +1,16 @@
-import { ATLAS_SIZE, type PixelRect } from "@/components/apparel/ShirtModel";
+import { ATLAS_SIZE  } from "@/components/apparel/ShirtModel";
+import type {PixelRect} from "@/components/apparel/ShirtModel";
 import { fontStack } from "@/lib/designer-fonts";
-import { layoutText, pivotOf, shapePolygon, type Box } from "@/lib/element-render";
-import { panelById, panelFit, type GarmentTemplate, type Panel, type PanelRect } from "@/lib/garment-template";
+import { layoutText, pivotOf, shapePolygon  } from "@/lib/element-render";
+import type {Box} from "@/lib/element-render";
+import { panelById, panelFit    } from "@/lib/garment-template";
+import type {GarmentTemplate, Panel, PanelRect} from "@/lib/garment-template";
 import { elementBoxMm, lengthMm, PRINT_ZONE } from "@/lib/legacy-units";
 import { legacyToMm } from "@/lib/panel-space";
-import { elementOnPanel, placementOf, toSheetEdit, type ProductionDesign } from "@/lib/production-doc";
-import { renderSheet } from "@/lib/sheet-paint";
+import { elementOnPanel, placementOf, toSheetEdit  } from "@/lib/production-doc";
+import type {ProductionDesign} from "@/lib/production-doc";
 import type { Placement, SheetEdit } from "@/lib/sheet-edit";
+import { renderSheet } from "@/lib/sheet-paint";
 import type { DesignElement, LineElement, ShapeElement, StickerElement, TextElement } from "@/types/designer";
 
 export { elementBoxMm, lengthMm, PRINT_ZONE };

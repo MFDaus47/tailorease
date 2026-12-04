@@ -1,25 +1,27 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useCallback, useMemo, useState, useRef } from "react";
-import DesignCanvas from "../components/designer/DesignCanvas";
-import LeftSidebar from "../components/designer/LeftSidebar";
-import RightSidebar from "../components/designer/RightSidebar";
-import Topbar from "../components/designer/Topbar";
+import type { LibrarySticker } from "../components/designer/AssetLibrary";
 import CanvasToolbar from "../components/designer/CanvasToolbar";
-import Studio3DLiveView from "../components/designer/Studio3DLiveView";
-import StudioShowcaseModal from "../components/designer/StudioShowcaseModal";
+import DesignCanvas from "../components/designer/DesignCanvas";
+import KeyboardShortcutsPanel from "../components/designer/KeyboardShortcutsPanel";
+import LeftSidebar from "../components/designer/LeftSidebar";
 import MultiSidePreviewDock from "../components/designer/MultiSidePreviewDock";
 import PreflightInspectorModal from "../components/designer/PreflightInspectorModal";
-import KeyboardShortcutsPanel from "../components/designer/KeyboardShortcutsPanel";
-import { useDesigner, type StickerRecord } from "../hooks/use-designer";
+import RightSidebar from "../components/designer/RightSidebar";
+import Studio3DLiveView from "../components/designer/Studio3DLiveView";
+import StudioShowcaseModal from "../components/designer/StudioShowcaseModal";
+import Topbar from "../components/designer/Topbar";
+import { useDesigner  } from "../hooks/use-designer";
+import type {StickerRecord} from "../hooks/use-designer";
 import { composeDesignerPreview } from "../lib/designer-atlas";
 import { ensureFonts, textFamilies } from "../lib/designer-fonts";
+import { loadGarmentTemplate, modelForProduct, productTypeForModel    } from "../lib/garment-template";
+import type {GarmentTemplate, Panel, PanelId} from "../lib/garment-template";
 import { pieceIdOf } from "../lib/panel-space";
 import { zonesFor } from "../lib/placement-zones";
-import { loadGarmentTemplate, modelForProduct, productTypeForModel, type GarmentTemplate, type Panel, type PanelId } from "../lib/garment-template";
 import { designFromElements, elementOnPanel, PANEL_VIEWS } from "../lib/production-doc";
 import { buildElementLayoutSvg } from "../lib/production-export";
 import type { DesignElement, ProductType } from "../types/designer";
-import type { LibrarySticker } from "../components/designer/AssetLibrary";
 import "../../css/designer.css";
 
 interface DesignerPageProps {
@@ -242,6 +244,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     const timer = setTimeout(() => {
       sync3dTexture();
     }, 200);
+
     return () => clearTimeout(timer);
   }, [sync3dTexture]);
 
@@ -262,6 +265,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
       if (!isInput && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
+
         if (e.shiftKey) {
           redo();
         } else {
@@ -322,6 +326,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
       }
     };
     window.addEventListener("keydown", handler);
+
     return () => window.removeEventListener("keydown", handler);
   }, [
     undo,

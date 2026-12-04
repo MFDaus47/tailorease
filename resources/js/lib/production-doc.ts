@@ -1,5 +1,6 @@
 import type { PanelId } from "@/lib/garment-template";
-import { REST_PLACEMENT, type CurvePush, type Placement, type SheetEdit } from "@/lib/sheet-edit";
+import { REST_PLACEMENT    } from "@/lib/sheet-edit";
+import type {CurvePush, Placement, SheetEdit} from "@/lib/sheet-edit";
 import type { DesignElement, ShirtView } from "@/types/designer";
 
 export type { PanelId };

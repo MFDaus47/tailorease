@@ -1,10 +1,16 @@
-import { Component, useEffect, useImperativeHandle, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { Component, useEffect, useImperativeHandle, useRef, useState    } from "react";
+import type {PointerEvent as ReactPointerEvent, ReactNode, Ref} from "react";
+import { ATLAS_SIZE  } from "@/components/apparel/ShirtModel";
+import type {PixelRect} from "@/components/apparel/ShirtModel";
 import ShirtViewer from "@/components/apparel/ShirtViewer";
-import { ATLAS_SIZE, type PixelRect } from "@/components/apparel/ShirtModel";
-import { loadGarmentTemplate, panelById, panelFit, sampleOutline, type GarmentTemplate, type PanelId } from "@/lib/garment-template";
-import { averageColor, exportProductionFiles, renderPlacedPanel, type ProductionFiles } from "@/lib/production-export";
-import { emptyDesign, normalizeDesign, placementOf, toSheetEdit, type PanelPush, type ProductionDesign } from "@/lib/production-doc";
-import { REST_PLACEMENT, type Placement } from "@/lib/sheet-edit";
+import { loadGarmentTemplate, panelById, panelFit, sampleOutline   } from "@/lib/garment-template";
+import type {GarmentTemplate, PanelId} from "@/lib/garment-template";
+import { emptyDesign, normalizeDesign, placementOf, toSheetEdit   } from "@/lib/production-doc";
+import type {PanelPush, ProductionDesign} from "@/lib/production-doc";
+import { averageColor, exportProductionFiles, renderPlacedPanel  } from "@/lib/production-export";
+import type {ProductionFiles} from "@/lib/production-export";
+import { REST_PLACEMENT  } from "@/lib/sheet-edit";
+import type {Placement} from "@/lib/sheet-edit";
 import { measurePlacedSheet, paintTemplate } from "@/lib/sheet-paint";
 
 export const GARMENTS: { path: string; label: string }[] = [
@@ -119,6 +125,7 @@ export default function SheetEditor({
         let cancelled = false;
         let objectUrl: string | null = null;
         const url = source instanceof Blob ? URL.createObjectURL(source) : source;
+
         if (source instanceof Blob) {
             objectUrl = url;
         }
@@ -138,6 +145,7 @@ export default function SheetEditor({
 
         return () => {
             cancelled = true;
+
             if (objectUrl) {
                 URL.revokeObjectURL(objectUrl);
             }
@@ -334,6 +342,7 @@ export default function SheetEditor({
             }
 
             const distance = Math.hypot(push.x - anchor.x, push.y - anchor.y);
+
             if (distance <= bestDistance) {
                 best = push;
                 bestDistance = distance;

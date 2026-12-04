@@ -203,6 +203,7 @@ function contentRect(image: SheetImage, sourceX: number, sourceY: number, source
     } catch {
         return { x: sourceX, y: sourceY, width: sourceWidth, height: sourceHeight };
     }
+
     let minX = sampleWidth;
     let minY = sampleHeight;
     let maxX = -1;
@@ -220,10 +221,21 @@ function contentRect(image: SheetImage, sourceX: number, sourceY: number, source
                 continue;
             }
 
-            if (x < minX) minX = x;
-            if (y < minY) minY = y;
-            if (x > maxX) maxX = x;
-            if (y > maxY) maxY = y;
+            if (x < minX) {
+minX = x;
+}
+
+            if (y < minY) {
+minY = y;
+}
+
+            if (x > maxX) {
+maxX = x;
+}
+
+            if (y > maxY) {
+maxY = y;
+}
         }
     }
 

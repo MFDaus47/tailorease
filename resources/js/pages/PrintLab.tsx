@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import SheetEditor, { GARMENTS } from "@/components/apparel/SheetEditor";
-import ShirtViewer from "@/components/apparel/ShirtViewer";
 import { DEFAULT_MODEL_PATH } from "@/components/apparel/ShirtModel";
-import { loadPrintLabImage, savePrintLabDraft, savePrintLabImage, type StoredPrintImage } from "@/lib/print-lab-image";
-import { emptyDesign, type ProductionDesign } from "@/lib/production-doc";
+import ShirtViewer from "@/components/apparel/ShirtViewer";
+import { loadPrintLabImage, savePrintLabDraft, savePrintLabImage  } from "@/lib/print-lab-image";
+import type {StoredPrintImage} from "@/lib/print-lab-image";
+import { emptyDesign  } from "@/lib/production-doc";
+import type {ProductionDesign} from "@/lib/production-doc";
 
 export default function PrintLab() {
     const [record, setRecord] = useState<StoredPrintImage | null>(null);
@@ -61,6 +63,7 @@ export default function PrintLab() {
             setRecord(stored);
             setSource(stored.blob);
             setInitialEdit(stored.edit);
+
             if (stored.modelPath) {
                 setModelPath(stored.modelPath);
             }

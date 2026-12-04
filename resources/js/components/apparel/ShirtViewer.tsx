@@ -1,9 +1,11 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, useEffect, useState  } from "react";
+import type {ReactNode} from "react";
 import { reportPreviewRenderer } from "@/lib/preview-renderer-report";
 import CameraController from "./CameraController";
-import ShirtModel, { type PrintFit, type PrintLayout } from "./ShirtModel";
+import ShirtModel from "./ShirtModel";
+import type {PrintFit, PrintLayout} from "./ShirtModel";
 
 interface Props {
     color: string;

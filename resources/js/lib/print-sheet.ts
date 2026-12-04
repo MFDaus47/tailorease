@@ -458,10 +458,21 @@ function extendFromCut(pixels: Uint8ClampedArray, keep: Uint8Array, width: numbe
             for (let col = 0; col < width; col += 1) {
                 const index = row * width + col;
 
-                if (col > 0) take(index, index - 1);
-                if (row > 0) take(index, index - width);
-                if (row > 0 && col > 0) take(index, index - width - 1);
-                if (row > 0 && col + 1 < width) take(index, index - width + 1);
+                if (col > 0) {
+take(index, index - 1);
+}
+
+                if (row > 0) {
+take(index, index - width);
+}
+
+                if (row > 0 && col > 0) {
+take(index, index - width - 1);
+}
+
+                if (row > 0 && col + 1 < width) {
+take(index, index - width + 1);
+}
             }
         }
 
@@ -469,10 +480,21 @@ function extendFromCut(pixels: Uint8ClampedArray, keep: Uint8Array, width: numbe
             for (let col = width - 1; col >= 0; col -= 1) {
                 const index = row * width + col;
 
-                if (col + 1 < width) take(index, index + 1);
-                if (row + 1 < height) take(index, index + width);
-                if (row + 1 < height && col + 1 < width) take(index, index + width + 1);
-                if (row + 1 < height && col > 0) take(index, index + width - 1);
+                if (col + 1 < width) {
+take(index, index + 1);
+}
+
+                if (row + 1 < height) {
+take(index, index + width);
+}
+
+                if (row + 1 < height && col + 1 < width) {
+take(index, index + width + 1);
+}
+
+                if (row + 1 < height && col > 0) {
+take(index, index + width - 1);
+}
             }
         }
     }
@@ -1106,8 +1128,14 @@ function boxFromRows(box: SampleBox, start: number, end: number, mask: Uint8Arra
             }
 
             area += 1;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
+
+            if (x < minX) {
+minX = x;
+}
+
+            if (x > maxX) {
+maxX = x;
+}
         }
     }
 
@@ -1144,10 +1172,22 @@ function components(mask: Uint8Array, width: number, height: number): Array<{ mi
             const x = current % width;
             const y = Math.floor(current / width);
             area += 1;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
+
+            if (x < minX) {
+minX = x;
+}
+
+            if (x > maxX) {
+maxX = x;
+}
+
+            if (y < minY) {
+minY = y;
+}
+
+            if (y > maxY) {
+maxY = y;
+}
 
             const neighbors = [
                 x > 0 ? current - 1 : -1,

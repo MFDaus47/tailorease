@@ -34,6 +34,7 @@ export default function AssetLibrary({ stickers, onAddSticker, onLoadTemplate }:
       searchQuery === "" ||
       asset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       asset.tags.some((tag) => tag.toLowerCase().includes(searchQuery.toLowerCase()));
+
     return matchesCat && matchesQuery;
   });
 

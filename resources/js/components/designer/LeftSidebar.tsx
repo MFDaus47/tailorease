@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
-import AssetLibrary, { type LibrarySticker } from "./AssetLibrary";
 import type { ShapeType } from "../../types/designer";
+import AssetLibrary from "./AssetLibrary";
+import type {LibrarySticker} from "./AssetLibrary";
 
 const SHIRT_COLOR_GROUPS = [
   {
@@ -64,7 +65,10 @@ export default function LeftSidebar({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+
+    if (!file) {
+return;
+}
 
     const reader = new FileReader();
     reader.onload = (ev) => {

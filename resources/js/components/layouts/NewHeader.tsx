@@ -84,7 +84,9 @@ export default function Header({}) {
                     ))}
                 </div>
                 <div className="px-4 py-2.5 border-t border-border">
-                    <button onClick={() => { router.visit('/notifications'); setNotifOpen(false); }} className="text-xs text-indigo-600 font-medium hover:underline">
+                    <button onClick={() => {
+ router.visit('/notifications'); setNotifOpen(false); 
+}} className="text-xs text-indigo-600 font-medium hover:underline">
                     View all notifications
                     </button>
                 </div>
@@ -95,7 +97,9 @@ export default function Header({}) {
             {/* Profile */}
             <div className="relative">
             <button
-                onClick={() => { setProfileOpen(!profileOpen); setNotifOpen(false); }}
+                onClick={() => {
+ setProfileOpen(!profileOpen); setNotifOpen(false); 
+}}
                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted transition-colors"
             >
                 <div className="w-7 h-7 rounded-full bg-indigo-600 flex items-center justify-center text-white text-xs font-semibold">

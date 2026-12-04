@@ -45,9 +45,11 @@ export default function Sidebar({ user }: SidebarProps) {
     const isActive = (_view: View, path?: string) => {
         const current = url.split('?')[0];
         const target = path ?? '';
+
         if (target === '/dashboard') {
             return current === '/dashboard';
         }
+
         return current === target || current.startsWith(`${target}/`);
     };
 

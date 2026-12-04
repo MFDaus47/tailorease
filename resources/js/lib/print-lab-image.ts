@@ -1,4 +1,5 @@
-import { emptyDesign, normalizeDesign, type ProductionDesign } from "@/lib/production-doc";
+import { emptyDesign, normalizeDesign  } from "@/lib/production-doc";
+import type {ProductionDesign} from "@/lib/production-doc";
 
 const DB_NAME = "tailorease-print-lab";
 const STORE = "files";
@@ -17,6 +18,7 @@ function openDb(): Promise<IDBDatabase> {
         const request = indexedDB.open(DB_NAME, 1);
         request.onupgradeneeded = () => {
             const database = request.result;
+
             if (!database.objectStoreNames.contains(STORE)) {
                 database.createObjectStore(STORE);
             }
@@ -76,6 +78,7 @@ export async function loadPrintLabImage(): Promise<StoredPrintImage | null> {
         const request = tx.objectStore(STORE).get(KEY);
         request.onsuccess = () => {
             const stored = request.result as StoredPrintImage | undefined;
+
             if (!stored?.blob) {
                 resolve(null);
 

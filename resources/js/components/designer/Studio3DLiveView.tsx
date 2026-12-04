@@ -1,11 +1,12 @@
 import { OrbitControls, Environment } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import { useEffect } from "react";
+import { Component, useState  } from "react";
+import type {ReactNode} from "react";
 import { reportPreviewRenderer } from "@/lib/preview-renderer-report";
-import { Component, useState, type ReactNode } from "react";
+import type { ProductType } from "../../types/designer";
 import CameraController from "../apparel/CameraController";
 import ShirtModel from "../apparel/ShirtModel";
-import type { ProductType } from "../../types/designer";
 
 interface Studio3DLiveViewProps {
   color: string;

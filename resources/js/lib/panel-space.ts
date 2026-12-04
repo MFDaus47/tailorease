@@ -1,4 +1,5 @@
-import { panelById, type GarmentTemplate, type Panel, type PanelId } from "@/lib/garment-template";
+import { panelById    } from "@/lib/garment-template";
+import type {GarmentTemplate, Panel, PanelId} from "@/lib/garment-template";
 import { elementBoxMm, lengthMm } from "@/lib/legacy-units";
 import type { DesignElement, LineElement, ShapeElement, TextElement } from "@/types/designer";
 

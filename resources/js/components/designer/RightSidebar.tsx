@@ -1,8 +1,5 @@
 import { AlignCenter, AlignLeft, AlignRight, Bold, Copy, FlipHorizontal2, Italic, Underline } from "lucide-react";
 import { useState } from "react";
-import AlignmentToolbar from "./AlignmentToolbar";
-import TextEffectsPanel from "./TextEffectsPanel";
-import { removeBackground, applyVintageDistress } from "../../utils/ImageFilterUtils";
 import { DESIGNER_FONTS } from "../../lib/designer-fonts";
 import type { PanelId } from "../../lib/garment-template";
 import type { PlacementZone } from "../../lib/placement-zones";
@@ -14,6 +11,9 @@ import type {
   StickerElement,
   LineElement,
 } from "../../types/designer";
+import { removeBackground, applyVintageDistress } from "../../utils/ImageFilterUtils";
+import AlignmentToolbar from "./AlignmentToolbar";
+import TextEffectsPanel from "./TextEffectsPanel";
 
 const FONTS = DESIGNER_FONTS;
 
@@ -129,12 +129,14 @@ export default function RightSidebar({
     if (editName.trim() && onRename) {
       onRename(id, editName.trim());
     }
+
     setEditingId(null);
   };
 
   const handleRemoveBg = async () => {
     if (el && el.type === "image") {
       setIsProcessingImage(true);
+
       try {
         const cleanSrc = await removeBackground((el as ImageElement).src);
         onUpdate(el.id, { src: cleanSrc } as any);
@@ -149,6 +151,7 @@ export default function RightSidebar({
   const handleVintageDistress = async () => {
     if (el && el.type === "image") {
       setIsProcessingImage(true);
+
       try {
         const distressedSrc = await applyVintageDistress((el as ImageElement).src);
         onUpdate(el.id, { src: distressedSrc } as any);
@@ -164,6 +167,7 @@ export default function RightSidebar({
     elements.forEach((item) => {
       if (item.type === "text") {
         const currentFill = (item as TextElement).fill;
+
         if (shirtColor === "#ffffff" && currentFill === "#ffffff") {
           onUpdate(item.id, { fill: "#1a1a2e" } as any);
         } else if (shirtColor !== "#ffffff" && currentFill === "#1a1a2e") {

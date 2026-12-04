@@ -1,7 +1,10 @@
-import { useState, useCallback, useRef, type RefObject } from "react";
-import { panelById, type GarmentTemplate, type Panel } from "../lib/garment-template";
+import { useState, useCallback, useRef  } from "react";
+import type {RefObject} from "react";
+import { panelById   } from "../lib/garment-template";
+import type {GarmentTemplate, Panel} from "../lib/garment-template";
 import { clampIntoPanel, legacyToMm, pieceIdOf, safeFrame, toMillimetres } from "../lib/panel-space";
-import { fitIntoZone, type PlacementZone } from "../lib/placement-zones";
+import { fitIntoZone  } from "../lib/placement-zones";
+import type {PlacementZone} from "../lib/placement-zones";
 import { elementOnPanel } from "../lib/production-doc";
 import type {
   DesignElement,
@@ -98,7 +101,9 @@ export function useDesigner(
 
   const undo = useCallback(() => {
     setState((prev) => {
-      if (prev.historyIndex <= 0) return prev;
+      if (prev.historyIndex <= 0) {
+return prev;
+}
 
       const newIndex = prev.historyIndex - 1;
 
@@ -116,7 +121,9 @@ export function useDesigner(
 
   const redo = useCallback(() => {
     setState((prev) => {
-      if (prev.historyIndex >= prev.history.length - 1) return prev;
+      if (prev.historyIndex >= prev.history.length - 1) {
+return prev;
+}
 
       const newIndex = prev.historyIndex + 1;
 
@@ -317,7 +324,11 @@ export function useDesigner(
   const loadFullTemplate = useCallback((templateKey: string) => {
     const placed = (slug: string, x: number, y: number, size = 60): StickerElement | null => {
       const found = libraryRef.current.find((item) => item.slug === slug);
-      if (!found) return null;
+
+      if (!found) {
+return null;
+}
+
       return {
         id: generateId(),
         type: "sticker",
@@ -637,7 +648,10 @@ export function useDesigner(
   const bringForward = useCallback(
     (id: string) => {
       const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === state.elements.length - 1) return;
+
+      if (idx === state.elements.length - 1) {
+return;
+}
 
       const next = [...state.elements];
       [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
@@ -649,7 +663,10 @@ export function useDesigner(
   const sendBackward = useCallback(
     (id: string) => {
       const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === 0) return;
+
+      if (idx === 0) {
+return;
+}
 
       const next = [...state.elements];
       [next[idx], next[idx - 1]] = [next[idx - 1], next[idx]];
@@ -661,7 +678,10 @@ export function useDesigner(
   const bringToFront = useCallback(
     (id: string) => {
       const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === -1 || idx === state.elements.length - 1) return;
+
+      if (idx === -1 || idx === state.elements.length - 1) {
+return;
+}
 
       const next = [...state.elements];
       const [el] = next.splice(idx, 1);
@@ -674,7 +694,10 @@ export function useDesigner(
   const sendToBack = useCallback(
     (id: string) => {
       const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === -1 || idx === 0) return;
+
+      if (idx === -1 || idx === 0) {
+return;
+}
 
       const next = [...state.elements];
       const [el] = next.splice(idx, 1);
@@ -695,7 +718,10 @@ export function useDesigner(
   const duplicateElement = useCallback(
     (id: string) => {
       const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
+
+      if (!el) {
+return;
+}
 
       const clone: DesignElement = {
         ...el,
@@ -714,7 +740,11 @@ export function useDesigner(
   const flipHorizontal = useCallback(
     (id: string) => {
       const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
+
+      if (!el) {
+return;
+}
+
       const next = state.elements.map((e) =>
         e.id === id ? ({ ...e, scaleX: (e.scaleX || 1) * -1 } as DesignElement) : e
       );
@@ -726,7 +756,11 @@ export function useDesigner(
   const flipVertical = useCallback(
     (id: string) => {
       const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
+
+      if (!el) {
+return;
+}
+
       const next = state.elements.map((e) =>
         e.id === id ? ({ ...e, scaleY: (e.scaleY || 1) * -1 } as DesignElement) : e
       );
@@ -761,8 +795,12 @@ export function useDesigner(
         ? safeFrame(panelRef.current)
         : { x: 12, y: 12, width: 200, height: 260 };
       const next = state.elements.map((el) => {
-        if (el.id !== id) return el;
+        if (el.id !== id) {
+return el;
+}
+
         const updated = { ...el };
+
         switch (alignment) {
           case "left":
             updated.x = zone.x;
@@ -783,6 +821,7 @@ export function useDesigner(
             updated.y = zone.y + zone.height - el.height;
             break;
         }
+
         return updated as DesignElement;
       });
       pushHistory(next);
@@ -961,7 +1000,9 @@ export function useDesigner(
 
   const exportToDataURL = useCallback(
     (mimeType: "image/jpeg" | "image/png" = "image/jpeg"): string | null => {
-      if (!stageRef.current) return null;
+      if (!stageRef.current) {
+return null;
+}
 
       const stage = stageRef.current;
       stage.find("Transformer").forEach((t: any) => t.hide());
