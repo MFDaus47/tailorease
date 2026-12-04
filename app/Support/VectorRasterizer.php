@@ -2,23 +2,66 @@
 
 namespace App\Support;
 
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 class VectorRasterizer
 {
-    /**
-     * @return array{path: string, pages: int, rasters: list<string>}
-     */
+    /** At most this many files are drawn at once, across all users. */
+    private const SLOTS = 2;
+
+    /** Drawing one tool run longer than this is stopped. */
+    private const TIMEOUT_SECONDS = 60;
+
+    /** A PDF longer than this is refused. Only the first eight pages are drawn. */
+    private const MAX_PDF_PAGES = 20;
+
     /**
      * @param  (callable(int, int, bool): void)|null  $onPage  Page number, page total, and whether that page has finished drawing.
+     * @return array{path: string, pages: int, rasters: list<string>}
+     *
+     * @throws RasterizerBusy When every drawing slot is taken.
+     * @throws \RuntimeException With a message that is safe to show. Tool output only goes to the log.
      */
     public function rasterize(UploadedFile $file, ?callable $onPage = null): array
     {
-        set_time_limit(300);
+        set_time_limit(90);
 
+        $slot = $this->claimSlot();
+
+        try {
+            return $this->draw($file, $onPage);
+        } finally {
+            $slot->release();
+        }
+    }
+
+    private function claimSlot(): Lock
+    {
+        for ($number = 1; $number <= self::SLOTS; $number++) {
+            // The lock outlives the longest request, so a crashed one frees its slot on its own.
+            $lock = Cache::lock('rasterize:slot:'.$number, 120);
+
+            if ($lock->get()) {
+                return $lock;
+            }
+        }
+
+        throw new RasterizerBusy('The preview service is busy. Try again in a moment.');
+    }
+
+    /**
+     * @param  (callable(int, int, bool): void)|null  $onPage
+     * @return array{path: string, pages: int, rasters: list<string>}
+     */
+    private function draw(UploadedFile $file, ?callable $onPage): array
+    {
         // What the file is comes from its bytes. An .ai is a PDF or PostScript file underneath.
         $extension = UploadKind::detect((string) $file->getRealPath());
 
@@ -28,6 +71,10 @@ class VectorRasterizer
 
         if (! $this->supports($extension)) {
             throw new \RuntimeException('This server cannot read that vector file yet.');
+        }
+
+        if ($extension === 'pdf' && $this->pageCount((string) $file->getRealPath(), 'pdf') > self::MAX_PDF_PAGES) {
+            throw new \RuntimeException('That PDF has more than '.self::MAX_PDF_PAGES.' pages.');
         }
 
         $input = $file->getRealPath();
@@ -196,11 +243,12 @@ class VectorRasterizer
     {
         $onPage && $onPage(1, $pages, false);
         $process = new Process($command);
-        $process->setTimeout(300);
+        $process->setTimeout(self::TIMEOUT_SECONDS);
         $process->start();
         $finished = 0;
 
         while ($process->isRunning()) {
+            $this->checkTimeout($process);
             $found = count($this->collectPages($base, $pages));
 
             if ($found > $finished) {
@@ -218,7 +266,7 @@ class VectorRasterizer
         $process->wait();
 
         if (! $process->isSuccessful()) {
-            throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'The vector file could not be read.');
+            $this->failed($process);
         }
 
         $found = count($this->collectPages($base, $pages));
@@ -254,7 +302,7 @@ class VectorRasterizer
         }
 
         $process = new Process(['pdfinfo', $input]);
-        $process->setTimeout(120);
+        $process->setTimeout(20);
         $process->run();
 
         if (preg_match('/Pages:\s+(\d+)/', $process->getOutput(), $matches) === 1) {
@@ -270,12 +318,49 @@ class VectorRasterizer
     private function run(array $command): void
     {
         $process = new Process($command);
-        $process->setTimeout(300);
-        $process->run();
+        $process->setTimeout(self::TIMEOUT_SECONDS);
+
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            $this->tooSlow($process);
+        }
 
         if (! $process->isSuccessful()) {
-            throw new \RuntimeException(trim($process->getErrorOutput()) ?: 'The vector file could not be read.');
+            $this->failed($process);
         }
+    }
+
+    private function checkTimeout(Process $process): void
+    {
+        try {
+            $process->checkTimeout();
+        } catch (ProcessTimedOutException) {
+            $this->tooSlow($process);
+        }
+    }
+
+    /**
+     * The tool's own words can hold file paths and versions, so they go to the log and the
+     * customer gets a plain sentence.
+     */
+    private function failed(Process $process): never
+    {
+        Log::warning('Vector file could not be drawn', [
+            'command' => $process->getCommandLine(),
+            'exit_code' => $process->getExitCode(),
+            'error' => mb_substr(trim($process->getErrorOutput()), 0, 2000),
+        ]);
+
+        throw new \RuntimeException('The vector file could not be read.');
+    }
+
+    private function tooSlow(Process $process): never
+    {
+        $process->stop(0);
+        Log::warning('Vector file took too long to draw', ['command' => $process->getCommandLine(), 'limit_seconds' => self::TIMEOUT_SECONDS]);
+
+        throw new \RuntimeException('That file took too long to draw. Try a simpler one.');
     }
 
     private function binaryExists(string $name): bool

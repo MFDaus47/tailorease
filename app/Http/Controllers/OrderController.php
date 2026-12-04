@@ -13,6 +13,7 @@ use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Rules\IsUploadKind;
 use App\Support\PaymentFormatter;
+use App\Support\RasterizerBusy;
 use App\Support\SvgSanitizer;
 use App\Support\UploadKind;
 use App\Support\VectorRasterizer;
@@ -201,8 +202,11 @@ class OrderController extends Controller
                 'pages' => $raster['pages'],
                 'rasters' => $raster['rasters'],
             ]);
+        } catch (RasterizerBusy $exception) {
+            // Plain JSON on purpose: abort() adds the exception, file and trace when debug is on.
+            return response()->json(['message' => $exception->getMessage()], 503);
         } catch (\RuntimeException $exception) {
-            abort(422, $exception->getMessage());
+            return response()->json(['message' => $exception->getMessage()], 422);
         }
     }
 

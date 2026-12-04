@@ -4,8 +4,11 @@ namespace App\Providers;
 
 use App\Models\Passkey;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Laravel\Passkeys\Passkeys;
@@ -28,6 +31,16 @@ class AppServiceProvider extends ServiceProvider
         Passkeys::usePasskeyModel(Passkey::class);
 
         $this->configureDefaults();
+        $this->configureRateLimits();
+    }
+
+    /**
+     * Drawing a vector file is the most expensive thing a customer can ask for, so each
+     * person gets six preview requests a minute.
+     */
+    protected function configureRateLimits(): void
+    {
+        RateLimiter::for('rasterize', fn (Request $request) => Limit::perMinute(6)->by((string) ($request->user()?->id ?: $request->ip())));
     }
 
     /**
