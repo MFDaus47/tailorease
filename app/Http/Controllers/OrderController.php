@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
+use App\Support\OrderPricing;
 use App\Support\VectorRasterizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -23,14 +24,12 @@ class OrderController extends Controller
 {
     /** The order columns a request may set, directly or through a design it owns. */
     private const STORED_FIELDS = [
-        'product_id', 'product_name', 'order_name', 'sizes', 'total_quantity', 'total', 'deposit',
-        'remaining_balance', 'due_date', 'notes', 'design_id', 'design_file_path', 'design_source_path',
+        'product_id', 'product_name', 'order_name', 'sizes', 'total_quantity', 'total_sen', 'deposit_sen',
+        'remaining_balance_sen', 'items', 'due_date', 'notes', 'design_id', 'design_file_path', 'design_source_path',
         'design_print_path', 'design_front_path', 'design_back_path', 'design_edit', 'design_doc',
         'design_model_path', 'design_vector_path', 'design_vector_raster_path', 'design_vector_pages',
         'design_layout_svg_path', 'design_panels',
     ];
-
-    private const STORED_ITEM_FIELDS = ['product_id', 'product_name', 'sizes', 'total_quantity', 'base_price', 'subtotal'];
 
     /** Any of these set means the order carries artwork. */
     private const DESIGN_PATH_FIELDS = [
@@ -286,6 +285,8 @@ class OrderController extends Controller
             'clear_sheet',
             'vector_removed',
         ]);
+        // Prices come from the catalog. The request only says which products and how many.
+        $validated = [...Arr::except($validated, ['items']), ...OrderPricing::quote($validated['items'])];
         $this->authorizeDesign($request, $validated);
         $validated['order_name'] = filled($validated['order_name'] ?? null)
             ? trim((string) $validated['order_name'])
@@ -387,13 +388,6 @@ class OrderController extends Controller
     private function stored(array $validated, ?Order $existing): array
     {
         $stored = Arr::only($validated, self::STORED_FIELDS);
-
-        if (is_array($validated['items'] ?? null)) {
-            $stored['items'] = array_map(
-                fn ($item) => Arr::only((array) $item, self::STORED_ITEM_FIELDS),
-                array_values($validated['items']),
-            );
-        }
 
         $current = fn (string $key) => array_key_exists($key, $validated) ? $validated[$key] : $existing?->{$key};
         $hasPanels = collect((array) $current('design_panels'))->isNotEmpty();

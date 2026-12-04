@@ -1,14 +1,15 @@
 import { router } from "@inertiajs/react";
-import { useMemo, useState } from "react";
-import { matchesOrderQuery, orderNumber } from "@/lib/order-label";
 import {
     Calendar, ChevronRight, Eye, ShoppingCart, DollarSign,
     Activity, Clock, TrendingUp
 } from "lucide-react";
+import { useMemo, useState } from "react";
 import {
     AreaChart, Area, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer, PieChart, Pie, Cell
 } from "recharts";
+import { formatRM } from '@/lib/money';
+import { matchesOrderQuery, orderNumber } from "@/lib/order-label";
 
 type OrderStatus =
     | "pending" | "accepted" | "deposit_paid" | "in_production"
@@ -91,6 +92,7 @@ function KpiCard({ label, value, delta, icon, color = "indigo" }: { label: strin
 
 function StatusBadge({ status }: { status: OrderStatus }) {
     const cfg = STATUS_CONFIG[status];
+
     return (
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.color} ${cfg.bg}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
@@ -106,6 +108,7 @@ function AvatarBadge({ initials, color = "indigo" }: { initials: string; color?:
         emerald: "bg-emerald-100 text-emerald-700",
         amber: "bg-amber-100 text-amber-700",
     };
+
     return (
         <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${colors[color] || colors.indigo}`}>
             {initials}
@@ -124,11 +127,16 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
         const key = (order.createdAt || '').slice(0, 7) || 'unknown';
         const label = order.createdAt ? new Date(order.createdAt).toLocaleString('en', { month: 'short' }) : '—';
         months[key] = months[key] || { month: label, revenue: 0 };
-        if (order.status !== 'rejected') months[key].revenue += Number(order.total || 0);
+
+        if (order.status !== 'rejected') {
+months[key].revenue += Number(order.total || 0);
+}
+
         return months;
     }, {})).slice(-6);
     const statusCounts = orders.reduce<Record<string, number>>((counts, order) => {
         counts[order.status] = (counts[order.status] || 0) + 1;
+
         return counts;
     }, {});
     const counted = Object.entries(statusCounts).map(([name, value]) => ({ name, value }));
@@ -151,7 +159,7 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
             {/* KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <KpiCard label="Total Orders" value={String(orders.length)} icon={<ShoppingCart size={18} />} color="indigo" />
-                <KpiCard label="Revenue" value={`RM${revenueTotal.toLocaleString()}`} icon={<DollarSign size={18} />} color="green" />
+                <KpiCard label="Revenue" value={formatRM(revenueTotal)} icon={<DollarSign size={18} />} color="green" />
                 <KpiCard label="In Production" value={String(statusCounts.in_production || 0)} icon={<Activity size={18} />} color="violet" />
                 <KpiCard label="Pending Review" value={String(statusCounts.pending || 0)} icon={<Clock size={18} />} color="amber" />
             </div>
@@ -239,7 +247,7 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                                         </div>
                                     </td>
                                     <td className="px-5 py-3.5 text-foreground">{order.product}</td>
-                                    <td className="px-5 py-3.5 font-semibold text-foreground">RM{order.total}</td>
+                                    <td className="px-5 py-3.5 font-semibold text-foreground">{formatRM(order.total)}</td>
                                     <td className="px-5 py-3.5"><StatusBadge status={order.status} /></td>
                                     <td className="px-5 py-3.5">
                                         <button onClick={() => router.visit(`/order-tracking/${encodeURIComponent(order.id)}`)} className="text-xs text-muted-foreground hover:text-foreground transition-colors">

@@ -1,12 +1,13 @@
+import {
+    DollarSign, ShoppingCart, CheckCircle,
+    Download, ArrowUpRight, ArrowDownRight
+} from 'lucide-react';
 import { useState } from 'react';
 import {
     BarChart, Bar, XAxis, YAxis, CartesianGrid,
     Tooltip, ResponsiveContainer
 } from 'recharts';
-import {
-    DollarSign, ShoppingCart, CheckCircle,
-    Download, ArrowUpRight, ArrowDownRight
-} from 'lucide-react';
+import { formatRM } from '@/lib/money';
 
 type MonthRow = { key: string; month: string; year: number; revenue: number; orders: number; completed: number; rejected: number };
 type ProductMonth = { key: string; name: string; orders: number; revenue: number };
@@ -19,10 +20,6 @@ const RANGE_LABELS: Record<string, string> = {
     "6m": "Last 6 Months",
     "1y": "Last 12 Months",
 };
-
-function formatCurrency(value: number) {
-    return `RM${value.toLocaleString()}`;
-}
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
     return (
@@ -111,7 +108,7 @@ export default function Reports({ months = [], productMonths = [] }: { months?: 
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 <KpiCard
                     label="Total Revenue"
-                    value={formatCurrency(totalRevenue)}
+                    value={formatRM(totalRevenue)}
                     icon={<DollarSign size={18} />}
                     color="green"
                 />
@@ -137,7 +134,7 @@ export default function Reports({ months = [], productMonths = [] }: { months?: 
                         <div>
                             <h3 className="text-sm font-semibold text-foreground">Monthly Revenue</h3>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                {formatCurrency(totalRevenue)} total across {totalOrders} orders
+                                {formatRM(totalRevenue)} total across {totalOrders} orders
                             </p>
                         </div>
                     </div>
@@ -153,7 +150,7 @@ export default function Reports({ months = [], productMonths = [] }: { months?: 
                             />
                             <Tooltip
                                 contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid rgba(15,23,42,0.08)", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.07)" }}
-                                formatter={(value) => [formatCurrency(Number(value ?? 0)), "Revenue"]}
+                                formatter={(value) => [formatRM(Number(value ?? 0)), "Revenue"]}
                             />
                             <Bar dataKey="revenue" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Revenue" />
                         </BarChart>
@@ -166,13 +163,14 @@ export default function Reports({ months = [], productMonths = [] }: { months?: 
                     <div className="space-y-4">
                         {topProducts.map((p, i) => {
                             const maxOrders = topProducts[0]?.orders || 1;
+
                             return (
                                 <div key={p.name}>
                                     <div className="flex justify-between items-center mb-1.5">
                                         <span className="text-xs font-medium text-foreground">{p.name}</span>
                                         <div className="text-right">
                                             <span className="text-xs font-semibold text-foreground">{p.orders} orders</span>
-                                            <span className="text-[10px] text-muted-foreground ml-1.5">{formatCurrency(p.revenue)}</span>
+                                            <span className="text-[10px] text-muted-foreground ml-1.5">{formatRM(p.revenue)}</span>
                                         </div>
                                     </div>
                                     <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -212,10 +210,11 @@ export default function Reports({ months = [], productMonths = [] }: { months?: 
                         <tbody className="divide-y divide-border">
                             {data.map(row => {
                                 const rate = row.orders > 0 ? ((row.completed / row.orders) * 100).toFixed(1) : "0.0";
+
                                 return (
                                     <tr key={row.month} className="hover:bg-muted/30 transition-colors">
                                         <td className="py-3 font-semibold text-foreground whitespace-nowrap">{row.month} {row.year}</td>
-                                        <td className="py-3 font-semibold text-foreground whitespace-nowrap">{formatCurrency(row.revenue)}</td>
+                                        <td className="py-3 font-semibold text-foreground whitespace-nowrap">{formatRM(row.revenue)}</td>
                                         <td className="py-3 text-foreground">{row.orders}</td>
                                         <td className="py-3"><span className="text-emerald-600 font-medium">{row.completed}</span></td>
                                         <td className="py-3"><span className="text-red-500 font-medium">{row.rejected}</span></td>

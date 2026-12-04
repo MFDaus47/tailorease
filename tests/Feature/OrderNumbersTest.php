@@ -7,15 +7,15 @@ use Illuminate\Support\Facades\DB;
 function expectNumericOrder(mixed $raw): void
 {
     expect($raw['total_quantity'])->toBeInt()->toBe(4)
-        ->and($raw['total'])->toBeFloat()->toBe(140.0)
-        ->and($raw['deposit'])->toBeFloat()->toBe(70.0)
-        ->and($raw['remaining_balance'])->toBeFloat()->toBe(70.0)
+        ->and($raw['total_sen'])->toBeInt()->toBe(14000)
+        ->and($raw['deposit_sen'])->toBeInt()->toBe(7000)
+        ->and($raw['remaining_balance_sen'])->toBeInt()->toBe(7000)
         ->and($raw['sizes']['M'])->toBeInt()->toBe(4)
         ->and($raw['sizes']['XS'])->toBeInt()->toBe(0)
         ->and($raw['items'][0]['total_quantity'])->toBeInt()->toBe(4)
         ->and($raw['items'][0]['sizes']['M'])->toBeInt()->toBe(4)
-        ->and($raw['items'][0]['base_price'])->toBeFloat()->toBe(35.0)
-        ->and($raw['items'][0]['subtotal'])->toBeFloat()->toBe(140.0);
+        ->and($raw['items'][0]['base_price_sen'])->toBeInt()->toBe(3500)
+        ->and($raw['items'][0]['subtotal_sen'])->toBeInt()->toBe(14000);
 }
 
 /** Turn a stored order back into the string shape that older form posts left behind. */
@@ -23,14 +23,14 @@ function makeOrderStringy(): void
 {
     DB::connection('mongodb')->table('orders')->update([
         'total_quantity' => '4',
-        'total' => '140',
-        'deposit' => '70',
-        'remaining_balance' => '70',
+        'total_sen' => '14000',
+        'deposit_sen' => '7000',
+        'remaining_balance_sen' => '7000',
         'sizes' => ['XS' => '0', 'S' => '0', 'M' => '4', 'L' => '0', 'XL' => '0', 'XXL' => '0'],
         'items.0.sizes' => ['XS' => '0', 'S' => '0', 'M' => '4', 'L' => '0', 'XL' => '0', 'XXL' => '0'],
         'items.0.total_quantity' => '4',
-        'items.0.base_price' => '35',
-        'items.0.subtotal' => '140',
+        'items.0.base_price_sen' => '3500',
+        'items.0.subtotal_sen' => '14000',
     ]);
 }
 
@@ -75,10 +75,12 @@ test('the edit page gets numeric sizes and totals even for orders saved as strin
             ->where('orderToEdit.sizes.M', 4)
             ->where('orderToEdit.sizes.XS', 0)
             ->where('orderToEdit.total_quantity', 4)
+            ->where('orderToEdit.total_sen', 14000)
             ->where('orderToEdit.total', 140)
             ->where('orderToEdit.deposit', 70)
             ->where('orderToEdit.items.0.sizes.M', 4)
             ->where('orderToEdit.items.0.total_quantity', 4)
+            ->where('orderToEdit.items.0.base_price', 35)
             ->where('orderToEdit.items.0.subtotal', 140));
 });
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
@@ -130,9 +131,9 @@ class TailorOrderController extends Controller
                 (string) $order->product_name,
                 $sizeLabel,
                 (int) $order->total_quantity,
-                number_format((float) $order->total, 2, '.', ''),
-                number_format((float) $order->deposit, 2, '.', ''),
-                number_format((float) $order->remaining_balance, 2, '.', ''),
+                number_format(Money::toRm((int) $order->total_sen), 2, '.', ''),
+                number_format(Money::toRm((int) $order->deposit_sen), 2, '.', ''),
+                number_format(Money::toRm((int) $order->remaining_balance_sen), 2, '.', ''),
                 $order->created_at?->format('M d, Y') ?? '',
                 $order->due_date?->format('Y-m-d') ?? '',
                 (string) $order->status,

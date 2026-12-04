@@ -18,7 +18,7 @@ class Product extends Model
         'category',
         'image_path',
         'model_path',
-        'base_price',
+        'base_price_sen',
         'deposit_rate',
         'available',
         'rating',
@@ -32,7 +32,7 @@ class Product extends Model
 
     protected $casts = [
         'available' => 'boolean',
-        'base_price' => 'integer',
+        'base_price_sen' => 'integer',
         'deposit_rate' => 'float',
         'rating' => 'float',
     ];

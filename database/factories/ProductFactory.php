@@ -22,7 +22,7 @@ class ProductFactory extends Factory
             'description' => fake()->sentence(),
             'category' => fake()->randomElement(['Shirts', 'Jackets', 'Trousers']),
             'image_path' => '/products-images/test.jpg',
-            'base_price' => fake()->numberBetween(25, 90),
+            'base_price_sen' => fake()->numberBetween(25, 90) * 100,
             'deposit_rate' => 0.5,
             'available' => true,
             'rating' => 0.0,

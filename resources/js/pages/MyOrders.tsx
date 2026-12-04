@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Search, Plus, Eye, Package, Calendar, Clock } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Card } from '@/components/ui/card';
+import { formatRM } from '@/lib/money';
 import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
 import type { View } from '@/types';
 
@@ -45,6 +46,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; bg: str
 
 function StatusBadge({ status }: { status: OrderStatus }) {
     const cfg = STATUS_CONFIG[status];
+
     return (
         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.color} ${cfg.bg}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
@@ -54,7 +56,9 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 function DaysLeftBadge({ dueDateStr }: { dueDateStr: string | null }) {
-    if (!dueDateStr) return <span className="text-xs text-muted-foreground">—</span>;
+    if (!dueDateStr) {
+return <span className="text-xs text-muted-foreground">—</span>;
+}
 
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const due = new Date(dueDateStr); due.setHours(0, 0, 0, 0);
@@ -93,13 +97,15 @@ function DaysLeftBadge({ dueDateStr }: { dueDateStr: string | null }) {
     );
 }
 
-function formatTotal(total: number) {
-    return `RM${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
 function navigateToOrder(order: Order, onSelectOrder?: (order: Order) => void, onNavigate?: (view: View) => void) {
     onSelectOrder?.(order);
-    if (onNavigate) { onNavigate('order-tracking'); return; }
+
+    if (onNavigate) {
+ onNavigate('order-tracking');
+
+ return; 
+}
+
     router.visit(`/order-tracking/${encodeURIComponent(order.id)}`);
 }
 
@@ -195,7 +201,7 @@ export default function MyOrders({ onNavigate, onSelectOrder }: {
 
                                 {/* Total */}
                                 <td className="px-5 py-4">
-                                    <span className="font-semibold text-foreground">{formatTotal(order.total)}</span>
+                                    <span className="font-semibold text-foreground">{formatRM(order.total)}</span>
                                 </td>
 
                                 {/* Date Ordered */}
@@ -219,7 +225,9 @@ export default function MyOrders({ onNavigate, onSelectOrder }: {
                                 {/* Actions */}
                                 <td className="px-5 py-4">
                                     <button
-                                        onClick={e => { e.stopPropagation(); navigateToOrder(order, onSelectOrder, onNavigate); }}
+                                        onClick={e => {
+ e.stopPropagation(); navigateToOrder(order, onSelectOrder, onNavigate); 
+}}
                                         className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700 transition-colors"
                                     >
                                         <Eye size={13} /> View

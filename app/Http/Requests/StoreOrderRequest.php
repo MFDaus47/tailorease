@@ -13,31 +13,24 @@ class StoreOrderRequest extends FormRequest
     }
 
     /**
-     * The form posts multipart data, so numbers arrive as strings. Convert the ones that
-     * are clearly numbers; anything else stays as sent and fails validation.
+     * The form posts multipart data, so quantities arrive as strings. Convert the ones that
+     * are clearly whole numbers; anything else stays as sent and fails pricing.
      */
     protected function prepareForValidation(): void
     {
-        $this->merge(OrderNumbers::coerceInput($this->only([
-            'sizes', 'total_quantity', 'total', 'deposit', 'remaining_balance', 'items',
-        ])));
+        $this->merge(OrderNumbers::coerceInput($this->only(['items'])));
     }
 
+    /**
+     * Customers choose products, sizes and quantities. Prices, totals and the deposit are
+     * worked out by OrderPricing from the catalog, so none of them are accepted here.
+     */
     public function rules(): array
     {
         return [
-            // Top-level summary fields (derived from items for backward compat)
-            'product_id' => 'nullable|string',
-            'product_name' => 'required|string|max:255',
             'order_name' => 'nullable|string|max:80',
-            'sizes' => 'required|array|min:1',
-            'total_quantity' => 'required|integer|min:1',
-            'total' => 'required|numeric|min:0',
-            'deposit' => 'required|numeric|min:0',
-            'remaining_balance' => 'nullable|numeric|min:0',
             'due_date' => 'required|date|after:today',
-            'notes' => 'nullable|string',
-            'has_design' => 'boolean',
+            'notes' => 'nullable|string|max:2000',
             'design_id' => 'nullable|string',
             'design_file' => 'nullable|file|max:307200',
             'design_source' => 'nullable|file|max:307200',
@@ -55,14 +48,10 @@ class StoreOrderRequest extends FormRequest
             'clear_sheet' => 'nullable|boolean',
             'vector_removed' => 'nullable|boolean',
 
-            // Multi-product items array
-            'items' => 'nullable|array',
-            'items.*.product_id' => 'nullable|string',
-            'items.*.product_name' => 'required_with:items|string|max:255',
-            'items.*.sizes' => 'required_with:items|array|min:1',
-            'items.*.total_quantity' => 'required_with:items|integer|min:1',
-            'items.*.base_price' => 'required_with:items|numeric|min:0',
-            'items.*.subtotal' => 'required_with:items|numeric|min:0',
+            // What is being ordered. Sizes and quantities are checked by OrderPricing.
+            'items' => 'required|array|min:1|max:20',
+            'items.*.product_id' => 'required|string',
+            'items.*.sizes' => 'required|array|min:1',
         ];
     }
 }

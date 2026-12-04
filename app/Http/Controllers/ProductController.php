@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Sticker;
+use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -93,7 +94,7 @@ class ProductController extends Controller
             'category' => (string) $product->category,
             'image' => (string) ($product->image_path ?? ''),
             'modelPath' => $product->model_path ? (string) $product->model_path : null,
-            'basePrice' => (int) $product->base_price,
+            'basePrice' => Money::toRm((int) $product->base_price_sen),
             'depositRate' => (float) ($product->deposit_rate ?? 0.5),
             'available' => (bool) $product->available,
             'rating' => (float) ($product->rating ?? 0),
@@ -145,7 +146,7 @@ class ProductController extends Controller
             'name' => $data['name'],
             'description' => $data['description'] ?? '',
             'category' => $data['category'],
-            'base_price' => (int) round((float) $data['base_price']),
+            'base_price_sen' => Money::toSen($data['base_price']),
             'deposit_rate' => (float) $data['deposit_rate'],
             'available' => (bool) $data['available'],
             'rating' => (float) ($data['rating'] ?? $product?->rating ?? 0),

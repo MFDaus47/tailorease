@@ -20,7 +20,7 @@ class PaymentFactory extends Factory
     {
         return [
             'order_id' => (string) new ObjectId,
-            'amount' => (float) fake()->numberBetween(10, 200),
+            'amount_sen' => fake()->numberBetween(10, 200) * 100,
             'kind' => 'deposit',
             'recorded_by' => (string) new ObjectId,
         ];

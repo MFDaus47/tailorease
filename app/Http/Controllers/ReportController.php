@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Support\Money;
 use Carbon\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,7 +27,7 @@ class ReportController extends Controller
                 'key' => $key,
                 'month' => $month->format('M'),
                 'year' => (int) $month->format('Y'),
-                'revenue' => 0.0,
+                'revenue_sen' => 0,
                 'orders' => 0,
                 'completed' => 0,
                 'rejected' => 0,
@@ -44,7 +45,7 @@ class ReportController extends Controller
             $months[$key]['orders']++;
 
             if ($order->status !== 'rejected') {
-                $months[$key]['revenue'] += (float) $order->total;
+                $months[$key]['revenue_sen'] += (int) $order->total_sen;
             }
 
             if ($order->status === 'completed') {
@@ -60,14 +61,14 @@ class ReportController extends Controller
                 : [[
                     'product_name' => $order->product_name,
                     'total_quantity' => $order->total_quantity,
-                    'subtotal' => $order->total,
+                    'subtotal_sen' => $order->total_sen,
                 ]];
 
             foreach ($items as $item) {
                 $name = (string) ($item['product_name'] ?? 'Unknown');
                 $products[$key][$name]['name'] = $name;
                 $products[$key][$name]['orders'] = ($products[$key][$name]['orders'] ?? 0) + (int) ($item['total_quantity'] ?? 1);
-                $products[$key][$name]['revenue'] = ($products[$key][$name]['revenue'] ?? 0) + (float) ($item['subtotal'] ?? 0);
+                $products[$key][$name]['revenue_sen'] = ($products[$key][$name]['revenue_sen'] ?? 0) + (int) ($item['subtotal_sen'] ?? 0);
             }
         }
 
@@ -79,13 +80,16 @@ class ReportController extends Controller
                     'key' => $key,
                     'name' => $row['name'],
                     'orders' => $row['orders'],
-                    'revenue' => $row['revenue'],
+                    'revenue' => Money::toRm((int) $row['revenue_sen']),
                 ];
             }
         }
 
         return Inertia::render('Reports', [
-            'months' => array_values($months),
+            'months' => array_map(
+                fn (array $month) => ['revenue' => Money::toRm($month['revenue_sen'])] + array_diff_key($month, ['revenue_sen' => 1]),
+                array_values($months),
+            ),
             'productMonths' => $productMonths,
         ]);
     }

@@ -10,7 +10,7 @@ function numbersProduct(): Product
         'description' => 'A shirt',
         'category' => 'Shirts',
         'image_path' => '/products-images/test.jpg',
-        'base_price' => 35,
+        'base_price_sen' => 3500,
         'deposit_rate' => 0.5,
         'available' => true,
         'rating' => 4,
@@ -21,21 +21,10 @@ function numbersProduct(): Product
 function stringyOrderPayload(Product $product): array
 {
     return [
-        'product_id' => (string) $product->id,
-        'product_name' => $product->name,
-        'sizes' => ['XS' => '0', 'S' => '0', 'M' => '4', 'L' => '0', 'XL' => '0', 'XXL' => '0'],
-        'total_quantity' => '4',
-        'total' => '140',
-        'deposit' => '70',
-        'remaining_balance' => '70',
         'due_date' => now()->addDays(14)->toDateString(),
         'items' => [[
             'product_id' => (string) $product->id,
-            'product_name' => $product->name,
             'sizes' => ['XS' => '0', 'S' => '0', 'M' => '4', 'L' => '0', 'XL' => '0', 'XXL' => '0'],
-            'total_quantity' => '4',
-            'base_price' => '35',
-            'subtotal' => '140',
         ]],
     ];
 }

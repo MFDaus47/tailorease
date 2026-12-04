@@ -1,9 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
-import { useState, useMemo } from 'react';
 import {
     Plus, Edit2, Trash2, X, Search, Package
 } from 'lucide-react';
+import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
+import { formatRM } from '@/lib/money';
 
 type Products = {
     id: string;
@@ -67,12 +68,14 @@ export default function ManageCatalog() {
 
     const categories = useMemo(() => {
         const names = Array.from(new Set(products.map(p => p.category)));
+
         return ['All', ...names.sort()];
     }, [products]);
 
     const filtered = products.filter(p => {
         const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase());
         const matchesCategory = categoryFilter === 'All' || p.category === categoryFilter;
+
         return matchesSearch && matchesCategory;
     });
 
@@ -138,6 +141,7 @@ export default function ManageCatalog() {
         if (!confirm('Remove this product from the catalog?')) {
             return;
         }
+
         router.delete(`/products/${id}`);
     };
 
@@ -216,7 +220,7 @@ export default function ManageCatalog() {
                                     <p className="text-sm font-semibold text-foreground">{prod.name}</p>
                                     <p className="text-xs text-muted-foreground">{prod.category}</p>
                                 </div>
-                                <span className="text-sm font-bold text-foreground">RM{prod.basePrice}</span>
+                                <span className="text-sm font-bold text-foreground">{formatRM(prod.basePrice)}</span>
                             </div>
                             <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{prod.description}</p>
                             <div className="flex items-center gap-2">
@@ -282,6 +286,8 @@ export default function ManageCatalog() {
                                     ) : (
                                         <input
                                             type={f.type}
+                                            step={f.field === 'basePrice' ? '0.01' : undefined}
+                                            min={f.type === 'number' ? 0 : undefined}
                                             value={form[f.field] as string | number}
                                             onChange={e => updateForm(f.field, f.type === 'number' ? parseFloat(e.target.value) || 0 : e.target.value)}
                                             placeholder={f.placeholder}
@@ -318,13 +324,18 @@ export default function ManageCatalog() {
                                     onChange={(event) => {
                                         const file = event.target.files?.[0] ?? null;
                                         setImageFile(file);
-                                        if (file) setImagePreview(URL.createObjectURL(file));
+
+                                        if (file) {
+setImagePreview(URL.createObjectURL(file));
+}
                                     }}
                                     className="mt-2 text-xs text-muted-foreground"
                                 />
                                 {imagePreview && (
                                     <div className="mt-2 w-full h-24 rounded-lg overflow-hidden border border-border bg-slate-100">
-                                        <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                                        <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" onError={(e) => {
+ (e.target as HTMLImageElement).style.display = 'none'; 
+}} />
                                     </div>
                                 )}
                             </div>

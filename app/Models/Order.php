@@ -22,9 +22,9 @@ class Order extends Model
         'number',
         'sizes',
         'total_quantity',
-        'total',
-        'deposit',
-        'remaining_balance',
+        'total_sen',
+        'deposit_sen',
+        'remaining_balance_sen',
         'due_date',
         'notes',
         'has_design',
@@ -55,9 +55,9 @@ class Order extends Model
         'due_date' => 'date',
         'has_design' => 'boolean',
         'total_quantity' => 'integer',
-        'total' => 'float',
-        'deposit' => 'float',
-        'remaining_balance' => 'float',
+        'total_sen' => 'integer',
+        'deposit_sen' => 'integer',
+        'remaining_balance_sen' => 'integer',
     ];
 
     protected static function booted(): void
@@ -101,7 +101,7 @@ class Order extends Model
      */
     private static function numericAttributes(Order $order): array
     {
-        $keys = ['sizes', 'total_quantity', 'total', 'deposit', 'remaining_balance', 'items'];
+        $keys = ['sizes', 'total_quantity', 'total_sen', 'deposit_sen', 'remaining_balance_sen', 'items'];
 
         return array_intersect_key($order->getAttributes(), array_flip($keys));
     }

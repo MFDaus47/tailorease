@@ -10,6 +10,7 @@ import ShirtViewer from '@/components/apparel/ShirtViewer';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
 import { composeDesignerPreview } from '@/lib/designer-atlas';
 import { loadGarmentTemplate } from '@/lib/garment-template';
+import { estimateOrder, formatRM } from '@/lib/money';
 import { clearDraft, deleteFiles, draftScope, readDraft, saveFiles, takeFiles, writeDraft } from '@/lib/order-draft';
 import { composeSheetPreview } from '@/lib/print-sheet';
 import { emptyDesign } from '@/lib/production-doc';
@@ -357,7 +358,7 @@ function ProductPickerModal({ products, current, onSelect, onClose }: {
                                 <img src={p.image} alt={p.name} className="w-12 h-12 rounded-lg object-cover bg-slate-100 flex-shrink-0" />
                                 <div className="flex-1 min-w-0">
                                     <p className="text-sm font-semibold text-foreground truncate">{p.name}</p>
-                                    <p className="text-xs text-muted-foreground">{p.category} · RM{p.basePrice}/pc</p>
+                                    <p className="text-xs text-muted-foreground">{p.category} · {formatRM(p.basePrice)}/pc</p>
                                 </div>
                                 {alreadyAdded
                                     ? <span className="text-xs font-medium text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full flex-shrink-0">Added</span>
@@ -394,7 +395,7 @@ function OrderItemCard({
                 <img src={product.image} alt={product.name} className="w-10 h-10 rounded-lg object-cover bg-slate-100 flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-foreground truncate">{product.name}</p>
-                    <p className="text-xs text-muted-foreground">{product.category} · <span className="font-semibold text-foreground">RM{product.basePrice}</span>/pc</p>
+                    <p className="text-xs text-muted-foreground">{product.category} · <span className="font-semibold text-foreground">{formatRM(product.basePrice)}</span>/pc</p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                     {totalQty > 0 && (
@@ -435,11 +436,11 @@ function OrderItemCard({
                                 <p className={`text-xs font-medium transition-colors ${active ? 'text-indigo-700' : 'text-muted-foreground'}`}>
                                     {{ XS: 'Extra Small — fits 28–30" chest', S: 'Small — fits 34–36" chest', M: 'Medium — fits 38–40" chest', L: 'Large — fits 42–44" chest', XL: 'Extra Large — fits 46–48" chest', XXL: 'Double XL — fits 50–52" chest' }[size]}
                                 </p>
-                                {active && <p className="text-xs text-indigo-500 font-medium mt-0.5">RM{product.basePrice} × {qty} = RM{lineTotal}</p>}
+                                {active && <p className="text-xs text-indigo-500 font-medium mt-0.5">{formatRM(product.basePrice)} × {qty} = {formatRM(lineTotal)}</p>}
                             </div>
                             <div className="flex items-center gap-3">
                                 <SizeStepper value={qty} onChange={v => onSizeChange(item.uid, size, v)} active={active} label={`${product.name} size ${size}`} />
-                                {active ? <span className="text-xs font-semibold text-indigo-600 w-14 text-right tabular-nums">RM{lineTotal}</span> : <span className="w-14" />}
+                                {active ? <span className="text-xs font-semibold text-indigo-600 w-16 text-right tabular-nums">{formatRM(lineTotal)}</span> : <span className="w-14" />}
                             </div>
                         </div>
                     );
@@ -458,7 +459,7 @@ function OrderItemCard({
                                 {s}: {sizes[s]}
                             </span>
                         ))}
-                        <span className="text-sm font-bold text-indigo-700 ml-2 tabular-nums">RM{(totalQty * product.basePrice).toLocaleString()}</span>
+                        <span className="text-sm font-bold text-indigo-700 ml-2 tabular-nums">{formatRM(totalQty * product.basePrice)}</span>
                     </div>
                 )}
             </div>
@@ -673,17 +674,17 @@ return found;
     }, [studio, modelPath]);
 
     // ── Derived totals ──────────────────────────────────────────────────────
-    const allItemTotals = orderItems.map(item => {
-        const qty = sumSizes(item.sizes);
-
-        return { uid: item.uid, qty, subtotal: qty * item.product.basePrice };
-    });
-    const totalQty = allItemTotals.reduce((a, b) => a + b.qty, 0);
-    const subtotal  = allItemTotals.reduce((a, b) => a + b.subtotal, 0);
-    // Use first item's deposit rate as the order deposit rate (all products currently share 50%)
-    const depositRate = orderItems[0]?.product.depositRate ?? 0.5;
-    const deposit = Math.round(subtotal * depositRate);
-    const remaining = Math.max(0, Math.round(subtotal - deposit));
+    const totalQty = orderItems.reduce((total, item) => total + sumSizes(item.sizes), 0);
+    // An estimate worked out the way the server does it. The server prices the order from the catalog
+    // when it is submitted, and its figure is the one that counts.
+    const { total: subtotal, deposit, remaining } = estimateOrder(
+        orderItems.map(item => ({
+            unitPrice: item.product.basePrice,
+            quantity: sumSizes(item.sizes),
+            depositRate: item.product.depositRate,
+        })),
+    );
+    const depositPercent = subtotal > 0 ? Math.round((deposit / subtotal) * 100) : 0;
     const canCheckout = totalQty > 0 && dueDate !== null && orderItems.every(it => sumSizes(it.sizes) > 0);
 
     // ── Handlers ────────────────────────────────────────────────────────────
@@ -902,38 +903,19 @@ return found;
         setFileError(null);
         setSubmitErrors([]);
 
-        const items = orderItems.map(it => {
-            const qty = sumSizes(it.sizes);
+        // Only what the customer chose goes up. The server prices the order from the catalog.
+        const items = orderItems.map(it => ({ product_id: it.product.id, sizes: it.sizes }));
 
-            return {
-                product_id:     it.product.id,
-                product_name:   it.product.name,
-                sizes:          it.sizes,
-                total_quantity: qty,
-                base_price:     it.product.basePrice,
-                subtotal:       qty * it.product.basePrice,
-            };
-        });
-
-        const firstItem = items[0];
         const payload: Record<string, any> = {
-            product_id:        firstItem.product_id,
-            product_name:      items.length === 1 ? firstItem.product_name : `${items.length} Products`,
-            order_name:        orderName.trim() || null,
-            sizes:             firstItem.sizes,
-            total_quantity:    totalQty,
-            total:             subtotal,
-            deposit:           deposit,
-            remaining_balance: remaining,
-            due_date:          dueDate,
-            notes:             notes || null,
-            has_design:        !!(studio || designFile || fileName),
+            order_name:    orderName.trim() || null,
+            due_date:      dueDate,
+            notes:         notes || null,
             // Only a design that is still attached is sent. Dropping or replacing it must also drop the id,
             // or the server keeps showing the old design.
-            design_id:         studio?.id ?? null,
+            design_id:     studio?.id ?? null,
             items,
-            sheet_removed:     false,
-            clear_sheet:       false,
+            sheet_removed: false,
+            clear_sheet:   false,
         };
 
         if (designRemoved) {
@@ -951,7 +933,6 @@ return found;
 
             payload.design_vector = vectorFile;
             payload.clear_sheet = true;
-            payload.has_design = true;
         } else if (designUrl) {
             try {
                 const printed = await shopLayout(designUrl, modelPath, fileName);
@@ -972,7 +953,6 @@ return found;
                     payload[`design_panels[${panel.id}]`] = new File([panel.svg], `${panel.id}.svg`, { type: 'image/svg+xml' });
                 }
 
-                payload.has_design = true;
 
                 if (vectorRemoved) {
                     payload.vector_removed = true;
@@ -981,7 +961,6 @@ return found;
                 if (designFile) {
                     payload.design_file = designFile;
                     payload.clear_sheet = true;
-                    payload.has_design = true;
                 }
             }
         }
@@ -1321,7 +1300,7 @@ return null;
                                             <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 border-b border-border/60">
                                                 <Package size={11} className="text-indigo-500" />
                                                 <span className="text-xs font-bold text-foreground truncate">{item.product.name}</span>
-                                                <span className="ml-auto text-xs font-bold text-indigo-600 tabular-nums">RM{itemSubtotal.toLocaleString()}</span>
+                                                <span className="ml-auto text-xs font-bold text-indigo-600 tabular-nums">{formatRM(itemSubtotal)}</span>
                                             </div>
                                             <div className="px-3 py-2 space-y-0.5">
                                                 {activeSizes.map(s => (
@@ -1330,8 +1309,8 @@ return null;
                                                             <span className="w-6 h-6 rounded bg-indigo-600 text-white font-bold flex items-center justify-center text-[10px]">{s}</span>
                                                             <span className="text-foreground font-medium">{item.sizes[s]} pcs</span>
                                                         </div>
-                                                        <span className="text-muted-foreground/60 text-[10px]">RM{item.product.basePrice} each</span>
-                                                        <span className="font-bold text-indigo-600 tabular-nums">RM{(item.sizes[s] * item.product.basePrice).toLocaleString()}</span>
+                                                        <span className="text-muted-foreground/60 text-[10px]">{formatRM(item.product.basePrice)} each</span>
+                                                        <span className="font-bold text-indigo-600 tabular-nums">{formatRM(item.sizes[s] * item.product.basePrice)}</span>
                                                     </div>
                                                 ))}
                                             </div>
@@ -1362,8 +1341,8 @@ return null;
                                 <span className={`truncate text-right font-medium ${artworkLabel ? 'text-foreground' : 'text-muted-foreground'}`} title={artworkLabel ?? undefined}>{artworkLabel ?? 'None'}</span>
                             </div>
                             <div className="flex justify-between border-t border-border pt-2.5">
-                                <span className="font-semibold text-foreground">Subtotal</span>
-                                <span className="font-bold text-foreground text-base tabular-nums">RM{subtotal.toLocaleString()}</span>
+                                <span className="font-semibold text-foreground">Estimated subtotal</span>
+                                <span className="font-bold text-foreground text-base tabular-nums">{formatRM(subtotal)}</span>
                             </div>
                         </div>
 
@@ -1371,14 +1350,14 @@ return null;
                             <div className="mt-3 rounded-xl overflow-hidden border border-indigo-200">
                                 <div className="bg-indigo-600 px-4 py-3">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-xs font-bold text-indigo-100">Deposit required later</span>
-                                        <span className="text-lg font-black text-white tabular-nums">RM{deposit.toFixed(0)}</span>
+                                        <span className="text-xs font-bold text-indigo-100">Estimated deposit</span>
+                                        <span className="text-lg font-black text-white tabular-nums">{formatRM(deposit)}</span>
                                     </div>
-                                    <p className="text-xs text-indigo-300 mt-0.5">{Math.round(depositRate * 100)}% of subtotal · paid after acceptance</p>
+                                    <p className="text-xs text-indigo-300 mt-0.5">about {depositPercent}% of the estimate · paid after acceptance</p>
                                 </div>
                                 <div className="bg-indigo-50 px-4 py-2.5 flex items-center justify-between">
                                     <span className="text-xs text-indigo-600 font-medium">Balance on collection</span>
-                                    <span className="text-sm font-bold text-indigo-700 tabular-nums">RM{remaining}</span>
+                                    <span className="text-sm font-bold text-indigo-700 tabular-nums">{formatRM(remaining)}</span>
                                 </div>
                             </div>
                         )}

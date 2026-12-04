@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use Illuminate\Http\RedirectResponse;
@@ -41,11 +42,11 @@ class PaymentController extends Controller
                 ->with('error', 'The balance can be recorded when the order is ready.');
         }
 
-        $amount = $kind === 'deposit' ? (float) $order->deposit : (float) $order->remaining_balance;
+        $amountSen = $kind === 'deposit' ? (int) $order->deposit_sen : (int) $order->remaining_balance_sen;
 
         Payment::create([
             'order_id' => (string) $order->id,
-            'amount' => $amount,
+            'amount_sen' => $amountSen,
             'kind' => $kind,
             'recorded_by' => (string) $request->user()->id,
         ]);
@@ -60,7 +61,7 @@ class PaymentController extends Controller
             (string) $order->customer_id,
             'payment',
             "{$label} recorded",
-            "{$label} of RM".number_format($amount, 2)." was recorded for {$reference}.",
+            "{$label} of ".Money::format($amountSen)." was recorded for {$reference}.",
             (string) $order->id,
         );
         Notifier::toTailors(
@@ -74,7 +75,7 @@ class PaymentController extends Controller
             ->route('orders.payment-success', $order)
             ->with('payment', [
                 'kind' => $kind,
-                'amount' => $amount,
+                'amount' => Money::toRm($amountSen),
             ]);
     }
 
@@ -91,7 +92,7 @@ class PaymentController extends Controller
             'order' => OrderFormatter::forCustomer($order),
             'payment' => [
                 'kind' => is_array($flashed) ? ($flashed['kind'] ?? $record?->kind) : $record?->kind,
-                'amount' => is_array($flashed) ? ($flashed['amount'] ?? $record?->amount) : $record?->amount,
+                'amount' => is_array($flashed) ? ($flashed['amount'] ?? self::recordAmount($record)) : self::recordAmount($record),
             ],
         ]);
     }
@@ -104,6 +105,11 @@ class PaymentController extends Controller
             'order' => OrderFormatter::forCustomer($order),
             'message' => session('error'),
         ]);
+    }
+
+    private static function recordAmount(?Payment $payment): ?float
+    {
+        return $payment ? Money::toRm((int) $payment->amount_sen) : null;
     }
 
     private function customerOrder(Request $request, Order $order): Order

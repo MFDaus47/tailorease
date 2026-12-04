@@ -8,13 +8,14 @@ namespace App\Support;
  * The order form posts multipart data, so every value arrives as a string. Stored as
  * strings, "4" + "0" joins into "40" on the edit page and a total of RM140 turns into
  * RM140,000. Everything that reads or writes an order's numbers goes through here.
+ * Money is whole sen.
  */
 final class OrderNumbers
 {
     /** The deposit rate used when a product does not set its own. */
     public const DEFAULT_DEPOSIT_RATE = 0.5;
 
-    private const MONEY_FIELDS = ['total', 'deposit', 'remaining_balance'];
+    private const MONEY_FIELDS = ['total_sen', 'deposit_sen', 'remaining_balance_sen'];
 
     /**
      * Normalise an order's attributes for storage or for the edit page.
@@ -56,7 +57,7 @@ final class OrderNumbers
 
         foreach (self::MONEY_FIELDS as $field) {
             if (array_key_exists($field, $data) && $data[$field] !== null) {
-                $data[$field] = self::money($data[$field], $strict);
+                $data[$field] = self::int($data[$field], $strict);
             }
         }
 
@@ -85,9 +86,9 @@ final class OrderNumbers
             $item['total_quantity'] = self::int($item['total_quantity'], $strict);
         }
 
-        foreach (['base_price', 'subtotal'] as $field) {
+        foreach (['base_price_sen', 'subtotal_sen'] as $field) {
             if (array_key_exists($field, $item)) {
-                $item[$field] = self::money($item[$field], $strict);
+                $item[$field] = self::int($item[$field], $strict);
             }
         }
 
@@ -120,15 +121,6 @@ final class OrderNumbers
         }
 
         return $strict ? 0 : $value;
-    }
-
-    private static function money(mixed $value, bool $strict): mixed
-    {
-        if (is_numeric($value)) {
-            return (float) $value;
-        }
-
-        return $strict ? 0.0 : $value;
     }
 
     /**

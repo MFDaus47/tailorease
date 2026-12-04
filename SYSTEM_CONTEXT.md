@@ -199,14 +199,14 @@ Connection settings: `DB_CONNECTION=mongodb`, `MONGODB_URI`, `MONGODB_DATABASE`.
 Fields: `name`, `email` (unique), `role` (`customer` or `tailor`, default `customer`, indexed), `email_verified_at`, `password`, `two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`, `remember_token`, timestamps. `role` is fillable. Deleting a user deletes that user's orders.
 
 #### `orders`
-Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total`, `deposit`, `remaining_balance`, `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer atlas when the saved design uses `preview_layout` `sheet`), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
+Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001`, unique), `order_name` (optional title), `product_name`, `sizes` (native array), `total_quantity`, `total_sen`, `deposit_sen`, `remaining_balance_sen` (whole sen), `due_date`, `notes`, `has_design` (default false), `design_id`, `design_file_path` (painted sheet, or the designer atlas when the saved design uses `preview_layout` `sheet`), `design_source_path` (original upload, or the raster used to place a vector), `design_print_path` (layout SVG), `design_front_path`, `design_back_path` (transparent front and back cuts), `design_edit` (front/back placement and curve pushes, kept in sync with `design_doc`), `design_doc` (production document: garment, size `M`, per-panel placement, curve pushes), `design_model_path`, `design_vector_path` (uploaded AI, PDF, EPS, or SVG; this is the file the shop prints from when it is present), `design_vector_raster_path`, `design_vector_pages`, `design_layout_svg_path`, `design_panels` (array of `{id, label, path}` per-panel SVGs), `items` (native array), `status` (default `pending`), timestamps. Indexes: `customer_id`, `product_id`, `status`, unique `number`.
 
 The MongoDB id stays the route key. `number` is assigned in `OrderNumber` from a `counters` document (`_id: orders`) when the order is created. Screens show `number`, and `order_name` when the customer set one. CSV export uses `number`.
 
 `status` is a string. Allowed values, enforced in `TailorOrderController::updateStatus()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, and `rejected`.
 
 #### `products`
-Fields: `name`, `description`, `category` (indexed), `image_path`, `base_price`, `deposit_rate` (default `0.5`), `available` (default true), `rating` (default 0), timestamps. Customer catalog and the order form use `Product::available()`, which matches both boolean `true` and integer `1`. The original seeder wrote `1` and `0`, and MongoDB does not treat those as booleans, so a strict `where('available', true)` returned no products. Manage Catalog lists every product. The seeder now writes real booleans.
+Fields: `name`, `description`, `category` (indexed), `image_path`, `base_price_sen` (whole sen), `deposit_rate` (default `0.5`), `available` (default true), `rating` (default 0), timestamps. Customer catalog and the order form use `Product::available()`, which matches both boolean `true` and integer `1`. The original seeder wrote `1` and `0`, and MongoDB does not treat those as booleans, so a strict `where('available', true)` returned no products. Manage Catalog lists every product. The seeder now writes real booleans.
 
 #### `passkeys`
 WebAuthn credentials. Unique `credential_id`, index on `user_id`. The app model `App\Models\Passkey` extends Laravel's passkey model and uses the MongoDB document trait. `AppServiceProvider` registers it with `Passkeys::usePasskeyModel()`.
@@ -224,7 +224,7 @@ Fields: `name`, `slug` (unique), `category` (indexed), `tags` (array), `svg` (ma
 Fields: `user_id` (indexed), `order_id` (indexed, nullable until the order is submitted), `name`, `product_type`, `shirt_color`, `elements` (designer JSON, including sticker SVG snapshots and a `panel` of `front`, `back`, `sleeve_left`, `sleeve_right`, or `collar`), `production` (garment path and placement document, without a second copy of the elements), `preview_path` (the four-tile print atlas for a design saved after 2026-12-02; older saves are a snapshot of the canvas), `preview_layout` (`sheet` when that preview is the atlas, otherwise `full`), `print_path` (the millimetre panel layout SVG written when the design is saved), timestamps.
 
 #### `payments`
-Fields: `order_id` (indexed), `amount`, `kind` (`deposit` or `balance`), `recorded_by` (user id), timestamps. No card data is stored.
+Fields: `order_id` (indexed), `amount_sen` (whole sen), `kind` (`deposit` or `balance`), `recorded_by` (user id), timestamps. No card data is stored.
 
 #### `messages`
 Fields: `order_id` (indexed), `user_id`, `body`, `sender_role` (`customer` or `tailor`), timestamps.
@@ -246,7 +246,7 @@ Product (1) ──< (N) Order
 - `sizes` and `items` are stored as native BSON arrays (no JSON string cast)
 - `due_date` → `date`
 - `has_design` → `boolean`
-- `total_quantity` → `integer`; `total`, `deposit`, `remaining_balance` → `float`
+- `total_quantity`, `total_sen`, `deposit_sen`, `remaining_balance_sen` → `integer`
 - Casts do not reach inside nested arrays, so a `saving` hook runs the order's `sizes`, `items.*.sizes`, quantities and money through `App\Support\OrderNumbers::order()`. A `saved` hook writes any value still stored as a string, because Eloquent treats the stored `"4"` and a new `4` as unchanged and skips the write.
 - The order form posts multipart data, so every value arrives as a string. `StoreOrderRequest::prepareForValidation()` converts clear numbers with `OrderNumbers::coerceInput()` and leaves anything else for validation to reject. Orders saved before this (TE-1002, TE-1004) held strings, and the edit page added them as text (4 pieces became 4,000). Migration `2026_12_05_000001_normalize_order_numbers` re-saves every order and sets `products.deposit_rate` to 0.5 where it was null. It is safe to run again.
 - `OrderFormatter::forEdit()` is what `orders/{order}/edit` sends as `orderToEdit`: the order with numeric values, without the large `design_doc` and `design_edit` JSON.
@@ -295,16 +295,11 @@ Product (1) ──< (N) Order
 ### Form Requests
 
 #### StoreOrderRequest
-Validates order creation/update. `OrderController::payload()` then stores only the keys in `STORED_FIELDS` and, inside `items`, only `product_id`, `product_name`, `sizes`, `total_quantity`, `base_price`, `subtotal`. A `design_id` must belong to the signed-in customer (403 otherwise), also when a file is uploaded with it. `has_design` is derived from the stored design paths and panels.
-- `product_id` — nullable string
-- `product_name` — required string, max 255
-- `sizes` — required array, min 1
-- `total_quantity` — required integer, min 1
-- `total` — required numeric, min 0
-- `deposit` — required numeric, min 0
-- `remaining_balance` — nullable numeric, min 0
+Validates order creation/update. `OrderController::payload()` prices the items with `OrderPricing::quote()` and stores only the keys in `STORED_FIELDS`. A `design_id` must belong to the signed-in customer (403 otherwise), also when a file is uploaded with it. `has_design` is derived from the stored design paths and panels.
+- `items` — required array, 1 to 20 products. Each item is only `product_id` (required string) and `sizes` (required array). Sizes and quantities are checked by `OrderPricing`: sizes XS to XXL, whole numbers 0 to 1000, at least one piece per item. Prices, totals, deposit, product name and `total_quantity` are **not accepted**; anything sent for them is ignored
 - `due_date` — required date, after today
-- `notes` — nullable string
+- `notes` — nullable string, max 2000
+- `order_name` — nullable string, max 80
 - `has_design` — boolean, accepted but ignored: the server sets it from the stored design paths
 - `design_file` — nullable file, max 300MB. For a sheet image this is the painted frame
 - `design_source` — nullable file, max 300MB, the original picture or the raster used to place a vector
@@ -319,13 +314,6 @@ Validates order creation/update. `OrderController::payload()` then stores only t
 - `clear_sheet` — nullable boolean. With a new `design_file`, drops a previously generated layout without removing the new file
 - `vector_removed` — nullable boolean. Clears only the uploaded vector
 - `design_file_path` — not accepted. The preview path comes only from an uploaded `design_file` or from the customer's own design (`design_id`)
-- `items` — nullable array (multi-product)
-- `items.*.product_id` — nullable string
-- `items.*.product_name` — required_with:items
-- `items.*.sizes` — required_with:items, array, min 1
-- `items.*.total_quantity` — required_with:items, integer, min 1
-- `items.*.base_price` — required_with:items, numeric, min 0
-- `items.*.subtotal` — required_with:items, numeric, min 0
 
 ### Middleware
 
@@ -502,8 +490,8 @@ pending → accepted → deposit_paid → in_production → quality_check → re
 1. Only `pending` orders can be accepted or rejected
 2. A tailor can move an order only to the next status: `pending → accepted → deposit_paid → in_production → quality_check → ready → completed`. Reject is allowed only from `pending`. A deposit payment is the customer path from `accepted` to `deposit_paid`. A balance payment is recorded while the order is `ready` and does not change the status. The production board shows `accepted` through `ready` in columns that fit the page. `completed` stays a real status and is listed on All Orders, not on the board.
 3. When an order is edited by a customer, status resets to `pending`
-4. Deposit rate is currently hardcoded per product (50% default), but the system supports per-product rates
-5. `remaining_balance = total - deposit`
+4. Deposit rate is per product (`deposit_rate`, 0.5 when null). The order deposit is the sum of each item's subtotal times its own rate, rounded once to a whole sen
+5. `remaining_balance_sen = total_sen - deposit_sen`
 
 ---
 
@@ -703,14 +691,11 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 4. Customer clicks "Submit Order Request"
    → router.post('/orders', payload)
    → Payload includes:
-      - product_id, product_name (first item for backward compat)
-      - sizes (first item's sizes)
-      - total_quantity, total, deposit, remaining_balance
-      - due_date, notes, has_design, design_file_path
-      - items: [{ product_id, product_name, sizes, total_quantity, base_price, subtotal }]
+      - items: [{ product_id, sizes }] (what the customer chose; no prices)
+      - order_name, due_date, notes, design_id and any design files
 
 5. Laravel receives POST /orders
-   → StoreOrderRequest validates
+   → StoreOrderRequest validates, OrderPricing prices the items from the catalog
    → OrderController::store()
    → Sets customer_id = Auth::id(), status = 'pending'
    → Order::create($validated)
@@ -850,14 +835,11 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 ### Messages
 The order page thread aligns each bubble to the person viewing it. While that page is open, `usePoll` reloads the `messages` prop every 4 seconds and throttles that reload when the tab is in the background. The poll stops when the page unmounts. There is no websocket. WhatsApp is not connected.
 
-### Order Totals Calculation (Frontend, OrderForm.tsx)
-```ts
-const depositRate = orderItems[0]?.product.depositRate ?? 0.5;
-const deposit = Math.round(subtotal * depositRate);
-const remaining = Math.max(0, Math.round(subtotal - deposit));
-```
-- Deposit rate comes from the first product in the order
-- All products currently share 50% deposit rate in mock data
+### Money and Pricing
+- **Whole sen everywhere in storage.** RM 1.00 = 100. `products.base_price_sen`, `orders.total_sen`, `deposit_sen`, `remaining_balance_sen`, `orders.items.*.base_price_sen`, `subtotal_sen`, and `payments.amount_sen` are integers. `App\Support\Money` converts (`toSen`, `toRm`, `format`, `rate`) and avoids float drift (1.005 * 100 is 100.49999999999999). Migration `2026_12_05_000002_money_to_sen` converted the old ringgit floats and removed `base_price`, `total`, `deposit`, `remaining_balance`, `items.*.base_price`, `items.*.subtotal`, and `amount`. It is safe to run again.
+- **The server prices every order.** `App\Support\OrderPricing::quote($items)` loads the products (they must exist and be available), checks sizes (XS to XXL, whole numbers 0 to 1000, at least one piece per item) and returns per-item `base_price_sen`, `deposit_rate` (null becomes 0.5), `total_quantity`, `subtotal_sen`, plus the order's `total_sen`, `deposit_sen` (sum of subtotal times that item's rate, rounded once) and `remaining_balance_sen`. The stored `items` come only from the quote, with the product name copied from the catalog at that moment. The top-level `product_id`, `product_name` (or "N Products"), `sizes` and `total_quantity` come from the quote too. Editing an order (allowed while `pending` or `rejected`) reprices it at current catalog prices.
+- **Pages get ringgit.** `OrderFormatter`, `OrderFormatter::forEdit()` and `ProductController::present()` turn sen into numbers with two decimals (`total`, `deposit`, `remaining`, `basePrice`, item `base_price` and `subtotal`). Reports sum sen and convert at the end. The CSV export writes ringgit with two decimals.
+- **Frontend.** `resources/js/lib/money.ts` has `formatRM()` (`Intl.NumberFormat('en-MY', MYR)`, always two decimals, used on every page), `toSen()`, and `estimateOrder()`, which mirrors the server's maths for the order form. The form labels its figures "Estimated subtotal" and "Estimated deposit". It posts only each item's `product_id` and `sizes`. Catalog prices accept cents (`step 0.01`).
 
 ### Size Handling
 - Frontend uses `BulkSize` type: `'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'`
@@ -866,20 +848,21 @@ const remaining = Math.max(0, Math.round(subtotal - deposit));
 - `resources/js/lib/sizes.ts` holds `BULK_SIZES`, `MAX_PER_SIZE`, `emptyQtys()`, `normalizeSizes()` (known sizes only, whole numbers, clamped) and `sumSizes()`. The order form hydrates saved sizes and drafts with `normalizeSizes()` and adds quantities only with `sumSizes()`. `SizeStepper` coerces its value, so a stray string cannot turn `+` into "41".
 
 ### Multi-Product Orders
-- `items` array stores per-product breakdown:
+- `items` array stores per-product breakdown, built by `OrderPricing` from the catalog:
   ```json
   [
     {
-      "product_id": "p1",
+      "product_id": "6b12f0b8391647272b022d4f",
       "product_name": "Collarless T-Shirt",
-      "sizes": {"S": 2, "M": 3},
+      "sizes": {"XS": 0, "S": 2, "M": 3, "L": 0, "XL": 0, "XXL": 0},
       "total_quantity": 5,
-      "base_price": 35,
-      "subtotal": 175
+      "deposit_rate": 0.5,
+      "base_price_sen": 3500,
+      "subtotal_sen": 17500
     }
   ]
   ```
-- Top-level `sizes`, `product_id`, `product_name`, `total_quantity` are set from the FIRST item for backward compatibility
+- Top-level `sizes`, `product_id`, `product_name`, `total_quantity` are set from the FIRST item (`product_name` is "N Products" when there are several)
 
 ### Order Form Artwork
 - The Artwork card has two sources, and only one is used. A **studio design** (the `design` prop, `studio` state) shows a thumbnail card with Edit design / Remove design. An **upload** shows the drop zone. Choosing one drops the other, and the summary lists which one is attached.
@@ -983,8 +966,8 @@ composer ci:check         # All checks combined
 - Test directory: `tests/`
 - PHPUnit config: `phpunit.xml` (MongoDB database `tailorease_testing`, `RefreshDatabase` on feature tests). `tests/bootstrap.php` writes that database name into `$_SERVER` as well as `$_ENV`, because Docker Compose already sets `MONGODB_DATABASE=tailorease` and Laravel reads `$_SERVER` first. `tests/TestCase.php` purges the `mongodb` connection on `DatabaseRefreshed`, because `db:wipe` (run by `migrate:fresh` once the migrations collection exists) disconnects it and the MongoDB connection doesn't reconnect before `RefreshDatabase` starts its transaction.
 - Run tests inside the app container: `docker compose exec app php artisan test`
-- Factories: `Product`, `Order`, `Payment`, `Message`, `Design`, and `User` (`->tailor()`). `Order::factory()` builds numeric sizes, items and money the way the app stores them. States: `pending`, `accepted`, `depositPaid`, `inProduction`, `qualityCheck`, `ready`, `completed`, `rejected`, `multiItem`, `forCustomer($user)`, `forProduct($product, ['M' => 3])`. `tests/Support/order-helpers.php` has the shared string-form payload helpers. The factories hold prices as floats until money moves to sen (P1-3).
-- **Vitest** runs frontend unit tests (`resources/js/**/*.test.ts`) with `npm test`, configured in `vitest.config.ts` (separate from `vite.config.ts` so tests skip the Laravel and font plugins). Tests so far: `lib/sizes.test.ts`.
+- Factories: `Product`, `Order`, `Payment`, `Message`, `Design`, and `User` (`->tailor()`). `Order::factory()` builds numeric sizes, items and money the way the app stores them. States: `pending`, `accepted`, `depositPaid`, `inProduction`, `qualityCheck`, `ready`, `completed`, `rejected`, `multiItem`, `forCustomer($user)`, `forProduct($product, ['M' => 3])`. `tests/Support/order-helpers.php` has the shared string-form payload helpers. Prices in factories are whole sen.
+- **Vitest** runs frontend unit tests (`resources/js/**/*.test.ts`) with `npm test`, configured in `vitest.config.ts` (separate from `vite.config.ts` so tests skip the Laravel and font plugins). Tests so far: `lib/sizes.test.ts`, `lib/money.test.ts`.
 - `tests/Feature/OrderNumbersTest.php` posts string form values and checks what MongoDB really holds. Its helpers read through the query builder, because raw collection calls run outside the `RefreshDatabase` transaction and cannot see the test's data.
 
 ### Static Analysis

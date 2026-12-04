@@ -8,6 +8,7 @@ import DesignPreview, { designFileGroups } from '@/components/orders/DesignPrevi
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
+import { formatRM } from '@/lib/money';
 import { activeSizes, orderNumber, orderTitle } from '@/lib/order-label';
 
 type OrderStatus =
@@ -96,10 +97,6 @@ const TIMELINE_STEPS: { key: OrderStatus; label: string; icon: React.ReactNode }
 ];
 
 const STEP_ORDER: OrderStatus[] = ['pending', 'accepted', 'deposit_paid', 'in_production', 'quality_check', 'ready', 'completed'];
-
-function formatCurrency(value: number) {
-    return `RM${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function getOrderItems(order: Order): OrderItem[] {
     if (order.items && order.items.length > 0) {
@@ -386,7 +383,7 @@ export default function OrderTracking() {
                                             <p className="text-sm font-medium text-foreground">{item.product_name}</p>
                                             <span className="text-xs font-semibold text-indigo-700">{item.total_quantity}×</span>
                                         </div>
-                                        <p className="text-xs text-muted-foreground">{formatCurrency(Number(item.subtotal) || 0)}</p>
+                                        <p className="text-xs text-muted-foreground">{formatRM(Number(item.subtotal) || 0)}</p>
                                         {sizes.length > 0 && (
                                             <div className="flex flex-wrap gap-1.5">
                                                 {sizes.map(({ size, qty }) => (
@@ -408,16 +405,16 @@ export default function OrderTracking() {
                         <div className="space-y-2.5 text-sm">
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">Total Amount</span>
-                                <span className="font-medium text-foreground">{formatCurrency(order.total)}</span>
+                                <span className="font-medium text-foreground">{formatRM(order.total)}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">{depositRecorded ? 'Deposit paid' : 'Deposit due'}</span>
-                                <span className="font-medium text-foreground">{formatCurrency(order.deposit)}</span>
+                                <span className="font-medium text-foreground">{formatRM(order.deposit)}</span>
                             </div>
                             <div className="my-1 h-px bg-border" />
                             <div className="flex justify-between">
                                 <span className="font-medium text-muted-foreground">Remaining Balance</span>
-                                <span className="font-semibold text-foreground">{formatCurrency(getRemainingBalance(order))}</span>
+                                <span className="font-semibold text-foreground">{formatRM(getRemainingBalance(order))}</span>
                             </div>
                         </div>
                     </Card>

@@ -13,12 +13,12 @@ class Payment extends Model
 
     protected $fillable = [
         'order_id',
-        'amount',
+        'amount_sen',
         'kind',
         'recorded_by',
     ];
 
     protected $casts = [
-        'amount' => 'float',
+        'amount_sen' => 'integer',
     ];
 }

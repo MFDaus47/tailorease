@@ -17,9 +17,9 @@ test('fifty orders can be made at once with numeric fields', function () {
     $raw = rawOrder();
 
     expect($raw['total_quantity'])->toBeInt()
-        ->and($raw['total'])->toBeFloat()
+        ->and($raw['total_sen'])->toBeInt()
         ->and($raw['sizes']['M'])->toBeInt()
-        ->and($raw['items'][0]['subtotal'])->toBeFloat();
+        ->and($raw['items'][0]['subtotal_sen'])->toBeInt();
 });
 
 test('order states set the status', function (string $state, string $status) {
@@ -37,15 +37,15 @@ test('order states set the status', function (string $state, string $status) {
 
 test('an order can be made for a customer and a product', function () {
     $customer = User::factory()->create();
-    $product = Product::factory()->create(['base_price' => 40, 'deposit_rate' => 0.25]);
+    $product = Product::factory()->create(['base_price_sen' => 4000, 'deposit_rate' => 0.25]);
 
     $order = Order::factory()->forCustomer($customer)->forProduct($product, ['M' => 3])->create();
 
     expect((string) $order->customer_id)->toBe((string) $customer->id)
         ->and($order->total_quantity)->toBe(3)
-        ->and($order->total)->toBe(120.0)
-        ->and($order->deposit)->toBe(30.0)
-        ->and($order->remaining_balance)->toBe(90.0)
+        ->and($order->total_sen)->toBe(12000)
+        ->and($order->deposit_sen)->toBe(3000)
+        ->and($order->remaining_balance_sen)->toBe(9000)
         ->and($order->items[0]['product_id'])->toBe((string) $product->id);
 });
 
@@ -54,13 +54,13 @@ test('a multi item order carries two items and matching totals', function () {
 
     expect($order->items)->toHaveCount(2)
         ->and($order->total_quantity)->toBe(array_sum(array_column($order->items, 'total_quantity')))
-        ->and($order->total)->toBe((float) array_sum(array_column($order->items, 'subtotal')));
+        ->and($order->total_sen)->toBe(array_sum(array_column($order->items, 'subtotal_sen')));
 });
 
 test('payments, messages, designs and tailors have factories', function () {
     $order = Order::factory()->create();
 
-    expect(Payment::factory()->create(['order_id' => (string) $order->id])->amount)->toBeFloat()
+    expect(Payment::factory()->create(['order_id' => (string) $order->id])->amount_sen)->toBeInt()
         ->and(Message::factory()->create(['order_id' => (string) $order->id])->body)->toBeString()
         ->and(Design::factory()->create()->name)->toBeString()
         ->and(User::factory()->tailor()->create()->role)->toBe('tailor');

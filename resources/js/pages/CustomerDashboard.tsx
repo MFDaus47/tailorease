@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Plus, Scissors, ShoppingBag, Package, Bell, ChevronRight, ArrowRight, ShoppingCart, Activity, DollarSign } from 'lucide-react';
+import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
 type OrderStatus =
@@ -58,7 +59,7 @@ export default function CustomerDashboard({ orders = [] }: { orders?: Order[] })
                     { label: 'Total Orders', value: String(orders.length), icon: <ShoppingCart size={18} /> },
                     { label: 'In Production', value: String(inProduction), icon: <Activity size={18} /> },
                     { label: 'Ready to Collect', value: String(ready), icon: <Package size={18} /> },
-                    { label: 'Total Spent', value: `RM${spent.toLocaleString()}`, icon: <DollarSign size={18} /> },
+                    { label: 'Total Spent', value: formatRM(spent), icon: <DollarSign size={18} /> },
                 ].map((card) => (
                     <button key={card.label} onClick={() => router.visit('/my-orders')} className="bg-card border border-border rounded-lg p-4 text-left hover:border-indigo-200">
                         <div className="flex items-center justify-between text-muted-foreground">{card.icon}</div>
@@ -93,7 +94,7 @@ export default function CustomerDashboard({ orders = [] }: { orders?: Order[] })
                                 </div>
                             </div>
                             <div className="flex items-center gap-4">
-                                <p className="text-sm font-semibold text-foreground">RM{order.total}</p>
+                                <p className="text-sm font-semibold text-foreground">{formatRM(order.total)}</p>
                                 <span className="text-xs text-muted-foreground">{STATUS_LABEL[order.status]}</span>
                             </div>
                         </button>

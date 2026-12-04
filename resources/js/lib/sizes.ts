@@ -10,7 +10,7 @@ export type BulkSize = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
 export type SizeQuantities = Record<BulkSize, number>;
 
 export const BULK_SIZES: BulkSize[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-export const MAX_PER_SIZE = 9999;
+export const MAX_PER_SIZE = 1000;
 
 export const emptyQtys = (): SizeQuantities => ({
     XS: 0,

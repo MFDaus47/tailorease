@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
+import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
 type Order = {
@@ -15,10 +16,6 @@ type Order = {
 };
 
 const BANKS = ['Maybank', 'CIMB', 'Public Bank', 'RHB'];
-
-function money(value: number) {
-    return `RM${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
 
 function formatCard(value: string) {
     return value.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ').trim();
@@ -146,28 +143,28 @@ export default function Checkout({ order }: { order: Order }) {
 
                 <div data-pay-section className="rounded-lg border border-border bg-card p-5 lg:col-span-2">
                     <p className="text-sm font-semibold text-foreground">Amount due</p>
-                    <p className="mt-2 text-2xl font-semibold text-foreground">{money(amount)}</p>
+                    <p className="mt-2 text-2xl font-semibold text-foreground">{formatRM(amount)}</p>
                     <div className="mt-4 space-y-2 text-sm">
                         <div className="flex justify-between gap-3">
                             <span className="text-muted-foreground">Order total</span>
-                            <span>{money(order.total)}</span>
+                            <span>{formatRM(order.total)}</span>
                         </div>
                         <div className="flex justify-between gap-3">
                             <span className="text-muted-foreground">Deposit</span>
-                            <span>{money(order.deposit)}</span>
+                            <span>{formatRM(order.deposit)}</span>
                         </div>
                         <div className="flex justify-between gap-3">
                             <span className="text-muted-foreground">Balance</span>
-                            <span>{money(order.remaining)}</span>
+                            <span>{formatRM(order.remaining)}</span>
                         </div>
                         <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium">
                             <span>{kind === 'balance' ? 'Paying now' : 'Deposit now'}</span>
-                            <span>{money(amount)}</span>
+                            <span>{formatRM(amount)}</span>
                         </div>
                     </div>
                     {allowed ? (
                         <button type="button" onClick={pay} disabled={submitting} className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">
-                            {submitting ? 'Recording…' : `Pay ${money(amount)}`}
+                            {submitting ? 'Recording…' : `Pay ${formatRM(amount)}`}
                         </button>
                     ) : (
                         <p className="mt-5 text-sm text-amber-700">This order is not ready for that payment.</p>

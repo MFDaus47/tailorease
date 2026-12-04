@@ -17,7 +17,7 @@ function makeProduct(): Product
         'description' => 'A shirt',
         'category' => 'Shirts',
         'image_path' => '/products-images/test.jpg',
-        'base_price' => 40,
+        'base_price_sen' => 4000,
         'deposit_rate' => 0.5,
         'available' => true,
         'rating' => 4,
@@ -27,23 +27,11 @@ function makeProduct(): Product
 function orderPayload(Product $product): array
 {
     return [
-        'product_id' => (string) $product->id,
-        'product_name' => $product->name,
-        'sizes' => ['M' => 2],
-        'total_quantity' => 2,
-        'total' => 80,
-        'deposit' => 40,
-        'remaining_balance' => 40,
         'due_date' => now()->addDays(14)->toDateString(),
         'notes' => 'Hem it',
-        'has_design' => false,
         'items' => [[
             'product_id' => (string) $product->id,
-            'product_name' => $product->name,
             'sizes' => ['M' => 2],
-            'total_quantity' => 2,
-            'base_price' => 40,
-            'subtotal' => 80,
         ]],
     ];
 }
@@ -56,7 +44,7 @@ test('catalog includes products saved with integer availability', function () {
         'description' => 'A shirt',
         'category' => 'Shirts',
         'image_path' => '/products-images/test.jpg',
-        'base_price' => 40,
+        'base_price_sen' => 4000,
         'deposit_rate' => 0.5,
         'available' => 1,
         'rating' => 4,
@@ -139,6 +127,9 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
         ->assertRedirect(route('orders.payment-success', $order));
 
     expect($order->fresh()->status)->toBe('deposit_paid');
+
+    $payment = App\Models\Payment::query()->where('order_id', (string) $order->id)->firstOrFail();
+    expect($payment->amount_sen)->toBe(4000)->and($order->fresh()->deposit_sen)->toBe(4000);
 
     $this->actingAs($tailor)
         ->post(route('all-orders.update-status', $order), ['status' => 'in_production'])

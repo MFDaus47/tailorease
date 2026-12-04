@@ -57,7 +57,16 @@ class OrderFormatter
         $data = $order->toArray();
         unset($data['design_doc'], $data['design_edit']);
 
-        return [...OrderNumbers::order($data), 'id' => (string) $order->id];
+        $data = OrderNumbers::order($data);
+
+        return [
+            ...$data,
+            'id' => (string) $order->id,
+            'total' => Money::toRm((int) ($data['total_sen'] ?? 0)),
+            'deposit' => Money::toRm((int) ($data['deposit_sen'] ?? 0)),
+            'remaining_balance' => Money::toRm((int) ($data['remaining_balance_sen'] ?? 0)),
+            'items' => array_map(self::presentItem(...), array_values((array) ($data['items'] ?? []))),
+        ];
     }
 
     public static function forCustomer(Order $order): array
@@ -108,9 +117,9 @@ class OrderFormatter
             'product' => self::productSummary($order),
             'quantity' => (int) $order->total_quantity,
             'size' => self::sizeLabel($order->sizes),
-            'total' => (float) $order->total,
-            'deposit' => (float) $order->deposit,
-            'remaining' => (float) $order->remaining_balance,
+            'total' => Money::toRm((int) $order->total_sen),
+            'deposit' => Money::toRm((int) $order->deposit_sen),
+            'remaining' => Money::toRm((int) $order->remaining_balance_sen),
             'due_date' => $order->due_date?->format('Y-m-d'),
             'date' => $order->created_at?->format('M d, Y') ?? '',
             'createdAt' => $order->created_at?->format('Y-m-d') ?? '',
@@ -178,6 +187,22 @@ class OrderFormatter
             $items = iterator_to_array($items);
         }
 
-        return is_array($items) ? array_values($items) : [];
+        return array_map(self::presentItem(...), is_array($items) ? array_values($items) : []);
+    }
+
+    /**
+     * An item for the pages: prices in ringgit next to the stored sen.
+     *
+     * @return array<string, mixed>
+     */
+    private static function presentItem(mixed $item): array
+    {
+        $item = $item instanceof \Traversable ? iterator_to_array($item) : (array) $item;
+
+        return [
+            ...$item,
+            'base_price' => Money::toRm((int) ($item['base_price_sen'] ?? 0)),
+            'subtotal' => Money::toRm((int) ($item['subtotal_sen'] ?? 0)),
+        ];
     }
 }

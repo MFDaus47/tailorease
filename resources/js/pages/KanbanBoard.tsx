@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Archive, ChevronRight, Image } from 'lucide-react';
+import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
 type OrderStatus = 'accepted' | 'deposit_paid' | 'in_production' | 'quality_check' | 'ready';
@@ -42,6 +43,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 {COLUMNS.map((column) => {
                     const columnOrders = boardOrders.filter((order) => order.status === column.key);
+
                     return (
                         <div key={column.key} className="min-w-0">
                             <div className="rounded-t-lg border border-border px-3 py-2.5 flex items-center justify-between bg-muted">
@@ -57,7 +59,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                         </div>
                                         <p className="mb-2 break-words text-xs text-muted-foreground">{orderNumber(order)} · {order.customer}</p>
                                         <div className="flex items-center justify-between">
-                                            <span className="text-xs font-semibold text-foreground">RM{order.total}</span>
+                                            <span className="text-xs font-semibold text-foreground">{formatRM(order.total)}</span>
                                             <span className="text-xs text-muted-foreground">{order.size}</span>
                                         </div>
                                         {column.next && (

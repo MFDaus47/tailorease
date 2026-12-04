@@ -32,7 +32,7 @@ class OrderFactory extends Factory
             ...self::pricing([self::line(
                 (string) new ObjectId,
                 fake()->words(2, true).' Shirt',
-                fake()->numberBetween(25, 90),
+                fake()->numberBetween(25, 90) * 100,
                 0.5,
                 ['M' => fake()->numberBetween(1, 6), 'L' => fake()->numberBetween(0, 4)],
             )]),
@@ -54,7 +54,7 @@ class OrderFactory extends Factory
         return $this->state(self::pricing([self::line(
             (string) $product->id,
             (string) $product->name,
-            (float) $product->base_price,
+            (int) $product->base_price_sen,
             (float) ($product->deposit_rate ?? 0.5),
             $sizes,
         )]));
@@ -64,8 +64,8 @@ class OrderFactory extends Factory
     public function multiItem(): static
     {
         return $this->state(fn () => self::pricing([
-            self::line((string) new ObjectId, 'Plain Tee', 30, 0.5, ['M' => 3]),
-            self::line((string) new ObjectId, 'Polo Shirt', 45, 0.3, ['S' => 1, 'L' => 2]),
+            self::line((string) new ObjectId, 'Plain Tee', 3000, 0.5, ['M' => 3]),
+            self::line((string) new ObjectId, 'Polo Shirt', 4500, 0.3, ['S' => 1, 'L' => 2]),
         ]));
     }
 
@@ -111,14 +111,14 @@ class OrderFactory extends Factory
 
     /**
      * @param  array<string, int>  $sizes
-     * @return array{product_id: string, product_name: string, price: float, rate: float, sizes: array<string, int>}
+     * @return array{product_id: string, product_name: string, price: int, rate: float, sizes: array<string, int>}
      */
-    private static function line(string $productId, string $name, float $price, float $rate, array $sizes): array
+    private static function line(string $productId, string $name, int $priceSen, float $rate, array $sizes): array
     {
         return [
             'product_id' => $productId,
             'product_name' => $name,
-            'price' => $price,
+            'price' => $priceSen,
             'rate' => $rate,
             'sizes' => [...['XS' => 0, 'S' => 0, 'M' => 0, 'L' => 0, 'XL' => 0, 'XXL' => 0], ...$sizes],
         ];
@@ -131,24 +131,25 @@ class OrderFactory extends Factory
     private static function pricing(array $lines): array
     {
         $items = [];
-        $deposit = 0.0;
+        $depositShare = 0.0;
 
         foreach ($lines as $line) {
             $quantity = array_sum($line['sizes']);
-            $subtotal = (float) ($quantity * $line['price']);
-            $deposit += $subtotal * $line['rate'];
+            $subtotal = $quantity * $line['price'];
+            $depositShare += $subtotal * $line['rate'];
             $items[] = [
                 'product_id' => $line['product_id'],
                 'product_name' => $line['product_name'],
                 'sizes' => $line['sizes'],
                 'total_quantity' => $quantity,
-                'base_price' => (float) $line['price'],
-                'subtotal' => $subtotal,
+                'deposit_rate' => $line['rate'],
+                'base_price_sen' => $line['price'],
+                'subtotal_sen' => $subtotal,
             ];
         }
 
-        $total = (float) array_sum(array_column($items, 'subtotal'));
-        $deposit = round($deposit, 2);
+        $total = array_sum(array_column($items, 'subtotal_sen'));
+        $deposit = (int) round($depositShare);
         $first = $items[0];
 
         return [
@@ -156,9 +157,9 @@ class OrderFactory extends Factory
             'product_name' => count($items) > 1 ? count($items).' Products' : $first['product_name'],
             'sizes' => $first['sizes'],
             'total_quantity' => array_sum(array_column($items, 'total_quantity')),
-            'total' => $total,
-            'deposit' => $deposit,
-            'remaining_balance' => round($total - $deposit, 2),
+            'total_sen' => $total,
+            'deposit_sen' => $deposit,
+            'remaining_balance_sen' => $total - $deposit,
             'items' => $items,
         ];
     }

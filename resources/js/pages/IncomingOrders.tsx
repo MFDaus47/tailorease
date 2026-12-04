@@ -5,6 +5,7 @@ import DesignPreview, { designFileGroups } from '@/components/orders/DesignPrevi
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
+import { formatRM } from '@/lib/money';
 import { activeSizes, matchesOrderQuery, orderNumber, orderTitle } from '@/lib/order-label';
 
 type OrderItem = {
@@ -148,8 +149,8 @@ export default function IncomingOrders() {
                                         <p className="text-xs text-muted-foreground">{order.customerEmail} · {order.date}</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-lg font-semibold text-foreground">RM{order.total}</p>
-                                        <p className="text-xs text-muted-foreground">Deposit RM{order.deposit}</p>
+                                        <p className="text-lg font-semibold text-foreground">{formatRM(order.total)}</p>
+                                        <p className="text-xs text-muted-foreground">Deposit {formatRM(order.deposit)}</p>
                                     </div>
                                 </div>
 
@@ -189,7 +190,9 @@ export default function IncomingOrders() {
                                     <button onClick={() => accept(order.id)} className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white">
                                         <Check size={14} /> Accept
                                     </button>
-                                    <button onClick={() => { setRejectTarget(order.id); setRejectOpen(true); }} className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-600">
+                                    <button onClick={() => {
+ setRejectTarget(order.id); setRejectOpen(true); 
+}} className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-600">
                                         <X size={14} /> Reject
                                     </button>
                                     <button onClick={() => router.visit(`/order-tracking/${encodeURIComponent(order.id)}`)} className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
@@ -205,7 +208,9 @@ export default function IncomingOrders() {
             <RejectOrderDialog
                 key={rejectTarget || 'reject'}
                 open={rejectOpen}
-                onClose={() => { setRejectOpen(false); setRejectTarget(''); }}
+                onClose={() => {
+ setRejectOpen(false); setRejectTarget(''); 
+}}
                 onConfirm={confirmReject}
             />
         </div>

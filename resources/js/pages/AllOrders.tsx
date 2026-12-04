@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Calendar, Download, Eye, Image, Search, X } from 'lucide-react';
 import { useMemo, useState, useEffect } from 'react';
 import { Card } from '@/components/ui/card';
+import { formatRM } from '@/lib/money';
 import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
 
 type OrderStatus =
@@ -83,10 +84,6 @@ function StatusBadge({ status }: { status: OrderStatus }) {
             {cfg.label}
         </span>
     );
-}
-
-function formatCurrency(value: number) {
-    return `RM${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function formatDate(date: string) {
@@ -259,7 +256,7 @@ export default function AllOrders() {
                                                 </div>
                                             </td>
                                             <td className="px-5 py-3.5 text-foreground">{order.product}</td>
-                                            <td className="px-5 py-3.5 font-semibold whitespace-nowrap">{formatCurrency(order.total)}</td>
+                                            <td className="px-5 py-3.5 font-semibold whitespace-nowrap">{formatRM(order.total)}</td>
                                             <td className="px-5 py-3.5 text-muted-foreground whitespace-nowrap">{formatDate(order.date)}</td>
                                             <td className="px-5 py-3.5">
                                                 <div className="flex flex-col gap-0.5">
@@ -342,9 +339,9 @@ export default function AllOrders() {
                                 ['Product', selected.product],
                                 ['Size', selected.size],
                                 ['Quantity', `×${selected.quantity}`],
-                                ['Total', formatCurrency(selected.total)],
-                                ['Deposit', formatCurrency(selected.deposit)],
-                                ['Remaining', formatCurrency(selected.remaining ?? selected.total - selected.deposit)],
+                                ['Total', formatRM(selected.total)],
+                                ['Deposit', formatRM(selected.deposit)],
+                                ['Remaining', formatRM(selected.remaining ?? selected.total - selected.deposit)],
                                 ['Order Date', formatDate(selected.date)],
                             ].map(([label, value]) => (
                                 <div key={label} className="flex justify-between gap-4">

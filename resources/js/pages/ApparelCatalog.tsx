@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Search, Star } from 'lucide-react';
 import { useState } from 'react';
 import { Card } from '@/components/ui/card';
+import { formatRM } from '@/lib/money';
 type CatalogProduct = {
     id: string;
     name: string;
@@ -82,7 +83,7 @@ export default function ApparelCatalog({ products = [] }: { products?: CatalogPr
                             <p className="text-xs text-muted-foreground line-clamp-2 mb-3 leading-relaxed">{product.description}</p>
                             <div className="flex items-center justify-between">
                                 <div>
-                                    <span className="text-lg font-bold text-foreground">RM{product.basePrice}</span>
+                                    <span className="text-lg font-bold text-foreground">{formatRM(product.basePrice)}</span>
                                     <span className="text-xs text-muted-foreground ml-1">base price</span>
                                 </div>
                                 <button
