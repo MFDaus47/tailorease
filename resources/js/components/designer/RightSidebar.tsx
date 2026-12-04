@@ -8,7 +8,6 @@ import type {
   TextElement,
   ImageElement,
   ShapeElement,
-  StickerElement,
   LineElement,
 } from "../../types/designer";
 import { removeBackground, applyVintageDistress } from "../../utils/ImageFilterUtils";

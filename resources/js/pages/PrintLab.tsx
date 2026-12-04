@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import SheetEditor, { GARMENTS } from "@/components/apparel/SheetEditor";
 import { DEFAULT_MODEL_PATH } from "@/components/apparel/ShirtModel";
 import ShirtViewer from "@/components/apparel/ShirtViewer";
@@ -19,7 +19,10 @@ export default function PrintLab() {
     const pendingEdit = useRef<ProductionDesign | null>(null);
     const modelRef = useRef(modelPath);
     const fileRef = useRef<HTMLInputElement>(null);
-    modelRef.current = modelPath;
+
+    useLayoutEffect(() => {
+        modelRef.current = modelPath;
+    }, [modelPath]);
 
     const openFile = (file?: File) => {
         if (!file || !file.type.startsWith("image/")) {

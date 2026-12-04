@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef  } from "react";
+import { useState, useCallback, useLayoutEffect, useRef } from "react";
 import type {RefObject} from "react";
 import { panelById   } from "../lib/garment-template";
 import type {GarmentTemplate, Panel} from "../lib/garment-template";
@@ -58,7 +58,11 @@ export function useDesigner(
 ) {
   const stageRef = useRef<any>(null);
   const libraryRef = useRef(library);
-  libraryRef.current = library;
+
+  useLayoutEffect(() => {
+    libraryRef.current = library;
+  }, [library]);
+
   const startingElements = initial?.elements ?? [];
 
   const [state, setState] = useState<DesignerState>({
@@ -79,7 +83,10 @@ export function useDesigner(
     live3dDataUrl: null,
   });
   const viewRef = useRef(state.activeView);
-  viewRef.current = state.activeView;
+
+  useLayoutEffect(() => {
+    viewRef.current = state.activeView;
+  }, [state.activeView]);
 
   // ── History ──────────────────────────────────────────────────────────────
   const pushHistory = useCallback(
@@ -183,7 +190,7 @@ return prev;
     const next = [...state.elements, { ...el, panel: viewRef.current }];
     pushHistory(next);
     setState((prev) => ({ ...prev, selectedId: el.id }));
-  }, [state.elements, state.shirtColor, pushHistory]);
+  }, [state.elements, state.shirtColor, pushHistory, panelRef]);
 
   const addShape = useCallback(
     (shapeType: ShapeType) => {
@@ -215,7 +222,7 @@ return prev;
       pushHistory(next);
       setState((prev) => ({ ...prev, selectedId: el.id }));
     },
-    [state.elements, pushHistory]
+    [state.elements, pushHistory, panelRef]
   );
 
   const addSticker = useCallback(
@@ -245,7 +252,7 @@ return prev;
       pushHistory(next);
       setState((prev) => ({ ...prev, selectedId: el.id }));
     },
-    [state.elements, pushHistory]
+    [state.elements, pushHistory, panelRef]
   );
 
   const addImage = useCallback(
@@ -286,7 +293,7 @@ return prev;
       };
       img.src = src;
     },
-    [state.elements, pushHistory]
+    [state.elements, pushHistory, panelRef]
   );
 
   const addLine = useCallback(() => {
@@ -318,7 +325,7 @@ return prev;
     const next = [...state.elements, { ...el, panel: viewRef.current }];
     pushHistory(next);
     setState((prev) => ({ ...prev, selectedId: el.id }));
-  }, [state.elements, pushHistory]);
+  }, [state.elements, pushHistory, panelRef]);
 
   // ── Load Preset Full Templates ───────────────────────────────────────────
   const loadFullTemplate = useCallback((templateKey: string) => {
@@ -588,7 +595,7 @@ return null;
       pushHistory([...kept, ...readyElements]);
       setState((prev) => ({ ...prev, activeView: "front", selectedId: readyElements[0]?.id ?? null }));
     }
-  }, [pushHistory, state.elements]);
+  }, [pushHistory, state.elements, panelRef, templateRef]);
 
   // ── Update Elements ──────────────────────────────────────────────────────
   const updateElement = useCallback(
@@ -826,7 +833,7 @@ return el;
       });
       pushHistory(next);
     },
-    [state.elements, pushHistory]
+    [state.elements, pushHistory, panelRef]
   );
 
   const nudgeElement = useCallback(

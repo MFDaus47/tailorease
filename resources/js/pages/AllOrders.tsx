@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Calendar, Download, Eye, Image, Search, X } from 'lucide-react';
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatRM } from '@/lib/money';
 import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
@@ -152,6 +152,8 @@ export default function AllOrders() {
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState<string>('all');
     const [selected, setSelected] = useState<Order | null>(null);
+    // Read once when the page opens; the days left do not need to tick while it is open.
+    const [now] = useState(() => Date.now());
     const [updatingId, setUpdatingId] = useState<string | null>(null);
     const [overrideReason, setOverrideReason] = useState('');
     const [overrideAsked, setOverrideAsked] = useState('');
@@ -318,7 +320,7 @@ export default function AllOrders() {
 
                         {(() => {
                             const urgency = urgencyMeta(selected.deliveryDate);
-                            const daysLeft = Math.max(0, Math.round((new Date(`${selected.deliveryDate}T00:00:00`).getTime() - Date.now()) / 86400000));
+                            const daysLeft = Math.max(0, Math.round((new Date(`${selected.deliveryDate}T00:00:00`).getTime() - now) / 86400000));
 
                             return (
                                 <div className={`rounded-xl border-2 overflow-hidden ${urgency ? urgency.border : 'border-border'}`}>

@@ -21,7 +21,7 @@ interface Props {
 }
 
 export default function ShirtViewer({ color, designUrl, modelPath, trimColor = "#ffffff", layout = "full", fit, collarUrl = null, sleeveTint = null, mapSleeves = false, regionPreview = false }: Props) {
-    const [rotation, setRotation] = useState(0);
+    const [rotation] = useState(0);
     const [view, setView]  = useState<"front" | "back">("front");
 
     return (

@@ -1,4 +1,4 @@
-import { usePage, router, Link } from '@inertiajs/react';
+import { usePage, router } from '@inertiajs/react';
 import { Search, Moon, Sun, Bell, ChevronDown, User, Settings, LogOut } from 'lucide-react';
 import { useState } from 'react';
 import { getInitials } from '@/components/layouts/NewSidebar';
@@ -6,7 +6,7 @@ import { useAppearance } from '@/hooks/use-appearance';
 import { logout } from '@/routes';
 
 
-export default function Header({}) {
+export default function Header() {
     const { auth, notifications = [], unreadNotifications = 0 } = usePage().props as any;
     const user = auth?.user;
     const notifs = notifications as { id: string; title: string; body: string; time: string; read: boolean }[];

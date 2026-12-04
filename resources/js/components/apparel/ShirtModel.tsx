@@ -677,6 +677,8 @@ function projectSheetUvs(
         return sleeveCoords(arm!, mirrorProbe);
     };
 
+    // The sleeve test goes by mesh for now. The point is part of the signature so each caller says where it is asking.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const sleeveAt = (_point: THREE.Vector3): boolean => mapSleeves && pointIsSleeve(mesh.name);
 
     type Corner = { local: THREE.Vector3; world: THREE.Vector3; normal: THREE.Vector3 };
@@ -1026,6 +1028,8 @@ export default function ShirtModel({
     }, [printTexture, sourceTexture]);
 
     useEffect(() => {
+        // Textures are three.js objects, and setting flipY, colorSpace and needsUpdate on them is how they are configured.
+        /* eslint-disable react-hooks/immutability */
         if (hasDesign) {
             printTexture.flipY = true;
             printTexture.colorSpace = THREE.SRGBColorSpace;
@@ -1037,6 +1041,7 @@ export default function ShirtModel({
             collarTexture.colorSpace = THREE.SRGBColorSpace;
             collarTexture.needsUpdate = true;
         }
+        /* eslint-enable react-hooks/immutability */
 
         scene.traverse((object) => {
             if (!isMesh(object)) {

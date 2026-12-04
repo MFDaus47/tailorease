@@ -173,8 +173,8 @@ async function buildFiles(
     return {
         painted: await canvasBlob(atlas, "image/png"),
         svg: svgBlob(layoutSvg(slots.map((slot) => ({ ...slot, markup: "" })), false)),
-        front: frontPanel && frontFit ? await cutPanelBlob(atlas, frontFit, frontPanel) : await canvasBlob(atlas, "image/png"),
-        back: backPanel && backFit ? await cutPanelBlob(atlas, backFit, backPanel) : await canvasBlob(atlas, "image/png"),
+        front: frontPanel && frontFit ? await cutPanelBlob(atlas, frontFit) : await canvasBlob(atlas, "image/png"),
+        back: backPanel && backFit ? await cutPanelBlob(atlas, backFit) : await canvasBlob(atlas, "image/png"),
         panels: slots.map((slot) => ({
             id: slot.panel.id,
             label: slot.panel.label,
@@ -265,7 +265,7 @@ function panelSvg(slot: Slot & { markup?: string; x?: number; y?: number }, x: n
 }
 
 function panelMarkup(panel: Panel, elements: DesignElement[], shirtColor: string): string {
-    const shapes = elements.map((element) => elementMarkup(legacyToMm(element, panel), panel)).join("");
+    const shapes = elements.map((element) => elementMarkup(legacyToMm(element, panel))).join("");
 
     return `<rect x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" fill="${escapeXml(shirtColor)}" />${shapes}`;
 }
@@ -273,7 +273,7 @@ function panelMarkup(panel: Panel, elements: DesignElement[], shirtColor: string
 let shadowCounter = 0;
 
 /** SVG for one millimetre element. It pivots, flips, and wraps exactly like the editor does. */
-function elementMarkup(source: DesignElement, _panel: Panel): string {
+function elementMarkup(source: DesignElement): string {
     // A text box is as tall as its wrapped lines, whatever height was saved with it.
     const element = source.type === "text" ? { ...source, height: layoutText(source).height } : source;
     const box: Box = { x: element.x, y: element.y, width: element.width, height: element.height };
@@ -402,7 +402,7 @@ function cropDataUrl(source: HTMLCanvasElement, rect: PanelRect): string {
     return canvas.toDataURL("image/jpeg", 0.82);
 }
 
-async function cutPanelBlob(source: HTMLCanvasElement, rect: PanelRect, _panel: Panel): Promise<Blob> {
+async function cutPanelBlob(source: HTMLCanvasElement, rect: PanelRect): Promise<Blob> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(rect.width));
     canvas.height = Math.max(1, Math.round(rect.height));

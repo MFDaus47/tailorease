@@ -54,7 +54,7 @@ const emptyForm: ProductFormData = {
 
 export default function ManageCatalog() {
     const { props } = usePage<{ products?: Products[]; stickers?: StickerRow[] }>();
-    const products = props.products ?? [];
+    const products = useMemo(() => props.products ?? [], [props.products]);
     const stickers = props.stickers ?? [];
 
     const [search, setSearch] = useState('');

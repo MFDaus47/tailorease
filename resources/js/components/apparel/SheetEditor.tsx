@@ -1,4 +1,4 @@
-import { Component, useEffect, useImperativeHandle, useRef, useState    } from "react";
+import { Component, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type {PointerEvent as ReactPointerEvent, ReactNode, Ref} from "react";
 import { ATLAS_SIZE  } from "@/components/apparel/ShirtModel";
 import type {PixelRect} from "@/components/apparel/ShirtModel";
@@ -99,13 +99,16 @@ export default function SheetEditor({
     const [patternError, setPatternError] = useState<string | null>(null);
     const seenModel = useRef(modelPath);
     const modelRef = useRef(modelPath);
-    modelRef.current = modelPath;
 
-    initialRef.current = initialEdit;
-    onEditRef.current = onEdit;
-    boxesRef.current = boxes;
-    designRef.current = design;
-    templateRef.current = template;
+    // Handlers read the latest props through these refs. They are updated after each render, before any event can fire.
+    useLayoutEffect(() => {
+        modelRef.current = modelPath;
+        initialRef.current = initialEdit;
+        onEditRef.current = onEdit;
+        boxesRef.current = boxes;
+        designRef.current = design;
+        templateRef.current = template;
+    });
 
     useImperativeHandle(ref, () => ({
         exportFiles: () => {
@@ -130,6 +133,8 @@ export default function SheetEditor({
             objectUrl = url;
         }
 
+        // Starting a new load: the picture is not ready until it arrives.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setReady(false);
         const image = new Image();
         image.onload = () => {
@@ -154,6 +159,7 @@ export default function SheetEditor({
 
     useEffect(() => {
         let cancelled = false;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- a new pattern is loading, so the last error no longer applies
         setPatternError(null);
         void loadGarmentTemplate(modelPath)
             .then((next) => {
@@ -177,6 +183,7 @@ export default function SheetEditor({
             return;
         }
 
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the design follows the pattern that was just loaded
         setDesign((current) => {
             const panels = { ...current.panels };
             let changed = current.garment !== template.modelPath || current.size !== template.size;

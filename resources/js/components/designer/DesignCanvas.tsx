@@ -413,6 +413,8 @@ export default function DesignCanvas({
 
   // ── Selection handle ──────────────────────────────────────────────────────
   const signature = shown.map((el) => `${el.id}:${el.width}:${el.height}:${el.rotation}:${el.locked}`).join("|");
+  const selectedElementId = selected?.id ?? null;
+  const selectedLocked = selected?.locked ?? false;
 
   useLayoutEffect(() => {
     const transformer = transformerRef.current;
@@ -422,10 +424,10 @@ export default function DesignCanvas({
       return;
     }
 
-    const node = selected && !selected.locked && editingId !== selected.id ? layer.findOne(`#${selected.id}`) : null;
+    const node = selectedElementId && !selectedLocked && editingId !== selectedElementId ? layer.findOne(`#${selectedElementId}`) : null;
     transformer.nodes(node ? [node] : []);
     transformer.getLayer()?.batchDraw();
-  }, [selected?.id, selected?.locked, signature, editingId, fontsReady, scale]);
+  }, [selectedElementId, selectedLocked, signature, editingId, fontsReady, scale]);
 
   // ── Smart guides ──────────────────────────────────────────────────────────
   const targets = useMemo(() => {

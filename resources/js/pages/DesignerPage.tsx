@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useCallback, useMemo, useState, useRef } from "react";
+import { useEffect, useCallback, useLayoutEffect, useMemo, useState, useRef } from "react";
 import type { LibrarySticker } from "../components/designer/AssetLibrary";
 import CanvasToolbar from "../components/designer/CanvasToolbar";
 import DesignCanvas from "../components/designer/DesignCanvas";
@@ -51,21 +51,14 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
   const stickers = props.stickers ?? [];
   const savedDesign = props.design ?? null;
 
-  const searchParams = new URLSearchParams(
-    url.includes("?") ? url.split("?")[1] : ""
-  );
+  const searchParams = useMemo(() => new URLSearchParams(url.includes("?") ? url.split("?")[1] : ""), [url]);
 
-  const campaignId = searchParams.get("id");
   const campaignName = searchParams.get("campaign") ?? "Your Campaign";
   // Only accept GLBs served from /models/ so the query string can't point the viewer elsewhere.
   const requestedModel = searchParams.get("model");
   const modelPath = requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel) ? requestedModel : null;
   const raster = searchParams.get("raster");
   const rasterPlaced = useRef(false);
-
-  const storageKey = campaignId
-    ? `tailorease_design_url_${campaignId}`
-    : "tailorease_design_url";
 
   const [isSaving, setIsSaving] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
@@ -157,8 +150,10 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
   const garmentModel = modelForProduct(state.productType, modelPath);
   const activePanel = template?.panels.find((item) => item.id === state.activeView) ?? null;
-  panelRef.current = activePanel;
-  templateRef.current = template;
+  useLayoutEffect(() => {
+    panelRef.current = activePanel;
+    templateRef.current = template;
+  }, [activePanel, template]);
   const patternViews = template
     ? template.panels.map((item) => ({ id: item.id, label: item.label }))
     : PANEL_VIEWS;
@@ -238,7 +233,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         setPanelPreviews(preview.panels);
       })
       .catch(() => undefined);
-  }, [garmentModel, state.elements, state.shirtColor, updateLive3dTexture]);
+  }, [garmentModel, state.elements, state.shirtColor, updateLive3dTexture, setCollarUrl, setPanelPreviews]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -452,7 +447,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         setIsSaving(false);
       },
     });
-  }, [garmentModel, savedDesign?.id, campaignName, state.productType, state.shirtColor, state.elements, props.returnTo, onSave, showToast]);
+  }, [garmentModel, savedDesign?.id, campaignName, state.productType, state.shirtColor, state.elements, props.returnTo, onSave, showToast, searchParams, setIsSaving]);
 
   // ── More shortcuts: save, zoom, copy and paste, layer cycling, jump to a piece ─────
   useEffect(() => {
