@@ -10,9 +10,47 @@ use App\Support\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use MongoDB\BSON\UTCDateTime;
 use MongoDB\Laravel\Eloquent\Model;
 
+/**
+ * @property string $id
+ * @property string $customer_id
+ * @property string|null $number
+ * @property User|null $customer
+ * @property string|null $order_name
+ * @property string $status
+ * @property mixed $status_history
+ * @property string|null $notes
+ * @property string|null $rejection_reason
+ * @property Carbon|null $due_date
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property string|null $product_id
+ * @property string|null $product_name
+ * @property mixed $sizes
+ * @property mixed $items
+ * @property int $total_quantity
+ * @property int $total_sen
+ * @property int $deposit_sen
+ * @property int $remaining_balance_sen
+ * @property bool $has_design
+ * @property string|null $design_id
+ * @property mixed $design_doc
+ * @property mixed $design_edit
+ * @property mixed $design_panels
+ * @property string|null $design_file_path
+ * @property string|null $design_source_path
+ * @property string|null $design_print_path
+ * @property string|null $design_front_path
+ * @property string|null $design_back_path
+ * @property string|null $design_model_path
+ * @property string|null $design_vector_path
+ * @property string|null $design_vector_raster_path
+ * @property int|null $design_vector_pages
+ * @property string|null $design_layout_svg_path
+ */
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
@@ -171,6 +209,7 @@ class Order extends Model
         ];
     }
 
+    /** @return BelongsTo<User, $this> */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'customer_id');

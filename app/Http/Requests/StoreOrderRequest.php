@@ -25,6 +25,8 @@ class StoreOrderRequest extends FormRequest
     /**
      * Customers choose products, sizes and quantities. Prices, totals and the deposit are
      * worked out by OrderPricing from the catalog, so none of them are accepted here.
+     *
+     * @return array<string, mixed>
      */
     public function rules(): array
     {

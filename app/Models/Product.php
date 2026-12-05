@@ -7,6 +7,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use MongoDB\Laravel\Eloquent\Model;
 
+/**
+ * @property string $id
+ * @property string $name
+ * @property string|null $description
+ * @property string $category
+ * @property string|null $image_path
+ * @property string|null $model_path
+ * @property int $base_price_sen
+ * @property float $deposit_rate
+ * @property bool $available
+ * @property float $rating
+ */
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */

@@ -138,7 +138,7 @@ class ProductController extends Controller
         $imagePath = $data['image_path'] ?? $product?->image_path;
 
         if ($request->hasFile('image')) {
-            $stored = $request->file('image')->store('products', 'public');
+            $stored = $request->file('image')->store('products', 'public') ?: throw new \RuntimeException('The image could not be saved.');
             $imagePath = Storage::disk('public')->url($stored);
         }
 

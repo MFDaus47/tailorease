@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Carbon;
 use MongoDB\Laravel\Eloquent\Model;
 
 /**
@@ -13,6 +14,21 @@ use MongoDB\Laravel\Eloquent\Model;
  * active_key: "{order}:{kind}" while the payment is pending or verified, null once
  * rejected. A unique index on it means an order can hold one live payment per kind,
  * even when two requests arrive at once.
+ *
+ * @property string $id
+ * @property string $order_id
+ * @property string $kind
+ * @property string $method
+ * @property int $amount_sen
+ * @property string $status
+ * @property string|null $reference
+ * @property string|null $receipt_path
+ * @property string|null $submitted_by
+ * @property string|null $verified_by
+ * @property Carbon|null $verified_at
+ * @property string|null $note
+ * @property string|null $active_key
+ * @property Carbon|null $created_at
  */
 class Payment extends Model
 {

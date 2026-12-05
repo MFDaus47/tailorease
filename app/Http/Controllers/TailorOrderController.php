@@ -8,14 +8,17 @@ use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 class TailorOrderController extends Controller
 {
-    public function incoming(Request $request)
+    public function incoming(Request $request): InertiaResponse
     {
         $orders = Order::with('customer')
             ->where('status', 'pending')
@@ -29,7 +32,7 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function dashboard(Request $request)
+    public function dashboard(Request $request): InertiaResponse
     {
         $orders = Order::with('customer')
             ->orderByDesc('created_at')
@@ -42,7 +45,7 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function allOrders(Request $request)
+    public function allOrders(Request $request): InertiaResponse
     {
         $orders = Order::with('customer')
             ->orderByDesc('created_at')
@@ -55,7 +58,7 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function kanban()
+    public function kanban(): InertiaResponse
     {
         $orders = Order::with('customer')
             ->whereIn('status', ['accepted', 'deposit_paid', 'in_production', 'quality_check', 'ready'])
@@ -69,14 +72,14 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function updateStatus(Request $request, Order $order)
+    public function updateStatus(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate([
             'status' => ['required', 'string'],
             'override_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
         $next = $data['status'];
 
         if (! OrderStatus::canAdvance((string) $order->status, $next)) {
@@ -100,13 +103,13 @@ class TailorOrderController extends Controller
         return back()->with('success', 'Order status updated.');
     }
 
-    public function export(Request $request)
+    public function export(Request $request): HttpResponse
     {
         $orders = Order::with('customer')
             ->orderByDesc('created_at')
             ->get();
 
-        $csv = fopen('php://temp', 'r+');
+        $csv = fopen('php://temp', 'r+') ?: throw new \RuntimeException('Could not open a temporary file for the export.');
 
         fputcsv($csv, ['Order ID', 'Customer', 'Email', 'Product', 'Size', 'Quantity', 'Total', 'Deposit', 'Remaining', 'Order Date', 'Due Date', 'Status', 'Notes']);
 
@@ -165,9 +168,9 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function accept(Request $request, Order $order)
+    public function accept(Request $request, Order $order): RedirectResponse
     {
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($order->status !== 'pending') {
             abort(409, 'Only pending orders can be accepted.');
@@ -179,14 +182,14 @@ class TailorOrderController extends Controller
         return back()->with('success', 'Order accepted.');
     }
 
-    public function reject(Request $request, Order $order)
+    public function reject(Request $request, Order $order): RedirectResponse
     {
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($order->status !== 'pending') {
             abort(409, 'Only pending orders can be rejected.');

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\User;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -9,7 +10,7 @@ use Illuminate\Notifications\Messages\MailMessage;
  */
 class AuthMail
 {
-    public static function verify(object $user, string $url): MailMessage
+    public static function verify(User $user, string $url): MailMessage
     {
         $shop = config('app.name');
 
@@ -22,7 +23,7 @@ class AuthMail
             ->salutation("The {$shop} team");
     }
 
-    public static function reset(object $user, string $token): MailMessage
+    public static function reset(User $user, string $token): MailMessage
     {
         $shop = config('app.name');
         $url = url(route('password.reset', ['token' => $token, 'email' => $user->getEmailForPasswordReset()], false));

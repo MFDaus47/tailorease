@@ -11,3 +11,18 @@ parameters:
         - routes/
 
     level: 7
+
+    ignoreErrors:
+        # The MongoDB package adds Blueprint methods and options that PHPStan cannot see.
+        -
+            identifier: method.notFound
+            path: database/migrations/*
+        -
+            identifier: argument.unknown
+            path: database/migrations/*
+        # An order can point at a customer that is missing (old data), so the code keeps its null checks.
+        -
+            identifier: nullsafe.neverNull
+            paths:
+                - app/Support/OrderFormatter.php
+                - app/Http/Controllers/*

@@ -5,8 +5,20 @@ namespace App\Models;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model as EloquentModel;
+use Illuminate\Support\Carbon;
 use MongoDB\Laravel\Eloquent\Model;
 
+/**
+ * @property string $id
+ * @property string $user_id
+ * @property string $audience
+ * @property string $type
+ * @property string $title
+ * @property string $body
+ * @property string|null $order_id
+ * @property bool $read
+ * @property Carbon|null $created_at
+ */
 class AppNotification extends Model
 {
     protected $table = 'notifications';

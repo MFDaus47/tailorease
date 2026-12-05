@@ -93,6 +93,7 @@ class OrderFormatter
         ];
     }
 
+    /** @return array<string, mixed> */
     public static function forCustomer(Order $order): array
     {
         $customer = $order->customer;
@@ -107,6 +108,7 @@ class OrderFormatter
         ];
     }
 
+    /** @return array<string, mixed> */
     public static function forTailor(Order $order): array
     {
         $customer = $order->customer;

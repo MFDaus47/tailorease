@@ -36,8 +36,14 @@ class FileController extends Controller
         abort_unless($this->isTailor($request) || (string) $order->customer_id === (string) $request->user()->id, 403);
 
         if (str_starts_with($key, 'panel.')) {
-            $path = collect($order->design_panels ?? [])
-                ->first(fn ($panel) => ($panel['id'] ?? null) === substr($key, 6))['path'] ?? null;
+            $path = null;
+
+            foreach ((array) ($order->design_panels ?? []) as $panel) {
+                if (($panel['id'] ?? null) === substr($key, 6)) {
+                    $path = $panel['path'] ?? null;
+                    break;
+                }
+            }
         } else {
             $column = self::ORDER_KEYS[$key] ?? null;
             $path = $column ? $order->{$column} : null;

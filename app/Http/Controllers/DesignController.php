@@ -54,7 +54,7 @@ class DesignController extends Controller
         $design = null;
 
         if (! empty($data['id'])) {
-            $design = Design::query()->find($data['id']);
+            $design = Design::query()->find((string) $data['id']);
 
             if ($design && (string) $design->user_id !== $userId && $request->user()->getAttribute('role') !== 'tailor') {
                 abort(403);

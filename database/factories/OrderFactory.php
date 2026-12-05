@@ -31,7 +31,7 @@ class OrderFactory extends Factory
             'status' => 'pending',
             ...self::pricing([self::line(
                 (string) new ObjectId,
-                fake()->words(2, true).' Shirt',
+                fake()->word().' '.fake()->word().' Shirt',
                 fake()->numberBetween(25, 90) * 100,
                 0.5,
                 ['M' => fake()->numberBetween(1, 6), 'L' => fake()->numberBetween(0, 4)],

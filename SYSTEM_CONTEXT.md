@@ -1006,6 +1006,7 @@ composer ci:check         # All checks combined
 
 ### Static Analysis
 - **Larastan** (PHPStan for Laravel) — config in `phpstan.neon`
+- All gates pass (P1-30): `composer lint:check` (Pint), `composer types:check` (PHPStan level 7, 0 errors, no baseline), `npm run lint:check`, `npm run format:check`, `npm run types:check`, and the test suites. Models carry `@property` docblocks, so a new field on a model needs a line there or PHPStan reports an undefined property. `phpstan.neon` ignores only two things, each with a reason: Blueprint methods the MongoDB package adds (in `database/migrations/*`), and `?->` on `Order::customer` in `OrderFormatter` and the controllers (old orders can point at a missing customer). The few lint exceptions in the designer (`ShirtModel` texture settings, three `setState` calls in `SheetEditor` effects) carry a comment giving the reason.
 - **TypeScript** strict checking via `tsc --noEmit`
 
 ### Code Style

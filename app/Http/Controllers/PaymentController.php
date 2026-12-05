@@ -110,7 +110,7 @@ class PaymentController extends Controller
     public function record(Request $request, Order $order): RedirectResponse
     {
         $kind = $request->validate(['kind' => ['required', 'in:deposit,balance']])['kind'];
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($problem = $this->problem($order, $kind)) {
             return back()->with('error', $problem);
@@ -368,6 +368,6 @@ class PaymentController extends Controller
     {
         abort_if($request->user()?->getAttribute('role') === 'tailor', 403);
 
-        return $request->user()->orders()->with('customer')->findOrFail($order->id);
+        return $request->user()->orders()->with('customer')->findOrFail((string) $order->id);
     }
 }

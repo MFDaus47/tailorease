@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\Passkey;
+use App\Models\User;
 use App\Support\AuthMail;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -43,8 +44,8 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureMail(): void
     {
-        VerifyEmail::toMailUsing(fn (object $user, string $url) => AuthMail::verify($user, $url));
-        ResetPassword::toMailUsing(fn (object $user, string $token) => AuthMail::reset($user, $token));
+        VerifyEmail::toMailUsing(fn (User $user, string $url) => AuthMail::verify($user, $url));
+        ResetPassword::toMailUsing(fn (User $user, string $token) => AuthMail::reset($user, $token));
     }
 
     /**

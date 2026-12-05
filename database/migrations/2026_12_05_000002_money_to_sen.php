@@ -4,6 +4,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Migrations\Migration;
 
 /**
@@ -88,7 +89,7 @@ return new class extends Migration
      * @param  array<string, mixed>  $set
      * @param  array<int, string>  $unset
      */
-    private function write(object $model, array $set, array $unset): void
+    private function write(Model $model, array $set, array $unset): void
     {
         $update = [];
 

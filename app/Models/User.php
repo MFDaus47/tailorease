@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\OrderStatus;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Auth\MustVerifyEmail as MustVerifyEmailTrait;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -24,8 +25,8 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  * @property string $name
  * @property string $email
  * @property string $role
- * @property Carbon|null $email_verified_at
- * @property Carbon|null $deleted_at
+ * @property CarbonInterface|null $email_verified_at
+ * @property CarbonInterface|null $deleted_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -63,6 +64,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         ];
     }
 
+    /** @return HasMany<Order, $this> */
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class, 'customer_id');

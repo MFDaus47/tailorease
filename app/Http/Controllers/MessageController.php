@@ -14,8 +14,8 @@ class MessageController extends Controller
     {
         $isTailor = $request->user()?->getAttribute('role') === 'tailor';
         $order = $isTailor
-            ? Order::query()->findOrFail($order->id)
-            : $request->user()->orders()->findOrFail($order->id);
+            ? Order::query()->findOrFail((string) $order->id)
+            : $request->user()->orders()->findOrFail((string) $order->id);
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:2000'],

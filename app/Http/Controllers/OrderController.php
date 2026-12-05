@@ -216,7 +216,7 @@ class OrderController extends Controller
 
     public function edit(Request $request, Order $order): Response
     {
-        $order = $request->user()->orders()->findOrFail($order->id);
+        $order = $request->user()->orders()->findOrFail((string) $order->id);
         $design = $order->design_id
             ? $this->designFor($request, (string) $order->design_id)
             : $this->designFor($request, $request->query('design'));
@@ -231,7 +231,7 @@ class OrderController extends Controller
 
     public function update(StoreOrderRequest $request, Order $order): RedirectResponse
     {
-        $order = $request->user()->orders()->findOrFail($order->id);
+        $order = $request->user()->orders()->findOrFail((string) $order->id);
 
         if (! in_array($order->status, ['pending', 'rejected'], true)) {
             abort(409, 'This order can no longer be edited.');
@@ -401,7 +401,7 @@ class OrderController extends Controller
             return;
         }
 
-        $design = Design::query()->find($validated['design_id']);
+        $design = Design::query()->find((string) $validated['design_id']);
         abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
     }
 
@@ -434,7 +434,7 @@ class OrderController extends Controller
             return;
         }
 
-        $design = Design::query()->find($validated['design_id']);
+        $design = Design::query()->find((string) $validated['design_id']);
 
         if (! $design || ! filled($design->print_path)) {
             return;
@@ -484,6 +484,7 @@ class OrderController extends Controller
         return $file;
     }
 
+    /** @return array<string, mixed>|null */
     private function designJson(mixed $value): ?array
     {
         if (is_array($value)) {
@@ -564,6 +565,7 @@ class OrderController extends Controller
      */
     private function applyPanels(Request $request, array &$validated, ?Order $existing): void
     {
+        /** @var array<array-key, mixed>|UploadedFile|null $files */
         $files = $request->file('design_panels');
 
         if (! is_array($files) || $files === []) {
@@ -699,7 +701,7 @@ class OrderController extends Controller
     private function applyDesignPreview(Request $request, array &$validated, ?Order $existing, bool $keepFile): void
     {
         if (! empty($validated['design_id'])) {
-            $design = Design::query()->find($validated['design_id']);
+            $design = Design::query()->find((string) $validated['design_id']);
             abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
             $validated['design_file_path'] = $design->preview_path;
             $validated['has_design'] = true;
@@ -788,7 +790,7 @@ class OrderController extends Controller
         $isTailor = $request->user()?->getAttribute('role') === 'tailor';
 
         return $isTailor
-            ? Order::with('customer')->findOrFail($order->id)
-            : $request->user()->orders()->with('customer')->findOrFail($order->id);
+            ? Order::with('customer')->findOrFail((string) $order->id)
+            : $request->user()->orders()->with('customer')->findOrFail((string) $order->id);
     }
 }

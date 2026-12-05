@@ -18,7 +18,7 @@ class ProductFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->unique()->words(2, true).' Shirt',
+            'name' => fake()->unique()->word().' '.fake()->word().' Shirt',
             'description' => fake()->sentence(),
             'category' => fake()->randomElement(['Shirts', 'Jackets', 'Trousers']),
             'image_path' => '/products-images/test.jpg',
