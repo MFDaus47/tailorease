@@ -170,13 +170,22 @@ class DesignController extends Controller
 
     private function safeReturn(mixed $return): string
     {
-        if (! is_string($return) || ! str_starts_with($return, '/') || str_starts_with($return, '//')) {
-            return '/order-form';
+        $fallback = '/order-form';
+
+        if (! is_string($return) || ! str_starts_with($return, '/')) {
+            return $fallback;
         }
 
-        $path = parse_url($return, PHP_URL_PATH) ?: '/order-form';
-        $query = parse_url($return, PHP_URL_QUERY);
-        parse_str(is_string($query) ? $query : '', $params);
+        $path = (string) strtok($return, '?');
+
+        // Plain site paths only. No backslashes, encoded slashes, dots or doubled slashes,
+        // which browsers can read as another host or a way out of the site.
+        if (preg_match('#^/[A-Za-z0-9/_-]*$#', $path) !== 1 || str_contains($path, '//')) {
+            return $fallback;
+        }
+
+        $query = str_contains($return, '?') ? substr($return, strpos($return, '?') + 1) : null;
+        parse_str($query ?? '', $params);
         unset($params['design']);
 
         $rebuilt = $path;

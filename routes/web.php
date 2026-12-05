@@ -23,23 +23,23 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
     Route::get('order-form', [OrderController::class, 'create'])->name('order-form');
-    Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+    Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:orders')->name('orders.store');
     Route::get('orders/{order}/edit', [OrderController::class, 'edit'])->name('orders.edit');
-    Route::put('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+    Route::put('orders/{order}', [OrderController::class, 'update'])->middleware('throttle:orders')->name('orders.update');
     Route::get('order-tracking/{order}', [OrderController::class, 'show'])->name('order-tracking');
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
-    Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
+    Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->middleware('throttle:payments')->name('orders.payments.store');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
     Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');
     Route::get('designs/{design}/files/{key}', [FileController::class, 'design'])->where('key', '[a-z_]+')->name('designs.files');
     Route::get('designs/previews/{name}', [FileController::class, 'preview'])->where('name', '[0-9a-f-]{36}\.png')->name('designs.previews');
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
-    Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
+    Route::post('orders/{order}/messages', [MessageController::class, 'store'])->middleware('throttle:messages')->name('orders.messages.store');
 
     Route::inertia('print-lab', 'PrintLab')->name('print-lab');
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
-    Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
+    Route::post('designs', [DesignController::class, 'store'])->middleware('throttle:designs')->name('designs.store');
     Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->middleware('throttle:rasterize')->name('designs.rasterize');
 
     Route::middleware('tailor')->group(function () {

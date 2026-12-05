@@ -54,7 +54,15 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureRateLimits(): void
     {
-        RateLimiter::for('rasterize', fn (Request $request) => Limit::perMinute(6)->by((string) ($request->user()?->id ?: $request->ip())));
+        $who = fn (Request $request): string => (string) ($request->user()?->id ?: $request->ip());
+
+        RateLimiter::for('rasterize', fn (Request $request) => Limit::perMinute(6)->by($who($request)));
+        RateLimiter::for('orders', fn (Request $request) => Limit::perMinute(10)->by($who($request)));
+        RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)->by($who($request)));
+        RateLimiter::for('designs', fn (Request $request) => Limit::perMinute(20)->by($who($request)));
+        RateLimiter::for('payments', fn (Request $request) => Limit::perMinute(5)->by($who($request)));
+        // Fortify has no limiter of its own on sign-up. Every Fortify route runs this one, so it only counts registrations.
+        RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(5)->by((string) $request->ip()) : Limit::none());
     }
 
     /**

@@ -90,3 +90,13 @@ function bigFile(string $name, string $header, int $kb): UploadedFile
 
     return new UploadedFile($path, $name, null, null, true);
 }
+
+function accessElements(): array
+{
+    return [['id' => 'el_1', 'type' => 'text', 'name' => 'Text', 'units' => 'mm', 'panel' => 'sleeve_left', 'x' => 1, 'y' => 1, 'width' => 20, 'height' => 5, 'rotation' => 0, 'opacity' => 1, 'locked' => false, 'visible' => true, 'scaleX' => 1, 'scaleY' => 1, 'text' => 'HI', 'fontSize' => 12, 'fontFamily' => 'Bebas Neue', 'fontStyle' => 'normal', 'fontWeight' => 'bold', 'textDecoration' => '', 'fill' => '#ffffff', 'align' => 'center', 'letterSpacing' => 0]];
+}
+
+function accessPreview(): string
+{
+    return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+}
