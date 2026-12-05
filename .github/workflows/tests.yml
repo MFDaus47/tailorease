@@ -83,3 +83,6 @@ jobs:
 
       - name: Frontend Tests
         run: npm test
+
+      - name: Build the production image
+        run: docker build --target prod -f docker/prod/Dockerfile .

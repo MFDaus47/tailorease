@@ -1,0 +1,108 @@
+# Production stack. Start it with:
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+# See DEPLOY.md for the whole procedure.
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: docker/prod/Dockerfile
+    target: prod
+  image: tailorease:prod
+  env_file: .env.production
+  restart: unless-stopped
+  volumes:
+    - storage:/app/storage
+  networks: [internal]
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SERVER_NAME: ${SERVER_NAME:?set SERVER_NAME to your domain in .env.production}
+    volumes:
+      - storage:/app/storage
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-H", "Host: ${SERVER_NAME}", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  queue:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--tries=3", "--max-time=3600", "--sleep=3"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Runs once per deploy, before the web server, queue and scheduler start.
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["php", "artisan", "migrate", "--force"]
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+
+  # The database is on the internal network only: no published port, a password, and a key file
+  # (which a replica set needs once a password is on).
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - >
+        printf '%s' "$$MONGO_KEYFILE" > /data/keyfile && chmod 400 /data/keyfile && chown mongodb:mongodb /data/keyfile &&
+        exec docker-entrypoint.sh mongod --replSet rs0 --bind_ip_all --keyFile /data/keyfile
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?}
+      MONGO_KEYFILE: ${MONGO_KEYFILE:?}
+    volumes:
+      - mongo:/data/db
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "-u", "${MONGO_ROOT_USER}", "-p", "${MONGO_ROOT_PASSWORD}", "--authenticationDatabase", "admin", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mongo-init:
+    image: mongo:8
+    restart: "no"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks: [internal]
+    entrypoint:
+      - bash
+      - -c
+      - >
+        mongosh --host mongodb -u "${MONGO_ROOT_USER}" -p "${MONGO_ROOT_PASSWORD}" --authenticationDatabase admin --quiet --eval
+        "try { rs.status() } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongodb:27017'}]}) }" &&
+        until mongosh --host mongodb -u "${MONGO_ROOT_USER}" -p "${MONGO_ROOT_PASSWORD}" --authenticationDatabase admin --quiet --eval 'db.hello().isWritablePrimary' | grep -q true; do sleep 1; done
+
+networks:
+  internal:
+
+volumes:
+  storage:
+  mongo:
+  caddy_data:
+  caddy_config:
