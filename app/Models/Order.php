@@ -25,6 +25,9 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $notes
  * @property string|null $rejection_reason
  * @property Carbon|null $due_date
+ * @property string|null $fulfilment
+ * @property string|null $delivery_address
+ * @property int|null $delivery_fee_sen
  * @property string|null $cancellation_reason
  * @property string|null $cancelled_by
  * @property int|null $refund_due_sen
@@ -73,6 +76,9 @@ class Order extends Model
         'remaining_balance_sen',
         'due_date',
         'notes',
+        'fulfilment',
+        'delivery_address',
+        'delivery_fee_sen',
         'has_design',
         'design_id',
         'design_file_path',
@@ -106,6 +112,7 @@ class Order extends Model
         'total_sen' => 'integer',
         'deposit_sen' => 'integer',
         'remaining_balance_sen' => 'integer',
+        'delivery_fee_sen' => 'integer',
         'refund_due_sen' => 'integer',
         'forfeited_sen' => 'integer',
     ];

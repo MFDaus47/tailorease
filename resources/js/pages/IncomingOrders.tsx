@@ -27,6 +27,9 @@ type Order = {
     name?: string | null;
     customer: string;
     customerEmail: string;
+    customerPhone?: string | null;
+    organisation?: string | null;
+    fulfilment?: 'pickup' | 'delivery';
     avatar: string;
     product: string;
     size: string;
@@ -302,10 +305,20 @@ export default function IncomingOrders() {
 
                                 <div className="mt-4 flex flex-wrap items-center gap-3">
                                     <button
-                                        onClick={() => accept(order.id)}
+                                        onClick={() =>
+                                            order.fulfilment === 'delivery'
+                                                ? // A delivery fee can be added when accepting, and that is done on the order page.
+                                                  router.visit(
+                                                      `/order-tracking/${order.id}`,
+                                                  )
+                                                : accept(order.id)
+                                        }
                                         className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white"
                                     >
-                                        <Check size={14} /> Accept
+                                        <Check size={14} />{' '}
+                                        {order.fulfilment === 'delivery'
+                                            ? 'Review & accept (delivery)'
+                                            : 'Accept'}
                                     </button>
                                     <button
                                         onClick={() => {

@@ -19,8 +19,8 @@ class DemoSeeder extends Seeder
         }
 
         foreach ([
-            ['name' => 'Demo Tailor', 'email' => 'tailor@tailorease.test', 'role' => 'tailor'],
-            ['name' => 'Demo Customer', 'email' => 'customer@tailorease.test', 'role' => 'customer'],
+            ['name' => 'Demo Tailor', 'email' => 'tailor@tailorease.test', 'phone' => '0120000001', 'role' => 'tailor'],
+            ['name' => 'Demo Customer', 'email' => 'customer@tailorease.test', 'phone' => '0120000002', 'role' => 'customer'],
         ] as $account) {
             $user = User::query()->firstOrNew(['email' => $account['email']]);
             $user->forceFill([...$account, 'password' => '12345678', 'email_verified_at' => now()])->save();

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -115,7 +116,7 @@ class TailorOrderController extends Controller
 
         $csv = fopen('php://temp', 'r+') ?: throw new \RuntimeException('Could not open a temporary file for the export.');
 
-        fputcsv($csv, ['Order ID', 'Customer', 'Email', 'Product', 'Size', 'Quantity', 'Total', 'Deposit', 'Remaining', 'Order Date', 'Due Date', 'Status', 'Notes']);
+        fputcsv($csv, ['Order ID', 'Customer', 'Email', 'Product', 'Size', 'Quantity', 'Total', 'Deposit', 'Remaining', 'Order Date', 'Due Date', 'Status', 'Notes', 'Phone', 'Organisation', 'Fulfilment', 'Delivery address', 'Delivery fee']);
 
         foreach ($orders as $order) {
             $customer = $order->customer;
@@ -159,6 +160,11 @@ class TailorOrderController extends Controller
                 $order->due_date?->format('Y-m-d') ?? '',
                 (string) $order->status,
                 (string) ($order->notes ?? ''),
+                (string) ($customer?->phone ?? ''),
+                (string) ($customer?->organisation ?? ''),
+                (string) ($order->fulfilment ?: 'pickup'),
+                (string) ($order->delivery_address ?? ''),
+                number_format(Money::toRm((int) $order->delivery_fee_sen), 2, '.', ''),
             ]);
         }
 
@@ -178,11 +184,23 @@ class TailorOrderController extends Controller
 
         $order = Order::with('customer')->findOrFail((string) $order->id);
 
+        // A delivery fee can only be set now, and only on an order that is being delivered.
+        $data = $request->validate([
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000', Rule::prohibitedIf($order->fulfilment !== 'delivery')],
+        ]);
+
         if ($order->status !== 'pending') {
             abort(409, 'Only pending orders can be accepted.');
         }
 
-        $order->transitionTo('accepted', $request->user());
+        $fee = filled($data['delivery_fee'] ?? null) ? Money::toSen($data['delivery_fee']) : 0;
+        $extra = $fee > 0 ? [
+            'delivery_fee_sen' => $fee,
+            'total_sen' => (int) $order->total_sen + $fee,
+            'remaining_balance_sen' => (int) $order->remaining_balance_sen + $fee,
+        ] : [];
+
+        $order->transitionTo('accepted', $request->user(), $fee > 0 ? 'Delivery fee '.Money::format($fee).' added' : null, $extra);
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order accepted.');

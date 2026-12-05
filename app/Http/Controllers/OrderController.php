@@ -38,7 +38,7 @@ class OrderController extends Controller
     /** The order columns a request may set, directly or through a design it owns. */
     private const STORED_FIELDS = [
         'product_id', 'product_name', 'order_name', 'sizes', 'total_quantity', 'total_sen', 'deposit_sen',
-        'remaining_balance_sen', 'items', 'due_date', 'notes', 'design_id', 'design_file_path', 'design_source_path',
+        'remaining_balance_sen', 'items', 'due_date', 'notes', 'fulfilment', 'delivery_address', 'design_id', 'design_file_path', 'design_source_path',
         'design_print_path', 'design_front_path', 'design_back_path', 'design_edit', 'design_doc',
         'design_model_path', 'design_vector_path', 'design_vector_raster_path', 'design_vector_pages',
         'design_layout_svg_path', 'design_panels',
@@ -78,6 +78,7 @@ class OrderController extends Controller
             'products' => $this->products(),
             'design' => $this->designFor($request, $request->query('design')),
             'productId' => $request->query('product'),
+            'needsPhone' => ! filled($request->user()->phone),
         ]);
     }
 
@@ -324,6 +325,9 @@ class OrderController extends Controller
         $validated['order_name'] = filled($validated['order_name'] ?? null)
             ? trim((string) $validated['order_name'])
             : null;
+
+        $validated['fulfilment'] = ($validated['fulfilment'] ?? null) === 'delivery' ? 'delivery' : 'pickup';
+        $validated['delivery_address'] = $validated['fulfilment'] === 'delivery' ? trim((string) ($validated['delivery_address'] ?? '')) : null;
 
         $hasPreview = $request->hasFile('design_file');
         $hasLayout = $request->hasFile('design_print')

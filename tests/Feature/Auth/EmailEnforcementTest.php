@@ -26,6 +26,7 @@ test('registering sends the verification mail and does not unlock the app', func
     $this->post(route('register.store'), [
         'name' => 'New Customer',
         'email' => 'new@example.com',
+        'phone' => '0123456789',
         'password' => 'password',
         'password_confirmation' => 'password',
     ]);
@@ -63,7 +64,7 @@ test('changing the email address asks for it to be verified again', function () 
     Notification::fake();
     $user = User::factory()->create(['email' => 'old@example.com']);
 
-    $this->actingAs($user)->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com'])
+    $this->actingAs($user)->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com', 'phone' => '0123456789'])
         ->assertSessionHasNoErrors();
 
     Notification::assertSentTo($user->fresh(), VerifyEmail::class);

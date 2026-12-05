@@ -85,6 +85,37 @@ export default function Profile({
                                 />
                             </div>
 
+                            <div className="grid gap-2">
+                                <Label htmlFor="phone">Phone number</Label>
+                                <Input
+                                    id="phone"
+                                    type="tel"
+                                    required
+                                    autoComplete="tel"
+                                    name="phone"
+                                    defaultValue={String(auth.user.phone ?? '')}
+                                    placeholder="012-345 6789"
+                                />
+                                <InputError message={errors.phone} />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="organisation">
+                                    Organisation (optional)
+                                </Label>
+                                <Input
+                                    id="organisation"
+                                    type="text"
+                                    autoComplete="organization"
+                                    name="organisation"
+                                    defaultValue={String(
+                                        auth.user.organisation ?? '',
+                                    )}
+                                    placeholder="Club, school or company"
+                                />
+                                <InputError message={errors.organisation} />
+                            </div>
+
                             {mustVerifyEmail &&
                                 auth.user.email_verified_at === null && (
                                     <div>

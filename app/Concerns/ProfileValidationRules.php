@@ -3,6 +3,7 @@
 namespace App\Concerns;
 
 use App\Models\User;
+use App\Support\Phone;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +19,24 @@ trait ProfileValidationRules
         return [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
+            'phone' => ['required', 'string', 'regex:'.Phone::PATTERN],
+            'organisation' => ['nullable', 'string', 'max:120'],
         ];
+    }
+
+    /**
+     * Spaces and dashes in a phone number are not mistakes. Tidy the input before it is judged.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    protected function tidyProfileInput(array $input): array
+    {
+        $input['phone'] = Phone::normalise($input['phone'] ?? null);
+        $organisation = isset($input['organisation']) && is_string($input['organisation']) ? trim($input['organisation']) : null;
+        $input['organisation'] = $organisation === '' ? null : $organisation;
+
+        return $input;
     }
 
     /**

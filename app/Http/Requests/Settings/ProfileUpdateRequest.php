@@ -10,6 +10,11 @@ class ProfileUpdateRequest extends FormRequest
 {
     use ProfileValidationRules;
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge($this->tidyProfileInput($this->only(['phone', 'organisation'])));
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

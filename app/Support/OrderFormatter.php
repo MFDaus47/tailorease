@@ -104,6 +104,8 @@ class OrderFormatter
             'customer_email' => $customer?->email ?? 'N/A',
             'customer' => $customer?->name ?? 'Unknown Customer',
             'customerEmail' => $customer?->email ?? '',
+            'customerPhone' => $customer?->phone ?: null,
+            'organisation' => $customer?->organisation ?: null,
             'deliveryDate' => $order->due_date?->format('M d, Y'),
         ];
     }
@@ -125,6 +127,8 @@ class OrderFormatter
             ...self::shared($order),
             'customer' => $customer?->name ?? 'Unknown Customer',
             'customerEmail' => $customer?->email ?? '',
+            'customerPhone' => $customer?->phone ?: null,
+            'organisation' => $customer?->organisation ?: null,
             'avatar' => $avatar,
             'productId' => (string) $order->product_id,
             'deliveryDate' => $order->due_date?->format('Y-m-d'),
@@ -150,6 +154,9 @@ class OrderFormatter
             'date' => Shop::format($order->created_at, 'M d, Y'),
             'createdAt' => Shop::format($order->created_at, 'Y-m-d'),
             'status' => (string) $order->status,
+            'fulfilment' => $order->fulfilment === 'delivery' ? 'delivery' : 'pickup',
+            'deliveryAddress' => $order->fulfilment === 'delivery' ? ($order->delivery_address ?: null) : null,
+            'deliveryFee' => Money::toRm((int) $order->delivery_fee_sen),
             'rejectionReason' => $order->rejection_reason ?: null,
             'cancellationReason' => $order->cancellation_reason ?: null,
             'cancelledBy' => $order->cancelled_by ?: null,

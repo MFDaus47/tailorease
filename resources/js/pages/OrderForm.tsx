@@ -890,12 +890,14 @@ export default function OrderForm({
     products = [],
     design = null,
     productId = null,
+    needsPhone = false,
 }: {
     product?: Product | null;
     orderToEdit?: any;
     products?: Product[];
     design?: StudioDesign | null;
     productId?: string | null;
+    needsPhone?: boolean;
 }) {
     const { shop } = usePage().props;
     const scope = draftScope(orderToEdit?.id ? String(orderToEdit.id) : null);
@@ -974,6 +976,12 @@ export default function OrderForm({
     };
     const [orderName, setOrderName] = useState(
         draft?.orderName ?? orderToEdit?.order_name ?? '',
+    );
+    const [fulfilment, setFulfilment] = useState<'pickup' | 'delivery'>(
+        orderToEdit?.fulfilment === 'delivery' ? 'delivery' : 'pickup',
+    );
+    const [deliveryAddress, setDeliveryAddress] = useState<string>(
+        orderToEdit?.deliveryAddress ?? '',
     );
     const [notes, setNotes] = useState(
         draft?.notes ?? orderToEdit?.notes ?? '',
@@ -1081,6 +1089,8 @@ export default function OrderForm({
     const canCheckout =
         totalQty > 0 &&
         dueDate !== null &&
+        !needsPhone &&
+        (fulfilment === 'pickup' || deliveryAddress.trim() !== '') &&
         orderItems.every((it) => sumSizes(it.sizes) > 0);
 
     // ── Handlers ────────────────────────────────────────────────────────────
@@ -1365,6 +1375,9 @@ export default function OrderForm({
         const payload: Record<string, any> = {
             order_name: orderName.trim() || null,
             due_date: dueDate,
+            fulfilment,
+            delivery_address:
+                fulfilment === 'delivery' ? deliveryAddress.trim() : null,
             notes: notes || null,
             // Only a design that is still attached is sent. Dropping or replacing it must also drop the id,
             // or the server keeps showing the old design.
@@ -1664,6 +1677,66 @@ export default function OrderForm({
                                 <AlertTriangle size={12} /> A due date is
                                 required to proceed.
                             </p>
+                        )}
+                    </Card>
+
+                    {needsPhone && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                            The shop needs a phone number to reach you about
+                            your order.{' '}
+                            <a
+                                href="/settings/profile"
+                                className="font-semibold underline"
+                            >
+                                Add it to your profile
+                            </a>
+                            , then come back.
+                        </div>
+                    )}
+
+                    <Card className="p-4">
+                        <h3 className="mb-3 text-sm font-semibold text-foreground">
+                            Pickup or delivery
+                        </h3>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {(
+                                [
+                                    ['pickup', 'Collect from the shop'],
+                                    ['delivery', 'Deliver to me'],
+                                ] as const
+                            ).map(([value, label]) => (
+                                <label
+                                    key={value}
+                                    className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm ${fulfilment === value ? 'border-indigo-400 bg-indigo-50' : 'border-border'}`}
+                                >
+                                    <input
+                                        type="radio"
+                                        name="fulfilment"
+                                        checked={fulfilment === value}
+                                        onChange={() => setFulfilment(value)}
+                                        className="accent-indigo-600"
+                                    />
+                                    {label}
+                                </label>
+                            ))}
+                        </div>
+                        {fulfilment === 'delivery' && (
+                            <>
+                                <textarea
+                                    value={deliveryAddress}
+                                    onChange={(e) =>
+                                        setDeliveryAddress(e.target.value)
+                                    }
+                                    rows={3}
+                                    maxLength={500}
+                                    placeholder="Delivery address"
+                                    className="mt-3 w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm focus:outline-none"
+                                />
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    The shop may add a delivery fee when it
+                                    accepts your order.
+                                </p>
+                            </>
                         )}
                     </Card>
 

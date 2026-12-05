@@ -32,6 +32,20 @@ class StoreOrderRequest extends FormRequest
      * The form posts multipart data, so quantities arrive as strings. Convert the ones that
      * are clearly whole numbers; anything else stays as sent and fails pricing.
      */
+    /**
+     * The tailor has to be able to reach the customer, so an order needs a phone on the profile.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [function ($validator): void {
+            if (! filled($this->user()?->phone)) {
+                $validator->errors()->add('phone', 'Add your phone number to your profile so the shop can reach you about this order.');
+            }
+        }];
+    }
+
     protected function prepareForValidation(): void
     {
         $this->merge(OrderNumbers::coerceInput($this->only(['items'])));
@@ -47,6 +61,8 @@ class StoreOrderRequest extends FormRequest
     {
         return [
             'order_name' => 'nullable|string|max:80',
+            'fulfilment' => ['nullable', 'in:pickup,delivery'],
+            'delivery_address' => ['nullable', 'required_if:fulfilment,delivery', 'string', 'max:500'],
             'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Shop::today()->addDays((int) config('tailorease.min_lead_days'))->toDateString(), 'before_or_equal:'.Shop::today()->addDays((int) config('tailorease.max_lead_days'))->toDateString()],
             'notes' => 'nullable|string|max:2000',
             'design_id' => 'nullable|string',

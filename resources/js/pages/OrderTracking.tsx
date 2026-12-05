@@ -77,6 +77,11 @@ type Order = {
     status: OrderStatus;
     notes: string | null;
     rejectionReason?: string | null;
+    customerPhone?: string | null;
+    organisation?: string | null;
+    fulfilment?: 'pickup' | 'delivery';
+    deliveryAddress?: string | null;
+    deliveryFee?: number;
     cancellationReason?: string | null;
     cancelledBy?: 'customer' | 'tailor' | null;
     refundDue?: number;
@@ -281,6 +286,7 @@ export default function OrderTracking() {
     const [sendError, setSendError] = useState('');
     const [rejectOpen, setRejectOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
+    const [deliveryFee, setDeliveryFee] = useState('');
     const [cancelError, setCancelError] = useState<string | null>(null);
     const [deciding, setDeciding] = useState(false);
     const pageRef = useRef<HTMLDivElement>(null);
@@ -377,7 +383,9 @@ export default function OrderTracking() {
         setDeciding(true);
         router.post(
             `/incoming/${encodeURIComponent(order.id)}/accept`,
-            {},
+            order.fulfilment === 'delivery' && deliveryFee.trim() !== ''
+                ? { delivery_fee: deliveryFee.trim() }
+                : {},
             {
                 preserveScroll: true,
                 onFinish: () => setDeciding(false),
@@ -496,6 +504,20 @@ export default function OrderTracking() {
                     >
                         Cancel order
                     </button>
+                )}
+                {viewer.canDecide && order.fulfilment === 'delivery' && (
+                    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                        Delivery fee RM
+                        <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={deliveryFee}
+                            onChange={(e) => setDeliveryFee(e.target.value)}
+                            placeholder="0.00"
+                            className="w-24 rounded-lg border border-border bg-muted px-2 py-2 text-sm focus:outline-none"
+                        />
+                    </label>
                 )}
                 {viewer.canDecide && (
                     <>
@@ -836,6 +858,47 @@ export default function OrderTracking() {
 
                     <Card className="p-4">
                         <h3 className="mb-3 text-sm font-semibold text-foreground">
+                            {viewer.role === 'tailor'
+                                ? 'Customer & delivery'
+                                : 'Pickup or delivery'}
+                        </h3>
+                        <div className="space-y-1.5 text-sm">
+                            {viewer.role === 'tailor' && (
+                                <>
+                                    <p className="font-medium text-foreground">
+                                        {order.customer}
+                                        {order.organisation
+                                            ? ` · ${order.organisation}`
+                                            : ''}
+                                    </p>
+                                    {order.customerPhone && (
+                                        <p className="text-muted-foreground">
+                                            <a
+                                                href={`tel:${order.customerPhone}`}
+                                                className="underline"
+                                            >
+                                                {order.customerPhone}
+                                            </a>
+                                        </p>
+                                    )}
+                                </>
+                            )}
+                            <p className="text-muted-foreground">
+                                {order.fulfilment === 'delivery'
+                                    ? 'Delivery'
+                                    : 'Collect from the shop'}
+                            </p>
+                            {order.fulfilment === 'delivery' &&
+                                order.deliveryAddress && (
+                                    <p className="whitespace-pre-wrap text-muted-foreground">
+                                        {order.deliveryAddress}
+                                    </p>
+                                )}
+                        </div>
+                    </Card>
+
+                    <Card className="p-4">
+                        <h3 className="mb-3 text-sm font-semibold text-foreground">
                             Financial Summary
                         </h3>
                         <div className="space-y-2.5 text-sm">
@@ -857,6 +920,16 @@ export default function OrderTracking() {
                                     {formatRM(order.deposit)}
                                 </span>
                             </div>
+                            {Number(order.deliveryFee ?? 0) > 0 && (
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">
+                                        Delivery fee (included in total)
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                        {formatRM(Number(order.deliveryFee))}
+                                    </span>
+                                </div>
+                            )}
                             <div className="my-1 h-px bg-border" />
                             <div className="flex justify-between">
                                 <span className="font-medium text-muted-foreground">
