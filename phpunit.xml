@@ -26,7 +26,6 @@
         <env name="DB_CONNECTION" value="mongodb" force="true"/>
         <env name="DB_DATABASE" value="" force="true"/>
         <env name="DB_URL" value="" force="true"/>
-        <env name="MONGODB_URI" value="mongodb://mongodb:27017/?replicaSet=rs0" force="true"/>
         <env name="MONGODB_DATABASE" value="tailorease_testing" force="true"/>
         <env name="APP_NAME" value="Tailor-Ease" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>

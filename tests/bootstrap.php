@@ -16,7 +16,8 @@ $overrides = [
     'DB_CONNECTION' => 'mongodb',
     'DB_DATABASE' => '',
     'DB_URL' => '',
-    'MONGODB_URI' => 'mongodb://mongodb:27017/?replicaSet=rs0',
+    // CI has no host called "mongodb", so it sets TEST_MONGODB_URI. Docker Compose does not.
+    'MONGODB_URI' => getenv('TEST_MONGODB_URI') ?: 'mongodb://mongodb:27017/?replicaSet=rs0',
     'MONGODB_DATABASE' => 'tailorease_testing',
     'MAIL_MAILER' => 'array',
     'QUEUE_CONNECTION' => 'sync',
