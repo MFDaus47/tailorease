@@ -12,3 +12,4 @@ Artisan::command('inspire', function () {
 Schedule::command('files:prune')->dailyAt('03:00')->timezone('Asia/Kuala_Lumpur');
 Schedule::command('privacy:purge')->monthlyOn(1, '03:30')->timezone('Asia/Kuala_Lumpur');
 Schedule::command('ops:check')->hourly();
+Schedule::command('backup:run')->dailyAt('02:30')->timezone('Asia/Kuala_Lumpur');

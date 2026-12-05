@@ -47,6 +47,24 @@ return [
             'report' => false,
         ],
 
+        // Off-box backups. Set BACKUP_BUCKET (and BACKUP_ENDPOINT for Backblaze B2 or similar) in production.
+        'backups' => env('BACKUP_BUCKET') ? [
+            'driver' => 's3',
+            'key' => env('BACKUP_KEY'),
+            'secret' => env('BACKUP_SECRET'),
+            'region' => env('BACKUP_REGION', 'auto'),
+            'bucket' => env('BACKUP_BUCKET'),
+            'endpoint' => env('BACKUP_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'throw' => true,
+            'report' => false,
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/backups'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
