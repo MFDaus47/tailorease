@@ -202,7 +202,7 @@ Fields: `customer_id`, `product_id`, `number` (public reference such as `TE-1001
 
 The MongoDB id stays the route key. `number` is assigned in `OrderNumber` from a `counters` document (`_id: orders`) when the order is created. Screens show `number`, and `order_name` when the customer set one. CSV export uses `number`.
 
-`status` is a string. Allowed values, enforced by `Order::transitionTo()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, and `rejected`.
+`status` is a string. Allowed values, enforced by `Order::transitionTo()`, are `pending`, `accepted`, `deposit_paid`, `in_production`, `quality_check`, `ready`, `completed`, `rejected`, and `cancelled`. A cancelled order also has `cancellation_reason`, `cancelled_by` (`customer` or `tailor`), `refund_due_sen` and `forfeited_sen` (whole sen).
 
 #### `products`
 Fields: `name`, `description`, `category` (indexed), `image_path`, `base_price_sen` (whole sen), `deposit_rate` (default `0.5`), `available` (default true), `rating` (default 0), timestamps. Customer catalog and the order form use `Product::available()`, which matches both boolean `true` and integer `1`. The original seeder wrote `1` and `0`, and MongoDB does not treat those as booleans, so a strict `where('available', true)` returned no products. Manage Catalog lists every product. The seeder now writes real booleans.
@@ -482,6 +482,7 @@ Inertia shares `auth.user` globally (from `HandleInertiaRequests`). The `user` o
 ```
 pending → accepted → deposit_paid → in_production → quality_check → ready → completed
                                            ↘ rejected (from pending only)
+   any status before completed ↘ cancelled
 ```
 
 ### Status Descriptions
@@ -495,6 +496,10 @@ pending → accepted → deposit_paid → in_production → quality_check → re
 | `ready` | Ready for customer collection |
 | `completed` | Delivered/collected |
 | `rejected` | Tailor rejected (only from pending) |
+| `cancelled` | Stopped before completion. Final. See Cancellation below |
+
+### Cancellation
+`POST /orders/{order}/cancel` (`OrderCancellationController`, policy `OrderPolicy::cancel`, throttle `orders`). A **customer** can cancel their own order while it is `pending` or `accepted`, that is before any deposit is verified. The **tailor** can cancel any order that is not `completed`, `rejected` or `cancelled`. `OrderStatus::canCancel()` holds the rule and the server answers 409 where it does not apply; `viewer.canCancel` tells the page whether to show the button. A reason is required and goes into the status history. If payments were already verified, the tailor must choose `settlement`: `refund` (the order records `refund_due_sen` = verified total, to be returned by hand) or `forfeit` (`forfeited_sen` = verified total, kept by the shop); otherwise validation fails. Payments still waiting for verification are rejected with the note "Order cancelled". The other side is notified (tailor notified of a customer cancel; the customer is told the reason and the refund or forfeit of a tailor cancel). Cancelled orders earn no revenue in Reports, are not on the production board, do not block account deletion, and cannot be edited, paid or moved. Refunds are not payment rows, so they never count as money received. There is no refund tooling yet beyond the recorded figure.
 
 ### Business Rules
 1. Only `pending` orders can be accepted or rejected

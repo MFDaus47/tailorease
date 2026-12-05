@@ -22,7 +22,8 @@ type OrderStatus =
     | 'quality_check'
     | 'ready'
     | 'completed'
-    | 'rejected';
+    | 'rejected'
+    | 'cancelled';
 
 type Order = {
     id: string;
@@ -44,6 +45,7 @@ const STATUS_LABEL: Record<OrderStatus, string> = {
     ready: 'Ready',
     completed: 'Completed',
     rejected: 'Rejected',
+    cancelled: 'Cancelled',
 };
 
 export default function CustomerDashboard({
@@ -59,7 +61,10 @@ export default function CustomerDashboard({
     ).length;
     const ready = orders.filter((order) => order.status === 'ready').length;
     const spent = orders
-        .filter((order) => order.status !== 'rejected')
+        .filter(
+            (order) =>
+                order.status !== 'rejected' && order.status !== 'cancelled',
+        )
         .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
     return (

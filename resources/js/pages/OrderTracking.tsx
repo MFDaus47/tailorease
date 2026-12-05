@@ -13,6 +13,8 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import CancelOrderDialog from '@/components/orders/CancelOrderDialog';
+import type { Settlement } from '@/components/orders/CancelOrderDialog';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
@@ -33,7 +35,8 @@ type OrderStatus =
     | 'quality_check'
     | 'ready'
     | 'completed'
-    | 'rejected';
+    | 'rejected'
+    | 'cancelled';
 
 type Message = {
     id: string;
@@ -74,6 +77,10 @@ type Order = {
     status: OrderStatus;
     notes: string | null;
     rejectionReason?: string | null;
+    cancellationReason?: string | null;
+    cancelledBy?: 'customer' | 'tailor' | null;
+    refundDue?: number;
+    forfeited?: number;
     history?: HistoryEntry[];
     hasDesign: boolean;
     items?: OrderItem[] | null;
@@ -97,6 +104,8 @@ type Viewer = {
     canVerifyPayments: boolean;
     canRecordCash: boolean;
     canEdit: boolean;
+    canCancel: boolean;
+    cancelNeedsSettlement: boolean;
 };
 
 const STATUS_CONFIG: Record<
@@ -150,6 +159,12 @@ const STATUS_CONFIG: Record<
         color: 'text-red-700',
         bg: 'bg-red-50 border border-red-200',
         dot: 'bg-red-500',
+    },
+    cancelled: {
+        label: 'Cancelled',
+        color: 'text-zinc-600',
+        bg: 'bg-zinc-100 border border-zinc-300',
+        dot: 'bg-zinc-400',
     },
 };
 
@@ -265,6 +280,8 @@ export default function OrderTracking() {
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState('');
     const [rejectOpen, setRejectOpen] = useState(false);
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelError, setCancelError] = useState<string | null>(null);
     const [deciding, setDeciding] = useState(false);
     const pageRef = useRef<HTMLDivElement>(null);
     const threadRef = useRef<HTMLDivElement>(null);
@@ -397,6 +414,26 @@ export default function OrderTracking() {
         );
     };
 
+    const cancel = (reason: string, settlement: Settlement | null) => {
+        setDeciding(true);
+        setCancelError(null);
+        router.post(
+            `/orders/${encodeURIComponent(order.id)}/cancel`,
+            { reason, settlement },
+            {
+                preserveScroll: true,
+                onSuccess: () => setCancelOpen(false),
+                onError: (errors) =>
+                    setCancelError(
+                        errors.settlement ??
+                            errors.reason ??
+                            'The order could not be cancelled.',
+                    ),
+                onFinish: () => setDeciding(false),
+            },
+        );
+    };
+
     const items = getOrderItems(order);
 
     return (
@@ -451,6 +488,15 @@ export default function OrderTracking() {
                         <CreditCard size={15} /> Record cash received
                     </button>
                 )}
+                {viewer.canCancel && (
+                    <button
+                        onClick={() => setCancelOpen(true)}
+                        disabled={deciding}
+                        className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                        Cancel order
+                    </button>
+                )}
                 {viewer.canDecide && (
                     <>
                         <button
@@ -477,7 +523,39 @@ export default function OrderTracking() {
                         <h3 className="mb-5 text-sm font-semibold text-foreground">
                             Order Progress
                         </h3>
-                        {order.status === 'rejected' ? (
+                        {order.status === 'cancelled' ? (
+                            <div className="flex items-start gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
+                                <XCircle
+                                    size={20}
+                                    className="mt-0.5 text-zinc-500"
+                                />
+                                <div>
+                                    <p className="text-sm font-semibold text-zinc-700">
+                                        Order cancelled
+                                        {order.cancelledBy
+                                            ? ` by the ${order.cancelledBy === 'tailor' ? 'shop' : 'customer'}`
+                                            : ''}
+                                    </p>
+                                    {order.cancellationReason && (
+                                        <p className="mt-0.5 text-xs text-zinc-500">
+                                            Reason: {order.cancellationReason}
+                                        </p>
+                                    )}
+                                    {Number(order.refundDue ?? 0) > 0 && (
+                                        <p className="mt-0.5 text-xs text-zinc-500">
+                                            Refund due:{' '}
+                                            {formatRM(Number(order.refundDue))}
+                                        </p>
+                                    )}
+                                    {Number(order.forfeited ?? 0) > 0 && (
+                                        <p className="mt-0.5 text-xs text-zinc-500">
+                                            Payment kept by the shop:{' '}
+                                            {formatRM(Number(order.forfeited))}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        ) : order.status === 'rejected' ? (
                             <div className="flex flex-col gap-3 rounded-lg border border-red-100 bg-red-50 p-4">
                                 <div className="flex items-center gap-3">
                                     <XCircle
@@ -817,6 +895,15 @@ export default function OrderTracking() {
                 </div>
             </div>
 
+            <CancelOrderDialog
+                open={cancelOpen}
+                byTailor={viewer.role === 'tailor'}
+                needsSettlement={viewer.cancelNeedsSettlement}
+                busy={deciding}
+                error={cancelError}
+                onClose={() => setCancelOpen(false)}
+                onConfirm={cancel}
+            />
             <RejectOrderDialog
                 open={rejectOpen}
                 busy={deciding}

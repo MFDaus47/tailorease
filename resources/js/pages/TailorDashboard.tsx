@@ -33,7 +33,8 @@ type OrderStatus =
     | 'quality_check'
     | 'ready'
     | 'completed'
-    | 'rejected';
+    | 'rejected'
+    | 'cancelled';
 
 interface Order {
     id: string;
@@ -114,6 +115,12 @@ const STATUS_CONFIG: Record<
         color: 'text-red-700',
         bg: 'bg-red-50 border border-red-200',
         dot: 'bg-red-500',
+    },
+    cancelled: {
+        label: 'Cancelled',
+        color: 'text-zinc-600',
+        bg: 'bg-zinc-100 border border-zinc-300',
+        dot: 'bg-zinc-400',
     },
 };
 
@@ -237,7 +244,10 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                     : '—';
                 months[key] = months[key] || { month: label, revenue: 0 };
 
-                if (order.status !== 'rejected') {
+                if (
+                    order.status !== 'rejected' &&
+                    order.status !== 'cancelled'
+                ) {
                     months[key].revenue += Number(order.total || 0);
                 }
 
@@ -262,7 +272,10 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
         ? counted
         : [{ name: 'No orders', value: 1 }];
     const revenueTotal = orders
-        .filter((order) => order.status !== 'rejected')
+        .filter(
+            (order) =>
+                order.status !== 'rejected' && order.status !== 'cancelled',
+        )
         .reduce((sum, order) => sum + Number(order.total || 0), 0);
 
     return (

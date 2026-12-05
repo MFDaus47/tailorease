@@ -25,6 +25,10 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $notes
  * @property string|null $rejection_reason
  * @property Carbon|null $due_date
+ * @property string|null $cancellation_reason
+ * @property string|null $cancelled_by
+ * @property int|null $refund_due_sen
+ * @property int|null $forfeited_sen
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $product_id
@@ -102,6 +106,8 @@ class Order extends Model
         'total_sen' => 'integer',
         'deposit_sen' => 'integer',
         'remaining_balance_sen' => 'integer',
+        'refund_due_sen' => 'integer',
+        'forfeited_sen' => 'integer',
     ];
 
     protected static function booted(): void

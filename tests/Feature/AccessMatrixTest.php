@@ -86,6 +86,7 @@ function accessRows(): array
         'orders.edit' => ['get', 'orders.edit', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.update' => ['put', 'orders.update', $order, [], 'no', 'ok', 'no', 'no'],
         'order-tracking' => ['get', 'order-tracking', $order, [], 'no', 'ok', 'no', 'ok'],
+        'orders.cancel' => ['post', 'orders.cancel', $order, [], 'no', 'ok', 'no', 'ok'],
         'orders.checkout' => ['get', 'orders.checkout', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.store' => ['post', 'orders.payments.store', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payment-success' => ['get', 'orders.payment-success', $order, [], 'no', 'ok', 'no', 'no'],

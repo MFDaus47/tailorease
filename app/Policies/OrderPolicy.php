@@ -30,6 +30,12 @@ class OrderPolicy
         return $this->ownCustomer($user, $order);
     }
 
+    /** Cancel: the tailor any order, a customer their own. Whether the status allows it is OrderStatus's call. */
+    public function cancel(User $user, Order $order): Response
+    {
+        return $user->isTailor() ? Response::allow() : $this->ownCustomer($user, $order);
+    }
+
     /** Pay, and see the payment pages. */
     public function pay(User $user, Order $order): Response
     {

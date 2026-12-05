@@ -13,7 +13,8 @@ type OrderStatus =
     | 'quality_check'
     | 'ready'
     | 'completed'
-    | 'rejected';
+    | 'rejected'
+    | 'cancelled';
 
 type Order = {
     id: string;
@@ -100,6 +101,12 @@ const STATUS_CONFIG: Record<
         color: 'text-red-700',
         bg: 'bg-red-50 border border-red-200',
         dot: 'bg-red-500',
+    },
+    cancelled: {
+        label: 'Cancelled',
+        color: 'text-zinc-600',
+        bg: 'bg-zinc-100 border border-zinc-300',
+        dot: 'bg-zinc-400',
     },
 };
 

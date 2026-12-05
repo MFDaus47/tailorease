@@ -12,6 +12,7 @@ use App\Rules\IsUploadKind;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
+use App\Support\OrderStatus;
 use App\Support\PaymentFormatter;
 use App\Support\RasterizerBusy;
 use App\Support\Shop;
@@ -781,6 +782,8 @@ class OrderController extends Controller
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'canCancel' => ($isTailor || $owns) && OrderStatus::canCancel($status, $isTailor),
+            'cancelNeedsSettlement' => $isTailor && OrderStatus::canCancel($status, true) && Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::VERIFIED)->exists(),
         ];
     }
 

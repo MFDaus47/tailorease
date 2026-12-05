@@ -46,7 +46,7 @@ class ReportController extends Controller
 
             $months[$key]['orders']++;
 
-            if ($order->status !== 'rejected') {
+            if (! in_array($order->status, ['rejected', 'cancelled'], true)) {
                 $months[$key]['revenue_sen'] += (int) $order->total_sen;
             }
 
