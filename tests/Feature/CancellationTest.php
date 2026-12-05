@@ -147,7 +147,7 @@ test('a cancelled order is final and earns nothing', function () {
     $this->actingAs($tailor)->post(route('all-orders.update-status', $order), ['status' => 'accepted'])->assertStatus(422);
     $this->actingAs($customer)->post(route('orders.cancel', $order), ['reason' => 'again'])->assertStatus(409);
 
-    $this->actingAs($tailor)->get(route('reports'))->assertInertia(fn ($page) => $page->where('months', fn ($months) => collect($months)->sum('revenue') === 0.0 || collect($months)->sum('revenue') === 0));
+    $this->actingAs($tailor)->get(route('reports'))->assertInertia(fn ($page) => $page->where('totals.orderValue', fn ($value) => $value == 0));
 });
 
 test('a customer with only cancelled orders can delete the account', function () {
