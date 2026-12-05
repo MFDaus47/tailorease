@@ -4,12 +4,15 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -41,6 +44,20 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+        Fortify::authenticateUsing(function (Request $request) {
+            $user = User::query()->where('email', (string) $request->input(Fortify::username()))->first();
+
+            if ($user === null || $user->isDeleted() || ! Hash::check((string) $request->input('password'), (string) $user->password)) {
+                return null;
+            }
+
+            // Said only after the right password, so it cannot be used to find out who has an account.
+            if ($user->isDisabled()) {
+                throw ValidationException::withMessages([Fortify::username() => 'This account has been disabled. Please contact the shop.']);
+            }
+
+            return $user;
+        });
     }
 
     /**

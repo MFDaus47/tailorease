@@ -11,6 +11,7 @@ export type View =
     | 'kanban'
     | 'manage-catalog'
     | 'reports'
+    | 'users'
     | 'notifications'
     | 'checkout'
     | 'payments';

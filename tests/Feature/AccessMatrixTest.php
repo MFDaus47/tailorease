@@ -124,6 +124,11 @@ function accessRows(): array
         'stickers.update' => ['put', 'stickers.update', fn ($w) => ['sticker' => $w['sticker']->id], [], 'no', 'no', 'no', 'ok'],
         'stickers.active' => ['post', 'stickers.active', fn ($w) => ['sticker' => $w['sticker']->id], [], 'no', 'no', 'no', 'ok'],
         'reports' => ['get', 'reports', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'users.index' => ['get', 'users.index', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'users.role' => ['post', 'users.role', fn ($w) => ['user' => $w['b']->id], ['role' => 'customer'], 'no', 'no', 'no', 'ok'],
+        'users.disable' => ['post', 'users.disable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
+        'users.enable' => ['post', 'users.enable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
+        'users.verification' => ['post', 'users.verification', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'tailor.dashboard' => ['get', 'tailor.dashboard', fn () => [], [], 'no', 'no', 'no', 'ok'],
     ];
 }

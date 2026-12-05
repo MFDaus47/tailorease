@@ -12,6 +12,7 @@ import {
     Settings,
     Scissors,
     CreditCard,
+    Users,
 } from 'lucide-react';
 import type { View } from '@/types';
 
@@ -92,6 +93,12 @@ const tailorItems: SidebarItemData[] = [
         path: '/reports',
         icon: <BarChart2 size={17} />,
         label: 'Reports',
+    },
+    {
+        view: 'users' as View,
+        path: '/users',
+        icon: <Users size={17} />,
+        label: 'Users',
     },
     {
         view: 'notifications' as View,

@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * An account that was deleted on another device may still hold a session here. Signs it out.
+ * An account that was deleted or disabled elsewhere may still hold a session here. Signs it out.
  */
 class EnsureAccountIsActive
 {
@@ -16,7 +16,7 @@ class EnsureAccountIsActive
     {
         $user = $request->user();
 
-        if ($user !== null && $user->deleted_at !== null) {
+        if ($user !== null && ($user->deleted_at !== null || $user->disabled_at !== null)) {
             Auth::guard('web')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

@@ -30,6 +30,7 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  * @property bool|null $email_notifications
  * @property CarbonInterface|null $email_verified_at
  * @property CarbonInterface|null $deleted_at
+ * @property CarbonInterface|null $disabled_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -62,6 +63,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return [
             'email_verified_at' => 'datetime',
             'deleted_at' => 'datetime',
+            'disabled_at' => 'datetime',
             'email_notifications' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
@@ -72,6 +74,23 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class, 'customer_id');
+    }
+
+    /** A disabled account keeps its data but cannot sign in. */
+    public function isDisabled(): bool
+    {
+        return $this->disabled_at !== null;
+    }
+
+    /** Is there another tailor who can still sign in? The shop must always have one. */
+    public function hasOtherActiveTailor(): bool
+    {
+        return static::query()
+            ->where('role', 'tailor')
+            ->where('_id', '!=', $this->getKey())
+            ->whereNull('disabled_at')
+            ->whereNull('deleted_at')
+            ->exists();
     }
 
     public function isDeleted(): bool

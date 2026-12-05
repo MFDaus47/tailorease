@@ -20,7 +20,7 @@ export type PageInfo = {
 
 /** The query string for a list: only the filters that are set, plus the page. */
 export function listQuery(
-    filters: Partial<OrderListFilters>,
+    filters: Partial<Record<string, string>>,
     page?: number,
 ): Record<string, string> {
     const query: Record<string, string> = {};
@@ -42,15 +42,18 @@ export function listQuery(
  * Filters that live in the URL. Typing in the search box waits a moment before it asks the
  * server; every other change goes straight away and returns to page 1.
  */
-export function useListFilters(url: string, server: OrderListFilters) {
-    const [filters, setFilters] = useState<OrderListFilters>(server);
+export function useListFilters<T extends Record<string, string>>(
+    url: string,
+    server: T,
+) {
+    const [filters, setFilters] = useState<T>(server);
     const latest = useRef(server);
 
     useEffect(() => {
         latest.current = server;
     }, [server]);
 
-    const visit = (next: OrderListFilters, page?: number) =>
+    const visit = (next: T, page?: number) =>
         router.get(url, listQuery(next, page), {
             preserveState: true,
             preserveScroll: true,
@@ -68,7 +71,7 @@ export function useListFilters(url: string, server: OrderListFilters) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [filters.search]);
 
-    const change = (patch: Partial<OrderListFilters>) => {
+    const change = (patch: Partial<T>) => {
         const next = { ...filters, ...patch };
         setFilters(next);
 

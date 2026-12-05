@@ -37,6 +37,7 @@ class Notifier
     {
         User::query()
             ->where('role', 'tailor')
+            ->whereNull('disabled_at')
             ->get()
             ->each(function (User $user) use ($type, $title, $body, $orderId, $mail): void {
                 self::to((string) $user->id, $type, $title, $body, $orderId, 'tailor', $mail);
@@ -47,7 +48,7 @@ class Notifier
     {
         $user = User::query()->find($userId);
 
-        if (! $user || $user->deleted_at !== null || $user->email_notifications === false) {
+        if (! $user || $user->deleted_at !== null || $user->disabled_at !== null || $user->email_notifications === false) {
             return;
         }
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StickerController;
 use App\Http\Controllers\TailorOrderController;
+use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
@@ -68,6 +69,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('stickers/{sticker}', [StickerController::class, 'update'])->name('stickers.update');
         Route::post('stickers/{sticker}/active', [StickerController::class, 'active'])->name('stickers.active');
         Route::get('reports', [ReportController::class, 'index'])->name('reports');
+        Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('users/{user}/role', [UserManagementController::class, 'role'])->name('users.role');
+            Route::post('users/{user}/disable', [UserManagementController::class, 'disable'])->name('users.disable');
+            Route::post('users/{user}/enable', [UserManagementController::class, 'enable'])->name('users.enable');
+            Route::post('users/{user}/verification', [UserManagementController::class, 'verification'])->name('users.verification');
+        });
         Route::get('tailor/dashboard', [TailorOrderController::class, 'dashboard'])->name('tailor.dashboard');
     });
 });
