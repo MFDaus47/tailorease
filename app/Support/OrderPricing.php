@@ -41,7 +41,7 @@ final class OrderPricing
             $item = is_array($item) ? $item : [];
             $product = $products[(string) ($item['product_id'] ?? '')] ?? null;
 
-            if (! $product || ! in_array($product->available, [true, 1], true)) {
+            if (! $product || ! in_array($product->available, [true, 1], true) || $product->archived_at !== null) {
                 throw ValidationException::withMessages(["items.{$index}.product_id" => 'This product is not available.']);
             }
 

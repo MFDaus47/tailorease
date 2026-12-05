@@ -64,7 +64,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('products', [ProductController::class, 'store'])->name('products.store');
         Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::post('products/{product}/availability', [ProductController::class, 'availability'])->name('products.availability');
-        Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+        Route::post('products/{product}/archive', [ProductController::class, 'archive'])->name('products.archive');
+        Route::post('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
         Route::post('stickers', [StickerController::class, 'store'])->name('stickers.store');
         Route::put('stickers/{sticker}', [StickerController::class, 'update'])->name('stickers.update');
         Route::post('stickers/{sticker}/active', [StickerController::class, 'active'])->name('stickers.active');

@@ -1,5 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
-import { Plus, Edit2, Trash2, X, Search, Package } from 'lucide-react';
+import {
+    Plus,
+    Edit2,
+    Archive,
+    ArchiveRestore,
+    X,
+    Search,
+    Package,
+} from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatRM } from '@/lib/money';
@@ -12,6 +20,7 @@ type Products = {
     depositRate?: number;
     description: string;
     available: boolean;
+    archived?: boolean;
     image: string;
     rating: number;
 };
@@ -60,6 +69,7 @@ export default function ManageCatalog() {
 
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
+    const [showArchived, setShowArchived] = useState(false);
     const [showForm, setShowForm] = useState(false);
     const [editProd, setEditProd] = useState<Products | null>(null);
     const [form, setForm] = useState<ProductFormData>(emptyForm);
@@ -86,7 +96,9 @@ export default function ManageCatalog() {
         const matchesCategory =
             categoryFilter === 'All' || p.category === categoryFilter;
 
-        return matchesSearch && matchesCategory;
+        return (
+            matchesSearch && matchesCategory && (showArchived || !p.archived)
+        );
     });
 
     const resetForm = () => {
@@ -136,7 +148,6 @@ export default function ManageCatalog() {
             description: form.description,
             available: form.available,
             rating: form.rating || 0,
-            image_path: form.image,
             image: imageFile,
         };
 
@@ -153,12 +164,20 @@ export default function ManageCatalog() {
         }
     };
 
-    const handleDelete = (id: string) => {
-        if (!confirm('Remove this product from the catalog?')) {
+    const handleArchive = (id: string) => {
+        if (
+            !confirm(
+                'Archive this product? It leaves the catalog and cannot be ordered. Past orders keep it, and you can restore it.',
+            )
+        ) {
             return;
         }
 
-        router.delete(`/products/${id}`);
+        router.post(`/products/${id}/archive`, {}, { preserveScroll: true });
+    };
+
+    const handleRestore = (id: string) => {
+        router.post(`/products/${id}/restore`, {}, { preserveScroll: true });
     };
 
     const toggleAvailability = (prod: Products) => {
@@ -218,6 +237,14 @@ export default function ManageCatalog() {
                         className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
                     />
                 </div>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <input
+                        type="checkbox"
+                        checked={showArchived}
+                        onChange={(e) => setShowArchived(e.target.checked)}
+                    />
+                    Show archived
+                </label>
                 <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card p-1">
                     {categories.map((cat) => (
                         <button
@@ -233,7 +260,10 @@ export default function ManageCatalog() {
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
                 {filtered.map((prod) => (
-                    <Card key={prod.id} className="overflow-hidden">
+                    <Card
+                        key={prod.id}
+                        className={`overflow-hidden ${prod.archived ? 'opacity-60' : ''}`}
+                    >
                         <div className="relative">
                             <img
                                 src={prod.image}
@@ -247,7 +277,11 @@ export default function ManageCatalog() {
                             <div
                                 className={`absolute top-2.5 right-2.5 rounded-full px-2 py-1 text-xs font-semibold ${prod.available ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'}`}
                             >
-                                {prod.available ? 'Available' : 'Unavailable'}
+                                {prod.archived
+                                    ? 'Archived'
+                                    : prod.available
+                                      ? 'Available'
+                                      : 'Unavailable'}
                             </div>
                         </div>
                         <div className="p-4">
@@ -280,12 +314,23 @@ export default function ManageCatalog() {
                                 >
                                     <Edit2 size={14} />
                                 </button>
-                                <button
-                                    onClick={() => handleDelete(prod.id)}
-                                    className="rounded-lg border border-red-200 p-1.5 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
-                                >
-                                    <Trash2 size={14} />
-                                </button>
+                                {prod.archived ? (
+                                    <button
+                                        onClick={() => handleRestore(prod.id)}
+                                        title="Restore"
+                                        className="rounded-lg border border-emerald-200 p-1.5 text-emerald-500 transition-colors hover:bg-emerald-50"
+                                    >
+                                        <ArchiveRestore size={14} />
+                                    </button>
+                                ) : (
+                                    <button
+                                        onClick={() => handleArchive(prod.id)}
+                                        title="Archive"
+                                        className="rounded-lg border border-red-200 p-1.5 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                                    >
+                                        <Archive size={14} />
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </Card>
@@ -432,21 +477,11 @@ export default function ManageCatalog() {
                             </div>
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-foreground">
-                                    Product Image URL
+                                    Product Image (JPG, PNG or WebP, up to 4 MB)
                                 </label>
                                 <input
-                                    type="text"
-                                    value={form.image}
-                                    onChange={(e) => {
-                                        updateForm('image', e.target.value);
-                                        setImagePreview(e.target.value);
-                                    }}
-                                    placeholder="https://..."
-                                    className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:outline-none"
-                                />
-                                <input
                                     type="file"
-                                    accept="image/*"
+                                    accept="image/jpeg,image/png,image/webp"
                                     onChange={(event) => {
                                         const file =
                                             event.target.files?.[0] ?? null;

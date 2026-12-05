@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +19,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property float $deposit_rate
  * @property bool $available
  * @property float $rating
+ * @property CarbonInterface|null $archived_at
  */
 class Product extends Model
 {
@@ -47,7 +49,13 @@ class Product extends Model
         'base_price_sen' => 'integer',
         'deposit_rate' => 'float',
         'rating' => 'float',
+        'archived_at' => 'datetime',
     ];
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
 
     /**
      * Seeded products stored availability as 1/0. MongoDB does not treat that as a boolean.
@@ -57,6 +65,6 @@ class Product extends Model
      */
     public function scopeAvailable($query)
     {
-        return $query->whereIn('available', [true, 1]);
+        return $query->whereIn('available', [true, 1])->whereNull('archived_at');
     }
 }

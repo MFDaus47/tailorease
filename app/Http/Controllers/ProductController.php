@@ -73,13 +73,21 @@ class ProductController extends Controller
         return back()->with('success', 'Availability updated.');
     }
 
-    public function destroy(Product $product): RedirectResponse
+    /** A product is never deleted: past orders and reports still name it. Archiving takes it off sale. */
+    public function archive(Product $product): RedirectResponse
     {
-        $product->delete();
+        $product->forceFill(['archived_at' => now()])->save();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$product->name} archived. Past orders keep it."]);
 
-        return redirect()
-            ->route('manage-catalog')
-            ->with('success', 'Product removed.');
+        return back();
+    }
+
+    public function restore(Product $product): RedirectResponse
+    {
+        $product->forceFill(['archived_at' => null])->save();
+        Inertia::flash('toast', ['type' => 'success', 'message' => "{$product->name} restored."]);
+
+        return back();
     }
 
     /**
@@ -97,6 +105,7 @@ class ProductController extends Controller
             'basePrice' => Money::toRm((int) $product->base_price_sen),
             'depositRate' => (float) ($product->deposit_rate ?? 0.5),
             'available' => (bool) $product->available,
+            'archived' => $product->isArchived(),
             'rating' => (float) ($product->rating ?? 0),
         ];
     }
@@ -117,6 +126,16 @@ class ProductController extends Controller
         ];
     }
 
+    /** Remove an uploaded picture. A picture that ships with the app is not ours to delete. */
+    private function forget(?string $imagePath): void
+    {
+        $prefix = Storage::disk('public')->url('products/');
+
+        if ($imagePath && str_starts_with($imagePath, $prefix)) {
+            Storage::disk('public')->delete('products/'.basename($imagePath));
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -130,15 +149,16 @@ class ProductController extends Controller
             'deposit_rate' => ['required', 'numeric', 'min:0', 'max:1'],
             'available' => ['required', 'boolean'],
             'rating' => ['nullable', 'numeric', 'min:0', 'max:5'],
-            'image_path' => ['nullable', 'string', 'max:2048'],
-            'image' => ['nullable', 'image', 'max:4096'],
-            'model_path' => ['nullable', 'string', 'max:2048'],
+            'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', 'max:4096'],
+            'model_path' => ['nullable', 'string', 'max:255', 'regex:#^/models/[A-Za-z0-9._-]+\.glb$#'],
         ]);
 
-        $imagePath = $data['image_path'] ?? $product?->image_path;
+        // The picture is an upload, never a typed address. A new one replaces and removes the old.
+        $imagePath = $product?->image_path;
 
         if ($request->hasFile('image')) {
             $stored = $request->file('image')->store('products', 'public') ?: throw new \RuntimeException('The image could not be saved.');
+            $this->forget($imagePath);
             $imagePath = Storage::disk('public')->url($stored);
         }
 
