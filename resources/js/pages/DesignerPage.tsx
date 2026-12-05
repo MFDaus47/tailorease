@@ -71,7 +71,11 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         [url],
     );
 
-    const campaignName = searchParams.get('campaign') ?? 'Your Campaign';
+    // `campaign` is what links made before the rename carry; it is read only as a fallback.
+    const designName =
+        searchParams.get('name') ??
+        searchParams.get('campaign') ??
+        'Untitled design';
     // Only accept GLBs served from /models/ so the query string can't point the viewer elsewhere.
     const requestedModel = searchParams.get('model');
     const modelPath =
@@ -559,7 +563,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             '/designs',
             {
                 id: savedDesign?.id,
-                name: campaignName,
+                name: designName,
                 product_type: state.productType,
                 shirt_color: state.shirtColor,
                 elements: JSON.parse(JSON.stringify(state.elements)),
@@ -586,7 +590,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     }, [
         garmentModel,
         savedDesign?.id,
-        campaignName,
+        designName,
         state.productType,
         state.shirtColor,
         state.elements,
@@ -678,7 +682,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
     return (
         <>
-            <Head title={`${campaignName} - TailorEase Studio Pro`} />
+            <Head title={`${designName} - TailorEase Studio Pro`} />
 
             {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
             <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -686,8 +690,8 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
                 {/* Master Topbar */}
                 <Topbar
-                    campaignName={campaignName}
-                    garmentLabel={modelPath ? campaignName : null}
+                    designName={designName}
+                    garmentLabel={modelPath ? designName : null}
                     viewMode={state.viewMode}
                     productType={state.productType}
                     elementCount={state.elements.length}
@@ -867,7 +871,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 {/* Studio Showcase Export modal */}
                 {showShowcaseModal && (
                     <StudioShowcaseModal
-                        campaignName={campaignName}
+                        designName={designName}
                         shirtColor={state.shirtColor}
                         designUrl={state.live3dDataUrl}
                         productType={state.productType}

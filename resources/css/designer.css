@@ -143,16 +143,16 @@
     border-color: var(--ds-border-active);
 }
 
-.topbar-campaign {
+.topbar-design {
     display: flex;
     align-items: center;
     gap: 5px;
 }
-.topbar-campaign-label {
+.topbar-design-label {
     font-size: 11px;
     color: var(--ds-text-muted);
 }
-.topbar-campaign-name {
+.topbar-design-name {
     font-size: 12px;
     font-weight: 600;
     color: var(--ds-text-primary);

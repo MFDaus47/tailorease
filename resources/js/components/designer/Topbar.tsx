@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import type { ViewMode, ProductType } from '../../types/designer';
 
 interface TopbarProps {
-    campaignName: string;
+    designName: string;
     /** Set when the order fixed the garment. The type switcher is replaced by this name. */
     garmentLabel?: string | null;
     viewMode: ViewMode;
@@ -32,7 +32,7 @@ interface TopbarProps {
 }
 
 export default function Topbar({
-    campaignName,
+    designName,
     garmentLabel = null,
     viewMode,
     productType,
@@ -105,12 +105,12 @@ export default function Topbar({
 
                 <div className="topbar-divider" aria-hidden="true" />
 
-                <div className="topbar-campaign flex items-center gap-2">
+                <div className="topbar-design flex items-center gap-2">
                     <span className="rounded border border-indigo-500/20 bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold tracking-widest text-indigo-400 uppercase">
                         Studio Pro
                     </span>
-                    <span className="topbar-campaign-name text-xs font-bold text-slate-200">
-                        {campaignName}
+                    <span className="topbar-design-name text-xs font-bold text-slate-200">
+                        {designName}
                     </span>
                 </div>
 

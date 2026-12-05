@@ -1534,7 +1534,7 @@ export default function OrderForm({
     const designerProps = {
         orderId: orderToEdit?.id ? String(orderToEdit.id) : undefined,
         designId: studio?.id,
-        campaignName: firstProduct?.name ?? 'Order Design',
+        designName: firstProduct?.name ?? 'Order design',
         modelPath,
         rasterUrl,
         returnTo,

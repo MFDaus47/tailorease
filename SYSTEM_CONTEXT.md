@@ -583,7 +583,7 @@ interface DesignerState {
 
 ### Design Flow
 1. User opens designer from the OrderForm Artwork card (same tab; see Designer Save Flow)
-2. `DesignerPage` loads, reads `?id=` (campaign/order ID) and `?campaign=` params
+2. `DesignerPage` loads, reads `?id=` (order ID) and `?name=` params (the old `?campaign=` is still read as a fallback)
 3. `useDesigner()` initializes state (default: dark shirt, front view, split mode)
 4. User adds elements via left sidebar tools
 5. Each mutation pushes to history stack (max 50 entries)
@@ -694,7 +694,7 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 
 ### Navigation Pattern
 - **Main app:** Each screen is its own URL. The sidebar and page links call `router.visit()`.
-- **Designer page:** Same-tab visit to `/designer?campaign=...&return=...&design=...`. Save redirects back to `return` with the design id.
+- **Designer page:** Same-tab visit to `/designer?name=...&return=...&design=...`. Save redirects back to `return` with the design id.
 - **Checkout:** `/orders/{order}/checkout`, then `/orders/{order}/payment-success` or `/orders/{order}/payment-failed`.
 
 ---
@@ -737,7 +737,7 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 1. OrderForm "Design it in the studio" (OpenDesignerButton)
    → onBeforeOpen: writes the unfinished form (name, notes, due date, trim colour, products and sizes) to
      sessionStorage and any uploaded file to IndexedDB (lib/order-draft.ts, scope `new` or `edit:<orderId>`)
-   → router.visit('/designer?campaign=<product>&model=<glb>&return=<path>[&order=][&design=][&raster=]')
+   → router.visit('/designer?name=<product>&model=<glb>&return=<path>[&order=][&design=][&raster=]')
      `return` is built by OrderForm (`/order-form?product=<id>` or `/orders/<id>/edit`), never copied from the address bar.
 
 2. DesignerPage reads those params. `model` fixes the garment: the Topbar shows the product name instead of the

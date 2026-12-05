@@ -1,7 +1,7 @@
 import Studio3DLiveView from './Studio3DLiveView';
 
 interface StudioShowcaseModalProps {
-    campaignName: string;
+    designName: string;
     shirtColor: string;
     designUrl: string | null;
     productType: string;
@@ -12,7 +12,7 @@ interface StudioShowcaseModalProps {
 }
 
 export default function StudioShowcaseModal({
-    campaignName,
+    designName,
     shirtColor,
     designUrl,
     productType,
@@ -36,7 +36,7 @@ export default function StudioShowcaseModal({
                             </span>
                         </div>
                         <h2 className="mt-0.5 text-lg font-bold text-slate-100">
-                            {campaignName}
+                            {designName}
                         </h2>
                     </div>
                     <button

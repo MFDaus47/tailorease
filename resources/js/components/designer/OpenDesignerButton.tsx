@@ -5,7 +5,7 @@ import { useState } from 'react';
 interface OpenDesignerButtonProps {
     orderId?: string;
     designId?: string;
-    campaignName?: string;
+    designName?: string;
     /** Product GLB to preview in the designer's 3D view. */
     modelPath?: string | null;
     rasterUrl?: string | null;
@@ -28,7 +28,7 @@ const VARIANTS = {
 export default function OpenDesignerButton({
     orderId,
     designId,
-    campaignName = 'Campaign',
+    designName = 'Untitled design',
     modelPath,
     rasterUrl,
     returnTo,
@@ -53,7 +53,7 @@ export default function OpenDesignerButton({
         }
 
         const params = new URLSearchParams({
-            campaign: campaignName,
+            name: designName,
             return:
                 returnTo ?? window.location.pathname + window.location.search,
         });
