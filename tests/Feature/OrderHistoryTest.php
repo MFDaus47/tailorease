@@ -93,7 +93,7 @@ test('accepting twice over http gives one entry and one notification', function 
     $order = Order::factory()->create();
 
     $this->actingAs($tailor)->post(route('incoming.accept', $order))->assertRedirect();
-    $this->actingAs($tailor)->post(route('incoming.accept', $order))->assertStatus(409);
+    $this->actingAs($tailor)->post(route('incoming.accept', $order))->assertRedirect()->assertInertiaFlash('toast.type', 'error');
 
     expect(collect($order->fresh()->status_history)->where('to', 'accepted'))->toHaveCount(1)
         ->and(AppNotification::query()->where('order_id', (string) $order->id)->where('title', 'Order accepted')->count())->toBe(1);

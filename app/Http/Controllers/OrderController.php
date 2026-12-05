@@ -246,7 +246,9 @@ class OrderController extends Controller
         $order = Order::findOrFail((string) $order->id);
 
         if (! in_array($order->status, ['pending', 'rejected'], true)) {
-            abort(409, 'This order can no longer be edited.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited.']);
+
+            return back();
         }
 
         $order->update($this->payload($request, $order));

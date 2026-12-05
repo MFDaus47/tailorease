@@ -143,8 +143,8 @@ test('a cancelled order is final and earns nothing', function () {
     $order = Order::factory()->forCustomer($customer)->accepted()->create();
     cancelOrder($customer, $order);
 
-    $this->actingAs($customer)->put(route('orders.update', $order), stringyOrderPayload(numbersProduct()))->assertStatus(409);
-    $this->actingAs($tailor)->post(route('all-orders.update-status', $order), ['status' => 'accepted'])->assertStatus(422);
+    $this->actingAs($customer)->put(route('orders.update', $order), stringyOrderPayload(numbersProduct()))->assertRedirect()->assertInertiaFlash('toast.type', 'error');
+    $this->actingAs($tailor)->post(route('all-orders.update-status', $order), ['status' => 'accepted'])->assertRedirect()->assertInertiaFlash('toast.type', 'error');
     $this->actingAs($customer)->post(route('orders.cancel', $order), ['reason' => 'again'])->assertStatus(409);
 
     $this->actingAs($tailor)->get(route('reports'))->assertInertia(fn ($page) => $page->where('totals.orderValue', fn ($value) => $value == 0));

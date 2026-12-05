@@ -234,7 +234,7 @@ test('a tailor cannot mark a deposit paid by hand', function () {
 
     $this->actingAs($tailor)
         ->post(route('all-orders.update-status', $order), ['status' => 'deposit_paid'])
-        ->assertStatus(422);
+        ->assertRedirect()->assertInertiaFlash('toast.type', 'error');
 
     expect($order->fresh()->status)->toBe('accepted');
 });

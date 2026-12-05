@@ -114,7 +114,7 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
 
     $this->actingAs($tailor)
         ->post(route('all-orders.update-status', $order), ['status' => 'completed'])
-        ->assertStatus(422);
+        ->assertRedirect()->assertInertiaFlash('toast.type', 'error');
 
     $this->actingAs($customer)
         ->get(route('order-tracking', $order))

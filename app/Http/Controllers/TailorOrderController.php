@@ -97,12 +97,12 @@ class TailorOrderController extends Controller
         $next = $data['status'];
 
         if (! OrderStatus::canAdvance((string) $order->status, $next)) {
-            abort(422, 'That status change is not allowed.');
+            return $this->refuse('That status change is not allowed.');
         }
 
         // The deposit moves the order when its payment is verified, never by hand.
         if ($next === 'deposit_paid') {
-            abort(422, 'Verify the deposit payment to mark the deposit paid.');
+            return $this->refuse('Verify the deposit payment to mark the deposit paid.');
         }
 
         $note = null;
@@ -196,7 +196,7 @@ class TailorOrderController extends Controller
         ]);
 
         if ($order->status !== 'pending') {
-            abort(409, 'Only pending orders can be accepted.');
+            return $this->refuse('This order has already been decided.');
         }
 
         $fee = filled($data['delivery_fee'] ?? null) ? Money::toSen($data['delivery_fee']) : 0;
@@ -224,7 +224,7 @@ class TailorOrderController extends Controller
         $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($order->status !== 'pending') {
-            abort(409, 'Only pending orders can be rejected.');
+            return $this->refuse('This order has already been decided.');
         }
 
         $reason = trim($data['reason'].(filled($data['notes'] ?? null) ? ' — '.$data['notes'] : ''));
@@ -258,6 +258,14 @@ class TailorOrderController extends Controller
         }
 
         return 'Completed without full verified payment ('.Money::format($paid).' of '.Money::format($total).'): '.$overrideReason;
+    }
+
+    /** A rule the tailor ran into: say so on the page they are on, not on an error page. */
+    private function refuse(string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return back();
     }
 
     private function notifyStatus(Order $order, ?string $reason = null): void
