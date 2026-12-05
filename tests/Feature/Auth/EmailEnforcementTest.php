@@ -29,6 +29,7 @@ test('registering sends the verification mail and does not unlock the app', func
         'phone' => '0123456789',
         'password' => 'password',
         'password_confirmation' => 'password',
+        'consent' => '1',
     ]);
 
     $user = User::query()->where('email', 'new@example.com')->firstOrFail();

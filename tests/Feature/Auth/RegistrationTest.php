@@ -19,6 +19,7 @@ test('new users can register', function () {
         'phone' => '0123456789',
         'password' => 'password',
         'password_confirmation' => 'password',
+        'consent' => '1',
     ]);
 
     $this->assertAuthenticated();

@@ -31,6 +31,8 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  * @property CarbonInterface|null $email_verified_at
  * @property CarbonInterface|null $deleted_at
  * @property CarbonInterface|null $disabled_at
+ * @property CarbonInterface|null $privacy_consented_at
+ * @property string|null $privacy_version
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -39,7 +41,7 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'phone', 'organisation', 'email_notifications', 'password', 'role'])]
+#[Fillable(['name', 'email', 'phone', 'organisation', 'email_notifications', 'password', 'role', 'privacy_consented_at', 'privacy_version'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
@@ -64,6 +66,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'deleted_at' => 'datetime',
             'disabled_at' => 'datetime',
+            'privacy_consented_at' => 'datetime',
             'email_notifications' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',

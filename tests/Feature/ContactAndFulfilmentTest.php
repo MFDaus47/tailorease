@@ -12,6 +12,7 @@ function registration(array $overrides = []): array
         'phone' => '0123456789',
         'password' => 'password',
         'password_confirmation' => 'password',
+        'consent' => '1',
         ...$overrides,
     ];
 }

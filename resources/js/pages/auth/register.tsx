@@ -3,6 +3,7 @@ import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -117,6 +118,34 @@ export default function Register({ passwordRules }: Props) {
                                 <InputError
                                     message={errors.password_confirmation}
                                 />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <div className="flex items-start gap-3">
+                                    <Checkbox
+                                        id="consent"
+                                        name="consent"
+                                        value="1"
+                                        required
+                                        tabIndex={5}
+                                    />
+                                    <Label
+                                        htmlFor="consent"
+                                        className="leading-snug font-normal"
+                                    >
+                                        I have read the{' '}
+                                        <a
+                                            href="/privacy"
+                                            target="_blank"
+                                            className="underline"
+                                        >
+                                            privacy notice
+                                        </a>{' '}
+                                        and agree to my details being used to
+                                        handle my orders.
+                                    </Label>
+                                </div>
+                                <InputError message={errors.consent} />
                             </div>
 
                             <Button

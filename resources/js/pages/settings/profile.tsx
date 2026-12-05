@@ -183,6 +183,17 @@ export default function Profile({
                 </Form>
             </div>
 
+            <div className="space-y-4">
+                <Heading
+                    variant="small"
+                    title="Your data"
+                    description="Download everything the shop holds about you: your account, orders, payments and messages."
+                />
+                <Button variant="outline" asChild>
+                    <a href="/settings/data">Download my data</a>
+                </Button>
+            </div>
+
             <DeleteUser />
         </>
     );

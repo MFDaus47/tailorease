@@ -81,6 +81,12 @@ export default function Welcome() {
                         ))}
                     </ol>
                 </main>
+
+                <footer className="w-full max-w-4xl text-sm text-[#706f6c] dark:text-[#A1A09A]">
+                    <Link href="/privacy" className="underline">
+                        Privacy notice / Notis privasi
+                    </Link>
+                </footer>
             </div>
         </>
     );

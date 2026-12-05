@@ -13,9 +13,12 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StickerController;
 use App\Http\Controllers\TailorOrderController;
 use App\Http\Controllers\UserManagementController;
+use App\Support\Privacy;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
 
 Route::inertia('/', 'welcome')->name('home');
+Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [OrderController::class, 'dashboard'])->name('dashboard');
