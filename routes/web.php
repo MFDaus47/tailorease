@@ -43,12 +43,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->middleware('throttle:messages')->name('orders.messages.store');
 
-    Route::inertia('print-lab', 'PrintLab')->name('print-lab');
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
     Route::post('designs', [DesignController::class, 'store'])->middleware('throttle:designs')->name('designs.store');
     Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->middleware('throttle:rasterize')->name('designs.rasterize');
 
     Route::middleware('tailor')->group(function () {
+        Route::inertia('print-lab', 'PrintLab')->name('print-lab');
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
         Route::post('incoming/{order}/accept', [TailorOrderController::class, 'accept'])->name('incoming.accept');
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');

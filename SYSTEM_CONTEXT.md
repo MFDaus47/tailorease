@@ -379,7 +379,7 @@ The shell is a fixed-height row. The sidebar stays in place. The content column 
 | `Reports.tsx` | reports | Reports | Order value, collected and outstanding by month, status funnel, product breakdown, date range |
 | `Notifications.tsx` | notifications | Notifications | Notification center |
 | `DesignerPage.tsx` | designerPage | DesignerPage | Full-screen 2D/3D design studio |
-| `PrintLab.tsx` | print-lab | PrintLab | Test page at `/print-lab`. The mockup is a white shirt: orange front, blue back, yellow left sleeve, purple right sleeve, green collar, red neck strip. Sleeve colour is only the `FABRIC 2` mesh. The pattern editor is below it and does not recolor that mockup. |
+| `PrintLab.tsx` | print-lab | PrintLab | Test page at `/print-lab`, tailor-only (customers get 403). The mockup is a white shirt: orange front, blue back, yellow left sleeve, purple right sleeve, green collar, red neck strip. Sleeve colour is only the `FABRIC 2` mesh. The pattern editor is below it and does not recolor that mockup. |
 | `settings/profile.tsx` | profile.edit | settings/profile | Profile settings |
 | `settings/security.tsx` | security.edit | settings/security | Security settings (2FA, passkeys) |
 | `settings/appearance.tsx` | appearance.edit | settings/appearance | Appearance settings |
@@ -1123,6 +1123,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 - TypeScript: `tsconfig.json`
 - ESLint: `eslint.config.js`
 - Prettier: `.prettierrc`
+- **Render telemetry is dev-only (step 30).** `reportPreviewRenderer` in `lib/preview-renderer-report.ts` returns at once unless `import.meta.env.DEV`, so a production build reads no GPU, screen or layout data and logs nothing. `model_path` is validated to `/models/<name>.glb` in `ProductController` (step 28).
 
 ---
 

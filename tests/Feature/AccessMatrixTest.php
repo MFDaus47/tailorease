@@ -99,7 +99,7 @@ function accessRows(): array
         'payments.receipt-pdf' => ['get', 'payments.receipt-pdf', fn ($w) => ['payment' => Payment::factory()->balance()->create(['order_id' => (string) $w['order']->id])->id], [], 'no', 'ok', 'no', 'ok'],
         'orders.messages.store' => ['post', 'orders.messages.store', $order, ['body' => 'Hello'], 'no', 'ok', 'no', 'ok'],
 
-        'print-lab' => ['get', 'print-lab', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
+        'print-lab' => ['get', 'print-lab', fn () => [], [], 'no', 'no', 'no', 'ok'],
         'designerPage' => ['get', 'designerPage', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'designs.store' => ['post', 'designs.store', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'designs.rasterize' => ['post', 'designs.rasterize', fn () => [], [], 'no', 'ok', 'ok', 'ok'],

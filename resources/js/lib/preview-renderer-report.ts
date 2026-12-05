@@ -141,6 +141,11 @@ export function reportPreviewRenderer(
     camera: Camera,
     label: string,
 ): PreviewRendererReport | null {
+    // Debug telemetry: developers only. It must not read the visitor's GPU or screen in production.
+    if (!import.meta.env.DEV) {
+        return null;
+    }
+
     hookShaderErrors(gl);
     const canvas = gl.domElement;
     const context = gl.getContext();
