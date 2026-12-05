@@ -7,15 +7,14 @@ use App\Models\Order;
 use App\Support\Notifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class MessageController extends Controller
 {
     public function store(Request $request, Order $order): RedirectResponse
     {
-        $isTailor = $request->user()?->getAttribute('role') === 'tailor';
-        $order = $isTailor
-            ? Order::query()->findOrFail((string) $order->id)
-            : $request->user()->orders()->findOrFail((string) $order->id);
+        Gate::authorize('message', $order);
+        $isTailor = $request->user()->isTailor();
 
         $data = $request->validate([
             'body' => ['required', 'string', 'max:2000'],

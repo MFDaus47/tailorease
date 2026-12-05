@@ -2,14 +2,28 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Order;
 use App\Rules\IsUploadKind;
 use App\Support\OrderNumbers;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class StoreOrderRequest extends FormRequest
 {
+    /**
+     * Checked before anything is validated, so a tailor gets a 403 and not a list of errors.
+     * Placing an order is for customers. Changing one is for the customer who placed it.
+     */
     public function authorize(): bool
     {
+        $order = $this->route('order');
+
+        if ($order instanceof Order) {
+            Gate::authorize('update', $order);
+        } else {
+            Gate::authorize('create', Order::class);
+        }
+
         return true;
     }
 

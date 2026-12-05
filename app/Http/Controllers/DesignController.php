@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Design;
+use App\Models\Order;
 use App\Models\Sticker;
 use App\Support\StoredFile;
 use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,7 +47,14 @@ class DesignController extends Controller
             'preview' => ['required', 'string', 'max:4400000'],
             'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
             'print_svg' => ['nullable', 'string', 'max:2000000'],
-            'order_id' => ['nullable', 'string'],
+            'order_id' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                // A design can only be tagged to an order its owner placed.
+                $order = is_string($value) && $value !== '' ? Order::query()->find($value) : null;
+
+                if (! $order || (string) $order->customer_id !== (string) $request->user()->id) {
+                    $fail('That order is not yours.');
+                }
+            }],
             'return' => ['nullable', 'string'],
         ]);
 
@@ -56,8 +65,8 @@ class DesignController extends Controller
         if (! empty($data['id'])) {
             $design = Design::query()->find((string) $data['id']);
 
-            if ($design && (string) $design->user_id !== $userId && $request->user()->getAttribute('role') !== 'tailor') {
-                abort(403);
+            if ($design) {
+                Gate::authorize('update', $design);
             }
         }
 
@@ -117,10 +126,7 @@ class DesignController extends Controller
             return null;
         }
 
-        $owns = (string) $design->user_id === (string) $request->user()->id;
-        $tailor = $request->user()->getAttribute('role') === 'tailor';
-
-        abort_unless($owns || $tailor, 403);
+        Gate::authorize('view', $design);
 
         return $design;
     }

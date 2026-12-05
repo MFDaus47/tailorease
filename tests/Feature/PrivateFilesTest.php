@@ -64,7 +64,7 @@ test('svg and shop files are sent as downloads, pictures inline', function () {
 test('another customer is refused and a guest is sent to log in', function () {
     $order = orderWithFiles($this, User::factory()->create());
 
-    $this->actingAs(User::factory()->create())->get(route('orders.files', [$order, 'preview']))->assertForbidden();
+    $this->actingAs(User::factory()->create())->get(route('orders.files', [$order, 'preview']))->assertNotFound();
 
     auth()->logout();
     $this->get(route('orders.files', [$order, 'preview']))->assertRedirect();
@@ -131,7 +131,7 @@ test('a saved design keeps its files private and opens only for its owner or a t
 
     $this->actingAs($owner)->get(route('designs.files', [$design, 'preview']))->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
     $this->actingAs($tailor)->get(route('designs.files', [$design, 'print']))->assertOk();
-    $this->actingAs(User::factory()->create())->get(route('designs.files', [$design, 'preview']))->assertForbidden();
+    $this->actingAs(User::factory()->create())->get(route('designs.files', [$design, 'preview']))->assertNotFound();
 
     $this->actingAs($owner)->get(route('designerPage', ['design' => (string) $design->id]))
         ->assertInertia(fn ($page) => $page->where('design.preview', '/designs/'.$design->id.'/files/preview'));

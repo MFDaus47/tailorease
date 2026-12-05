@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AppNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,8 +32,7 @@ class NotificationController extends Controller
     {
         $user = $request->user();
         abort_unless($user !== null, 401);
-        abort_unless((string) $notification->user_id === (string) $user->getAuthIdentifier(), 403);
-        abort_unless((string) $notification->audience === AppNotification::audienceFor($user), 403);
+        Gate::authorize('update', $notification);
         $notification->update(['read' => true]);
 
         if ($notification->order_id) {

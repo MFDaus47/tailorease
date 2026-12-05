@@ -85,7 +85,7 @@ it('does not let another customer open or overwrite the design', function () {
 
     $this->actingAs($other)
         ->post(route('designs.store'), designPayload(['id' => (string) $design->id, 'name' => 'Hijacked']))
-        ->assertForbidden();
+        ->assertNotFound();
 
     expect($design->fresh()->name)->toBe('Studio');
 });

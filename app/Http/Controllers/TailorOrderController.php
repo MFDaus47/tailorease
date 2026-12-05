@@ -11,6 +11,7 @@ use App\Support\OrderStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -74,6 +75,8 @@ class TailorOrderController extends Controller
 
     public function updateStatus(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('advance', $order);
+
         $data = $request->validate([
             'status' => ['required', 'string'],
             'override_reason' => ['nullable', 'string', 'max:255'],
@@ -170,6 +173,8 @@ class TailorOrderController extends Controller
 
     public function accept(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('decide', $order);
+
         $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($order->status !== 'pending') {
@@ -184,6 +189,8 @@ class TailorOrderController extends Controller
 
     public function reject(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('decide', $order);
+
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],

@@ -447,6 +447,9 @@ It has a `role` state (`"customer"` | `"tailor"`) and a `view` state. The `rende
 - `verified` middleware on most routes and it is enforced: `User` implements `MustVerifyEmail`, so an unverified account is sent to `verification.notice` from every route behind `verified`. The profile page (`settings/profile`) is outside `verified` on purpose, so a mistyped email can be corrected. Registering, and changing the email on the profile, both send a verification mail; a changed email is unverified until confirmed. Migration `2026_12_05_000008_verify_existing_users` marked every account that existed before enforcement as verified (once).
 - Tailor routes use the `tailor` middleware (`EnsureUserIsTailor`), which aborts with 403 unless `role` is `tailor`
 
+### Policies (who may touch which record)
+Access to records goes through policies in `app/Policies/` and `Gate::authorize`, not hand-written checks in controllers: `OrderPolicy` (create, view, update, pay, message, decide, advance, recordPayment), `DesignPolicy` (view, update), `PaymentPolicy` (viewReceipt, verify) and `AppNotificationPolicy` (update). The answer is the same everywhere: a customer asking for someone else's record gets **404** (`denyAsNotFound`, so a stranger cannot tell the record exists), and a person with the wrong role gets **403**. A tailor cannot place, edit, check out or pay for an order (403), cannot change a design that is not theirs, and can view every order, design file and receipt. `StoreOrderRequest::authorize()` runs the order policy before validation. A design's `order_id` is only accepted if the signed-in user placed that order (validation error otherwise). `tests/Feature/AccessMatrixTest.php` runs every application route as guest, owner, another customer and the tailor, and fails if a new route is not in its table.
+
 ### Role-Based Access
 | Feature | Customer | Tailor |
 |---------|----------|--------|
@@ -831,7 +834,7 @@ Form variants are enabled: `routeName.form` provides Inertia form helpers.
 ## 14. KEY BUSINESS LOGIC
 
 ### Who can act on an order
-`OrderController::show` passes a `viewer` object. A tailor looking at a `pending` order gets Accept and Reject on the order page and on Incoming. Pay Deposit and Pay Balance are only for the customer who owns the order, only at `accepted` and `ready`, and not while a payment of that kind is already pending or verified. The page also gets `payments` and `viewer.canVerifyPayments` (tailors). Edit and resubmit is only for that customer while the order is `pending` or `rejected`. Checkout and submitting a payment return 403 for a tailor. Back from the order page goes to My Orders, Incoming (if the tailor is still reviewing a pending order), or All Orders.
+`OrderController::show` passes a `viewer` object. A tailor looking at a `pending` order gets Accept and Reject on the order page and on Incoming. Pay Deposit and Pay Balance are only for the customer who owns the order, only at `accepted` and `ready`, and not while a payment of that kind is already pending or verified. The page also gets `payments` and `viewer.canVerifyPayments` (tailors). Edit and resubmit is only for that customer while the order is `pending` or `rejected`. Checkout and submitting a payment return 403 for a tailor, and 404 for another customer. Back from the order page goes to My Orders, Incoming (if the tailor is still reviewing a pending order), or All Orders.
 
 ### Messages
 The order page thread aligns each bubble to the person viewing it. While that page is open, `usePoll` reloads the `messages` prop every 4 seconds and throttles that reload when the tab is in the background. The poll stops when the page unmounts. There is no websocket. WhatsApp is not connected.

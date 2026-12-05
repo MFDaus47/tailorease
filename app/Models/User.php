@@ -96,6 +96,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return null;
     }
 
+    public function isTailor(): bool
+    {
+        return $this->role === 'tailor';
+    }
+
     /**
      * Turns the account into an anonymous record. The row stays so that orders, payments and
      * messages still point at somebody, but nothing personal is left and nobody can sign in to it.

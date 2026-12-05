@@ -24,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -69,6 +70,8 @@ class OrderController extends Controller
 
     public function create(Request $request): Response
     {
+        Gate::authorize('create', Order::class);
+
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
             'design' => $this->designFor($request, $request->query('design')),
@@ -78,7 +81,8 @@ class OrderController extends Controller
 
     public function show(Request $request, Order $order): Response
     {
-        $order = $this->visibleOrder($request, $order);
+        Gate::authorize('view', $order);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
         $messages = Message::query()
             ->where('order_id', (string) $order->id)
             ->orderBy('created_at')
@@ -216,7 +220,8 @@ class OrderController extends Controller
 
     public function edit(Request $request, Order $order): Response
     {
-        $order = $request->user()->orders()->findOrFail((string) $order->id);
+        Gate::authorize('update', $order);
+        $order = Order::findOrFail((string) $order->id);
         $design = $order->design_id
             ? $this->designFor($request, (string) $order->design_id)
             : $this->designFor($request, $request->query('design'));
@@ -231,7 +236,7 @@ class OrderController extends Controller
 
     public function update(StoreOrderRequest $request, Order $order): RedirectResponse
     {
-        $order = $request->user()->orders()->findOrFail((string) $order->id);
+        $order = Order::findOrFail((string) $order->id);
 
         if (! in_array($order->status, ['pending', 'rejected'], true)) {
             abort(409, 'This order can no longer be edited.');
@@ -286,9 +291,7 @@ class OrderController extends Controller
             return null;
         }
 
-        $owns = (string) $design->user_id === (string) $request->user()->id;
-        $tailor = $request->user()->getAttribute('role') === 'tailor';
-        abort_unless($owns || $tailor, 403);
+        Gate::authorize('view', $design);
 
         return DesignController::present($design);
     }
@@ -783,14 +786,5 @@ class OrderController extends Controller
     private function hasLivePayment(Order $order, string $kind): bool
     {
         return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
-    }
-
-    private function visibleOrder(Request $request, Order $order): Order
-    {
-        $isTailor = $request->user()?->getAttribute('role') === 'tailor';
-
-        return $isTailor
-            ? Order::with('customer')->findOrFail((string) $order->id)
-            : $request->user()->orders()->with('customer')->findOrFail((string) $order->id);
     }
 }

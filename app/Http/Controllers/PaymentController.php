@@ -10,6 +10,7 @@ use App\Support\OrderFormatter;
 use App\Support\PaymentFormatter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -109,6 +110,7 @@ class PaymentController extends Controller
      */
     public function record(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('recordPayment', $order);
         $kind = $request->validate(['kind' => ['required', 'in:deposit,balance']])['kind'];
         $order = Order::with('customer')->findOrFail((string) $order->id);
 
@@ -185,6 +187,7 @@ class PaymentController extends Controller
 
     public function verify(Request $request, Payment $payment): RedirectResponse
     {
+        Gate::authorize('verify', $payment);
         $order = Order::with('customer')->findOrFail($payment->order_id);
 
         $claimed = Payment::query()
@@ -226,6 +229,7 @@ class PaymentController extends Controller
 
     public function reject(Request $request, Payment $payment): RedirectResponse
     {
+        Gate::authorize('verify', $payment);
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
         $order = Order::findOrFail($payment->order_id);
 
@@ -258,11 +262,9 @@ class PaymentController extends Controller
 
     public function receipt(Request $request, Payment $payment): StreamedResponse
     {
-        $user = $request->user();
-        $order = Order::findOrFail($payment->order_id);
-        $allowed = $user->getAttribute('role') === 'tailor' || (string) $order->customer_id === (string) $user->id;
+        Gate::authorize('viewReceipt', $payment);
 
-        abort_unless($allowed && filled($payment->receipt_path) && Storage::disk('local')->exists($payment->receipt_path), 404);
+        abort_unless(filled($payment->receipt_path) && Storage::disk('local')->exists($payment->receipt_path), 404);
 
         return Storage::disk('local')->response($payment->receipt_path, null, [
             'X-Content-Type-Options' => 'nosniff',
@@ -366,8 +368,8 @@ class PaymentController extends Controller
 
     private function customerOrder(Request $request, Order $order): Order
     {
-        abort_if($request->user()?->getAttribute('role') === 'tailor', 403);
+        Gate::authorize('pay', $order);
 
-        return $request->user()->orders()->with('customer')->findOrFail((string) $order->id);
+        return Order::with('customer')->findOrFail((string) $order->id);
     }
 }

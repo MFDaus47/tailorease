@@ -6,6 +6,7 @@ use App\Models\Design;
 use App\Models\Order;
 use App\Support\StoredFile;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -33,7 +34,7 @@ class FileController extends Controller
 
     public function order(Request $request, Order $order, string $key): StreamedResponse
     {
-        abort_unless($this->isTailor($request) || (string) $order->customer_id === (string) $request->user()->id, 403);
+        Gate::authorize('view', $order);
 
         if (str_starts_with($key, 'panel.')) {
             $path = null;
@@ -54,7 +55,7 @@ class FileController extends Controller
 
     public function design(Request $request, Design $design, string $key): StreamedResponse
     {
-        abort_unless($this->isTailor($request) || (string) $design->user_id === (string) $request->user()->id, 403);
+        Gate::authorize('view', $design);
 
         $column = self::DESIGN_KEYS[$key] ?? null;
 
@@ -85,10 +86,5 @@ class FileController extends Controller
             'Content-Security-Policy' => 'sandbox',
             'Cache-Control' => 'private, max-age=300',
         ], $download ? 'attachment' : 'inline');
-    }
-
-    private function isTailor(Request $request): bool
-    {
-        return $request->user()?->getAttribute('role') === 'tailor';
     }
 }
