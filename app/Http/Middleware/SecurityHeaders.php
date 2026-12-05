@@ -43,9 +43,9 @@ class SecurityHeaders
 
         $directives = [
             "default-src 'self'",
-            "script-src 'self' 'nonce-{$nonce}' ".implode(' ', $dev),
+            "script-src 'self' 'nonce-{$nonce}' 'wasm-unsafe-eval' ".implode(' ', $dev),
             "style-src 'self' 'unsafe-inline' https://fonts.bunny.net ".implode(' ', $dev),
-            "font-src 'self' data: https://fonts.bunny.net",
+            "font-src 'self' data: https://fonts.bunny.net ".implode(' ', $dev),
             "img-src 'self' data: blob:",
             "connect-src 'self' blob: data: ".implode(' ', [...$dev, ...$devSockets]),
             "worker-src 'self' blob:",

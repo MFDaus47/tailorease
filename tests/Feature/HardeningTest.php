@@ -21,6 +21,16 @@ test('security headers are on every page', function () {
         ->toMatch("/script-src [^;]*'nonce-[A-Za-z0-9+\/=]+'/");
 });
 
+test('the policy allows what the 3D studio needs without allowing eval', function () {
+    $response = $this->actingAs(User::factory()->create())->get(route('catalog'));
+    $policy = (string) ($response->headers->get('Content-Security-Policy-Report-Only') ?? $response->headers->get('Content-Security-Policy'));
+
+    expect($policy)->toContain("'wasm-unsafe-eval'")->not->toContain("'unsafe-eval'");
+    foreach (['potsdamer_platz_1k', 'studio_small_03_1k', 'venice_sunset_1k', 'kiara_1_dawn_1k'] as $map) {
+        expect(public_path("hdri/{$map}.hdr"))->toBeFile();
+    }
+});
+
 test('the nonce in the policy is the one on the page scripts', function () {
     $response = $this->actingAs(User::factory()->create())->get(route('catalog'));
     preg_match("/'nonce-([^']+)'/", (string) ($response->headers->get('Content-Security-Policy-Report-Only') ?? $response->headers->get('Content-Security-Policy')), $m);

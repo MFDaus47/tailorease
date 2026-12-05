@@ -19,6 +19,14 @@ interface Studio3DLiveViewProps {
     className?: string;
 }
 
+// Lighting maps are served from this site (public/hdri). The drei presets download them from a third-party host at run time.
+const ENVIRONMENTS = {
+    city: '/hdri/potsdamer_platz_1k.hdr',
+    studio: '/hdri/studio_small_03_1k.hdr',
+    sunset: '/hdri/venice_sunset_1k.hdr',
+    dawn: '/hdri/kiara_1_dawn_1k.hdr',
+} as const;
+
 export default function Studio3DLiveView({
     color,
     designUrl,
@@ -116,7 +124,7 @@ export default function Studio3DLiveView({
                             mapSleeves={Boolean(designUrl)}
                         />
 
-                        <Environment preset={envPreset} />
+                        <Environment files={ENVIRONMENTS[envPreset]} />
                         <OrbitControls
                             makeDefault
                             enableZoom
