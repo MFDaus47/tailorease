@@ -1,5 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Package, CreditCard, MessageSquare } from 'lucide-react';
+import { Pagination } from '@/components/orders/Pagination';
+import type { PageInfo } from '@/lib/list-filters';
 
 type Notice = {
     id: string;
@@ -13,10 +15,15 @@ type Notice = {
 
 export default function Notifications({
     notifications = [],
+    pagination,
 }: {
     notifications?: Notice[];
+    pagination: PageInfo;
 }) {
-    const page = usePage<{ notifications?: Notice[] }>();
+    const page = usePage<{
+        notifications?: Notice[];
+        unreadNotifications: number;
+    }>();
     const items = notifications.length
         ? notifications
         : (page.props.notifications ?? []);
@@ -29,7 +36,7 @@ export default function Notifications({
                         Notifications
                     </h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        {items.filter((item) => !item.read).length} unread
+                        {page.props.unreadNotifications} unread
                     </p>
                 </div>
                 <button
@@ -78,6 +85,17 @@ export default function Notifications({
                     </button>
                 ))}
             </div>
+            <Pagination
+                info={pagination}
+                noun="notifications"
+                onPage={(next) =>
+                    router.get(
+                        '/notifications',
+                        next > 1 ? { page: String(next) } : {},
+                        { preserveScroll: true },
+                    )
+                }
+            />
         </div>
     );
 }

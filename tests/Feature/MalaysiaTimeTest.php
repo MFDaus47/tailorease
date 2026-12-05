@@ -52,7 +52,7 @@ test('the export names the file and the order date by Malaysian day', function (
     $response = $this->actingAs($tailor)->get(route('all-orders.export'));
 
     expect($response->headers->get('Content-Disposition'))->toContain('all-orders-2027-01-01.csv')
-        ->and($response->getContent())->toContain('Jan 01, 2027');
+        ->and($response->streamedContent())->toContain('2027-01-01');
 });
 
 test('a due date follows the lead time counted from the Malaysian day', function (string $date, bool $accepted) {

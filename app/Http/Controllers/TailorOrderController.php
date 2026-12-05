@@ -6,18 +6,23 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Support\Money;
 use App\Support\Notifier;
+use App\Support\OrderCsv;
+use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
 use App\Support\Shop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use MongoDB\Laravel\Connection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TailorOrderController extends Controller
 {
@@ -37,27 +42,31 @@ class TailorOrderController extends Controller
 
     public function dashboard(Request $request): InertiaResponse
     {
-        $orders = Order::with('customer')
+        $recent = Order::with('customer')
             ->orderByDesc('created_at')
+            ->limit(5)
             ->get()
             ->map(fn (Order $order) => OrderFormatter::forTailor($order))
             ->all();
 
         return Inertia::render('TailorDashboard', [
-            'orders' => $orders,
+            'recent' => $recent,
+            'stats' => $this->dashboardStats(),
         ]);
     }
 
     public function allOrders(Request $request): InertiaResponse
     {
-        $orders = Order::with('customer')
+        $filters = OrderFilters::fromRequest($request);
+        $orders = $filters->apply(Order::with('customer'))
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forTailor($order))
-            ->all();
+            ->paginate(OrderFilters::PER_PAGE)
+            ->withQueryString();
 
         return Inertia::render('AllOrders', [
-            'orders' => $orders,
+            'orders' => $orders->getCollection()->map(fn (Order $order) => OrderFormatter::forTailor($order))->values()->all(),
+            'pagination' => OrderFilters::pageInfo($orders),
+            'filters' => $filters->toArray(),
         ]);
     }
 
@@ -108,74 +117,71 @@ class TailorOrderController extends Controller
         return back()->with('success', 'Order status updated.');
     }
 
-    public function export(Request $request): HttpResponse
+    public function export(Request $request): StreamedResponse
     {
-        $orders = Order::with('customer')
-            ->orderByDesc('created_at')
-            ->get();
+        $filters = OrderFilters::fromRequest($request);
 
-        $csv = fopen('php://temp', 'r+') ?: throw new \RuntimeException('Could not open a temporary file for the export.');
+        return Response::streamDownload(function () use ($filters) {
+            $out = fopen('php://output', 'w') ?: throw new \RuntimeException('Could not open the export stream.');
+            OrderCsv::write($out, $filters->apply(Order::query()));
+            fclose($out);
+        }, 'all-orders-'.Shop::today()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
 
-        fputcsv($csv, ['Order ID', 'Customer', 'Email', 'Product', 'Size', 'Quantity', 'Total', 'Deposit', 'Remaining', 'Order Date', 'Due Date', 'Status', 'Notes', 'Phone', 'Organisation', 'Fulfilment', 'Delivery address', 'Delivery fee']);
+    /**
+     * @param  \Traversable<int, mixed>  $cursor
+     * @return list<array<string, mixed>>
+     */
+    private function rows(\Traversable $cursor): array
+    {
+        return array_map(
+            fn (mixed $row) => $row instanceof \ArrayObject ? $row->getArrayCopy() : (array) $row,
+            iterator_to_array($cursor, false),
+        );
+    }
 
-        foreach ($orders as $order) {
-            $customer = $order->customer;
-            $nameParts = collect(explode(' ', trim((string) ($customer?->name ?? ''))))->filter()->values();
+    /**
+     * Counts and revenue worked out by the database, so the dashboard does not load every order.
+     *
+     * @return array<string, mixed>
+     */
+    private function dashboardStats(): array
+    {
+        /** @var Connection $connection */
+        $connection = DB::connection('mongodb');
+        $orders = $connection->getCollection('orders');
+        // Inside a transaction (as in the tests) a read has to join its session to see the rows.
+        $options = ['session' => $connection->getSession()];
 
-            $avatar = '??';
+        $byStatus = collect($this->rows($orders->aggregate([
+            ['$group' => ['_id' => '$status', 'count' => ['$sum' => 1], 'sen' => ['$sum' => '$total_sen']]],
+        ], $options)))->map(fn ($row) => ['_id' => $row['_id'], 'count' => (int) $row['count'], 'sen' => (int) $row['sen']]);
 
-            if ($nameParts->count() === 1) {
-                $avatar = strtoupper(substr($nameParts->first(), 0, 2));
-            } elseif ($nameParts->count() > 1) {
-                $avatar = strtoupper(substr($nameParts->get(0), 0, 1).substr($nameParts->get(1), 0, 1));
-            }
+        $counted = $byStatus->reject(fn ($row) => in_array($row['_id'], ['rejected', 'cancelled'], true));
 
-            $sizes = $order->sizes;
+        $months = collect($this->rows($orders->aggregate([
+            ['$match' => ['status' => ['$nin' => ['rejected', 'cancelled']]]],
+            ['$group' => [
+                '_id' => ['$dateToString' => ['format' => '%Y-%m', 'date' => '$created_at', 'timezone' => Shop::timezone()]],
+                'sen' => ['$sum' => '$total_sen'],
+            ]],
+            ['$sort' => ['_id' => 1]],
+        ], $options)))
+            ->map(fn ($row) => [
+                'key' => (string) $row['_id'],
+                'label' => Carbon::createFromFormat('!Y-m', (string) $row['_id'])->format('M'),
+                'revenue' => Money::toRm((int) $row['sen']),
+            ])
+            ->take(-6)
+            ->values()
+            ->all();
 
-            if (is_array($sizes) && count($sizes) > 0) {
-                if (array_is_list($sizes)) {
-                    $sizeLabel = implode(', ', array_filter($sizes));
-                } else {
-                    $sizeLabel = implode(', ', array_map(
-                        fn ($size, $quantity) => ((int) $quantity > 1) ? "{$size} x{$quantity}" : (string) $size,
-                        array_keys(array_filter($sizes, fn ($quantity) => (int) $quantity > 0)),
-                        array_values(array_filter($sizes, fn ($quantity) => (int) $quantity > 0))
-                    ));
-                }
-            } else {
-                $sizeLabel = 'N/A';
-            }
-
-            fputcsv($csv, [
-                (string) ($order->number ?: $order->id),
-                $customer?->name ?? 'Unknown Customer',
-                $customer?->email ?? '',
-                (string) $order->product_name,
-                $sizeLabel,
-                (int) $order->total_quantity,
-                number_format(Money::toRm((int) $order->total_sen), 2, '.', ''),
-                number_format(Money::toRm((int) $order->deposit_sen), 2, '.', ''),
-                number_format(Money::toRm((int) $order->remaining_balance_sen), 2, '.', ''),
-                Shop::format($order->created_at, 'M d, Y'),
-                $order->due_date?->format('Y-m-d') ?? '',
-                (string) $order->status,
-                (string) ($order->notes ?? ''),
-                (string) ($customer?->phone ?? ''),
-                (string) ($customer?->organisation ?? ''),
-                (string) ($order->fulfilment ?: 'pickup'),
-                (string) ($order->delivery_address ?? ''),
-                number_format(Money::toRm((int) $order->delivery_fee_sen), 2, '.', ''),
-            ]);
-        }
-
-        rewind($csv);
-        $output = stream_get_contents($csv);
-        fclose($csv);
-
-        return Response::make($output, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="all-orders-'.Shop::today()->format('Y-m-d').'.csv"',
-        ]);
+        return [
+            'total' => (int) $byStatus->sum('count'),
+            'revenue' => Money::toRm((int) $counted->sum('sen')),
+            'statusCounts' => $byStatus->mapWithKeys(fn ($row) => [(string) $row['_id'] => (int) $row['count']])->all(),
+            'months' => $months,
+        ];
     }
 
     public function accept(Request $request, Order $order): RedirectResponse

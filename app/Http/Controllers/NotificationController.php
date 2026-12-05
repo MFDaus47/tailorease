@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AppNotification;
+use App\Support\OrderFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,12 +20,11 @@ class NotificationController extends Controller
         $notifications = AppNotification::query()
             ->forAudience($user)
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (AppNotification $notification) => self::present($notification))
-            ->all();
+            ->paginate(OrderFilters::PER_PAGE);
 
         return Inertia::render('Notifications', [
-            'notifications' => $notifications,
+            'notifications' => $notifications->getCollection()->map(fn (AppNotification $notification) => self::present($notification))->values()->all(),
+            'pagination' => OrderFilters::pageInfo($notifications),
         ]);
     }
 

@@ -1,9 +1,12 @@
 import { router, usePage } from '@inertiajs/react';
 import { Calendar, Download, Eye, Image, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { Pagination } from '@/components/orders/Pagination';
 import { Card } from '@/components/ui/card';
+import type { OrderListFilters, PageInfo } from '@/lib/list-filters';
+import { listQuery, useListFilters } from '@/lib/list-filters';
 import { formatRM } from '@/lib/money';
-import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
+import { orderNumber } from '@/lib/order-label';
 
 type OrderStatus =
     | 'pending'
@@ -39,6 +42,8 @@ type Order = {
 
 type AllOrdersPageProps = {
     orders: Order[];
+    pagination: PageInfo;
+    filters: OrderListFilters;
 };
 
 // The deposit moves an order when its payment is verified, so there is no step from accepted here.
@@ -213,26 +218,21 @@ function urgencyMeta(
     };
 }
 
-function exportCsv(search: string, filter: string) {
-    const params = new URLSearchParams();
-
-    if (search.trim()) {
-        params.set('search', search.trim());
-    }
-
-    if (filter !== 'all') {
-        params.set('filter', filter);
-    }
-
-    const query = params.toString();
+function exportCsv(filters: OrderListFilters) {
+    const query = new URLSearchParams(listQuery(filters)).toString();
     window.location.href = `/all-orders/export${query ? `?${query}` : ''}`;
 }
 
 export default function AllOrders() {
-    const { orders: pageOrders = [] } = usePage<AllOrdersPageProps>().props;
-    const [orders, setOrders] = useState<Order[]>(pageOrders);
-    const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState<string>('all');
+    const {
+        orders = [],
+        pagination,
+        filters: serverFilters,
+    } = usePage<AllOrdersPageProps>().props;
+    const { filters, change, goToPage } = useListFilters(
+        '/all-orders',
+        serverFilters,
+    );
     const [selected, setSelected] = useState<Order | null>(null);
     // Read once when the page opens; the days left do not need to tick while it is open.
     const [now] = useState(() => Date.now());
@@ -240,18 +240,7 @@ export default function AllOrders() {
     const [overrideReason, setOverrideReason] = useState('');
     const [overrideAsked, setOverrideAsked] = useState('');
 
-    const filtered = useMemo(
-        () =>
-            orders.filter((order) => {
-                const term = search.trim().toLowerCase();
-                const matchesFilter =
-                    filter === 'all' || order.status === filter;
-                const matchesSearch = matchesOrderQuery(order, term);
-
-                return matchesFilter && matchesSearch;
-            }),
-        [orders, filter, search],
-    );
+    const filtered = orders;
 
     const updateStatus = (status: OrderStatus) => {
         if (!selected) {
@@ -270,13 +259,6 @@ export default function AllOrders() {
                     setOverrideAsked('');
                     setSelected((current) =>
                         current ? { ...current, status } : current,
-                    );
-                    setOrders((current) =>
-                        current.map((order) =>
-                            order.id === selected.id
-                                ? { ...order, status }
-                                : order,
-                        ),
                     );
                     setUpdatingId(null);
                 },
@@ -301,38 +283,67 @@ export default function AllOrders() {
                     </p>
                 </div>
                 <button
-                    onClick={() => exportCsv(search, filter)}
+                    onClick={() => exportCsv(filters)}
                     className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
                 >
                     <Download size={14} /> Export
                 </button>
             </div>
 
-            <div className="flex gap-3">
-                <div className="relative max-w-sm flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+                <div className="relative max-w-sm min-w-48 flex-1">
                     <Search
                         size={14}
                         className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
                     />
                     <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        value={filters.search}
+                        onChange={(e) => change({ search: e.target.value })}
                         placeholder="Search by order, customer, product..."
                         className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-indigo-300 focus:outline-none"
                     />
                 </div>
                 <select
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    value={filters.status}
+                    onChange={(e) => change({ status: e.target.value })}
                     className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
                 >
-                    <option value="all">All Status</option>
+                    <option value="">All Status</option>
                     {Object.entries(STATUS_CONFIG).map(([key, value]) => (
                         <option key={key} value={key}>
                             {value.label}
                         </option>
                     ))}
                 </select>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    From
+                    <input
+                        type="date"
+                        value={filters.from}
+                        max={filters.to || undefined}
+                        onChange={(e) => change({ from: e.target.value })}
+                        className="rounded-lg border border-border bg-card px-2 py-2 text-sm text-foreground focus:outline-none"
+                    />
+                </label>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    To
+                    <input
+                        type="date"
+                        value={filters.to}
+                        min={filters.from || undefined}
+                        onChange={(e) => change({ to: e.target.value })}
+                        className="rounded-lg border border-border bg-card px-2 py-2 text-sm text-foreground focus:outline-none"
+                    />
+                </label>
+                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    Due by
+                    <input
+                        type="date"
+                        value={filters.due_before}
+                        onChange={(e) => change({ due_before: e.target.value })}
+                        className="rounded-lg border border-border bg-card px-2 py-2 text-sm text-foreground focus:outline-none"
+                    />
+                </label>
             </div>
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
@@ -458,6 +469,7 @@ export default function AllOrders() {
                             </p>
                         </div>
                     )}
+                    <Pagination info={pagination} onPage={goToPage} />
                 </Card>
 
                 {selected && (

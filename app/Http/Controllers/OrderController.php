@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Rules\IsUploadKind;
 use App\Support\Documents;
 use App\Support\Notifier;
+use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Support\OrderStatus;
@@ -114,15 +115,16 @@ class OrderController extends Controller
 
     public function myOrders(Request $request): Response
     {
-        $orders = $request->user()->orders()
-            ->with('customer')
+        $filters = OrderFilters::fromRequest($request);
+        $orders = $filters->apply(Order::with('customer')->where('customer_id', (string) $request->user()->id))
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forCustomer($order))
-            ->all();
+            ->paginate(OrderFilters::PER_PAGE)
+            ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $orders,
+            'orders' => $orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all(),
+            'pagination' => OrderFilters::pageInfo($orders),
+            'filters' => $filters->toArray(),
         ]);
     }
 

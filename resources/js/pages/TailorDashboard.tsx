@@ -9,7 +9,7 @@ import {
     Clock,
     TrendingUp,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
     AreaChart,
     Area,
@@ -23,7 +23,7 @@ import {
     Cell,
 } from 'recharts';
 import { formatRM } from '@/lib/money';
-import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
+import { orderNumber } from '@/lib/order-label';
 
 type OrderStatus =
     | 'pending'
@@ -59,7 +59,13 @@ interface Order {
 }
 
 interface TailorDashboardProps {
-    orders: Order[];
+    recent: Order[];
+    stats: {
+        total: number;
+        revenue: number;
+        statusCounts: Record<string, number>;
+        months: { key: string; label: string; revenue: number }[];
+    };
 }
 
 const PIE_COLORS = ['#4F46E5', '#7C3AED', '#06B6D4', '#22C55E', '#F59E0B'];
@@ -223,47 +229,16 @@ function AvatarBadge({
     );
 }
 
-export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
+export default function TailorDashboard({
+    recent = [],
+    stats,
+}: TailorDashboardProps) {
     const [search, setSearch] = useState('');
-    const displayOrders = useMemo(() => {
-        const matched = orders.filter((order) =>
-            matchesOrderQuery(order, search),
-        );
-
-        return search.trim() ? matched : matched.slice(0, 5);
-    }, [orders, search]);
-    const revenueData = Object.values(
-        orders.reduce<Record<string, { month: string; revenue: number }>>(
-            (months, order) => {
-                const key = (order.createdAt || '').slice(0, 7) || 'unknown';
-                const label = order.createdAt
-                    ? new Date(order.createdAt).toLocaleString('en-MY', {
-                          timeZone: 'UTC', // createdAt is already a Malaysian calendar day
-                          month: 'short',
-                      })
-                    : '—';
-                months[key] = months[key] || { month: label, revenue: 0 };
-
-                if (
-                    order.status !== 'rejected' &&
-                    order.status !== 'cancelled'
-                ) {
-                    months[key].revenue += Number(order.total || 0);
-                }
-
-                return months;
-            },
-            {},
-        ),
-    ).slice(-6);
-    const statusCounts = orders.reduce<Record<string, number>>(
-        (counts, order) => {
-            counts[order.status] = (counts[order.status] || 0) + 1;
-
-            return counts;
-        },
-        {},
-    );
+    const revenueData = stats.months.map((month) => ({
+        month: month.label,
+        revenue: month.revenue,
+    }));
+    const statusCounts = stats.statusCounts;
     const counted = Object.entries(statusCounts).map(([name, value]) => ({
         name,
         value,
@@ -271,12 +246,8 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
     const pieData = counted.length
         ? counted
         : [{ name: 'No orders', value: 1 }];
-    const revenueTotal = orders
-        .filter(
-            (order) =>
-                order.status !== 'rejected' && order.status !== 'cancelled',
-        )
-        .reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const pieTotal = pieData.reduce((sum, slice) => sum + slice.value, 0);
+    const revenueTotal = stats.revenue;
 
     return (
         <div className="space-y-6">
@@ -305,7 +276,7 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <KpiCard
                     label="Total Orders"
-                    value={String(orders.length)}
+                    value={String(stats.total)}
                     icon={<ShoppingCart size={18} />}
                     color="indigo"
                 />
@@ -452,7 +423,7 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                                     </span>
                                 </div>
                                 <span className="font-medium text-foreground">
-                                    {d.value}%
+                                    {Math.round((d.value / pieTotal) * 100)}%
                                 </span>
                             </div>
                         ))}
@@ -466,12 +437,22 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                     <h2 className="text-sm font-semibold text-foreground">
                         Recent Orders
                     </h2>
-                    <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search number or name"
-                        className="w-48 rounded-lg border border-border bg-background px-3 py-1.5 text-xs focus:outline-none"
-                    />
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            router.get(
+                                '/all-orders',
+                                search.trim() ? { search: search.trim() } : {},
+                            );
+                        }}
+                    >
+                        <input
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Search all orders, then Enter"
+                            className="w-56 rounded-lg border border-border bg-background px-3 py-1.5 text-xs focus:outline-none"
+                        />
+                    </form>
                     <button
                         onClick={() => router.visit('/all-orders')}
                         className="flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
@@ -501,7 +482,7 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
-                            {displayOrders.map((order) => (
+                            {recent.map((order) => (
                                 <tr
                                     key={order.id}
                                     className="transition-colors hover:bg-muted/30"

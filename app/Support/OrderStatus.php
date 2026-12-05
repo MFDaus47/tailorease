@@ -13,6 +13,9 @@ class OrderStatus
         'ready' => 'completed',
     ];
 
+    /** Every status an order can have. */
+    public const ALL = ['pending', 'accepted', 'deposit_paid', 'in_production', 'quality_check', 'ready', 'completed', 'rejected', 'cancelled'];
+
     /** An order in one of these has nothing left to do. Every other status is work in progress. */
     public const FINISHED = ['completed', 'rejected', 'cancelled'];
 

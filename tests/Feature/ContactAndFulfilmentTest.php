@@ -158,7 +158,7 @@ test('the tailor sees the phone, organisation and how the order is delivered', f
     $this->actingAs($tailor)->get(route('all-orders'))->assertInertia(fn ($p) => $p
         ->where('orders.0.customerPhone', '0123456789')->where('orders.0.fulfilment', 'delivery'));
 
-    $csv = $this->actingAs($tailor)->get(route('all-orders.export'))->getContent();
+    $csv = $this->actingAs($tailor)->get(route('all-orders.export'))->streamedContent();
     expect($csv)->toContain('Phone')->toContain('0123456789')->toContain('Kelab Bola')->toContain('delivery')->toContain('1 Jalan Ampang, KL');
 });
 

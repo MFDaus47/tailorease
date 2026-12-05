@@ -1,9 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
 import { Search, Plus, Eye, Package, Calendar, Clock } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Pagination } from '@/components/orders/Pagination';
 import { Card } from '@/components/ui/card';
+import type { OrderListFilters, PageInfo } from '@/lib/list-filters';
+import { useListFilters } from '@/lib/list-filters';
 import { formatRM } from '@/lib/money';
-import { matchesOrderQuery, orderNumber } from '@/lib/order-label';
+import { orderNumber } from '@/lib/order-label';
 import type { View } from '@/types';
 
 type OrderStatus =
@@ -181,19 +183,20 @@ export default function MyOrders({
     onNavigate?: (view: View) => void;
     onSelectOrder?: (order: Order) => void;
 }) {
-    const { orders = [] } = usePage<{ orders?: Order[] }>().props;
-    const [search, setSearch] = useState('');
-    const [filter, setFilter] = useState<string>('all');
-
-    const filtered = useMemo(
-        () =>
-            orders.filter(
-                (order) =>
-                    (filter === 'all' || order.status === filter) &&
-                    matchesOrderQuery(order, search),
-            ),
-        [orders, filter, search],
+    const {
+        orders = [],
+        pagination,
+        filters: serverFilters,
+    } = usePage<{
+        orders?: Order[];
+        pagination: PageInfo;
+        filters: OrderListFilters;
+    }>().props;
+    const { filters, change, goToPage } = useListFilters(
+        '/my-orders',
+        serverFilters,
     );
+    const filtered = orders;
 
     return (
         <div className="space-y-5">
@@ -223,18 +226,18 @@ export default function MyOrders({
                         className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
                     />
                     <input
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
+                        value={filters.search}
+                        onChange={(e) => change({ search: e.target.value })}
                         placeholder="Search orders..."
                         className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-indigo-300 focus:outline-none"
                     />
                 </div>
                 <select
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    value={filters.status}
+                    onChange={(e) => change({ status: e.target.value })}
                     className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
                 >
-                    <option value="all">All Status</option>
+                    <option value="">All Status</option>
                     {Object.entries(STATUS_CONFIG).map(([k, v]) => (
                         <option key={k} value={k}>
                             {v.label}
@@ -388,6 +391,7 @@ export default function MyOrders({
                         </p>
                     </div>
                 )}
+                <Pagination info={pagination} onPage={goToPage} />
             </Card>
         </div>
     );
