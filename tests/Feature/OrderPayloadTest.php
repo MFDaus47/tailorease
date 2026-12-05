@@ -52,7 +52,7 @@ test('order items keep only the known keys', function () {
     $item = (array) Order::query()->firstOrFail()->items[0];
 
     expect(array_keys($item))->toEqualCanonicalizing([
-        'product_id', 'product_name', 'sizes', 'total_quantity', 'deposit_rate', 'base_price_sen', 'subtotal_sen',
+        'product_id', 'product_name', 'sizes', 'total_quantity', 'deposit_rate', 'base_price_sen', 'size_prices', 'subtotal_sen',
     ]);
 });
 

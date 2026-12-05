@@ -86,6 +86,10 @@ final class OrderNumbers
             $item['total_quantity'] = self::int($item['total_quantity'], $strict);
         }
 
+        if (array_key_exists('size_prices', $item) && ($prices = self::array($item['size_prices'])) !== null) {
+            $item['size_prices'] = array_map(fn ($sen) => self::int($sen, $strict), $prices);
+        }
+
         foreach (['base_price_sen', 'subtotal_sen'] as $field) {
             if (array_key_exists($field, $item)) {
                 $item[$field] = self::int($item[$field], $strict);

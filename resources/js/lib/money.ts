@@ -24,6 +24,8 @@ export type EstimateLine = {
     unitPrice: number;
     quantity: number;
     depositRate: number;
+    /** The line's price in sen when its sizes cost different amounts. Otherwise quantity × unitPrice. */
+    subtotalSen?: number;
 };
 
 /**
@@ -40,7 +42,8 @@ export function estimateOrder(lines: EstimateLine[]): {
     let depositShare = 0;
 
     for (const line of lines) {
-        const subtotal = line.quantity * toSen(line.unitPrice);
+        const subtotal =
+            line.subtotalSen ?? line.quantity * toSen(line.unitPrice);
         totalSen += subtotal;
         depositShare += subtotal * line.depositRate;
     }

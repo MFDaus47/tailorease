@@ -11,8 +11,6 @@ use Illuminate\Validation\ValidationException;
  */
 final class OrderPricing
 {
-    public const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
-
     public const MAX_PER_SIZE = 1000;
 
     /**
@@ -45,11 +43,19 @@ final class OrderPricing
                 throw ValidationException::withMessages(["items.{$index}.product_id" => 'This product is not available.']);
             }
 
-            $sizes = self::sizes($item['sizes'] ?? null, $index);
+            $sizes = self::sizes($item['sizes'] ?? null, $index, $product);
             $quantity = array_sum($sizes);
             $unit = (int) $product->base_price_sen;
             $rate = (float) ($product->deposit_rate ?? OrderNumbers::DEFAULT_DEPOSIT_RATE);
-            $subtotal = $quantity * $unit;
+
+            // Each size has its own price: the base price plus that size's surcharge.
+            $prices = [];
+            $subtotal = 0;
+
+            foreach ($product->sizeList() as $entry) {
+                $prices[$entry['code']] = $unit + $entry['surcharge_sen'];
+                $subtotal += $sizes[$entry['code']] * $prices[$entry['code']];
+            }
 
             $total += $subtotal;
             $depositShare += $subtotal * $rate;
@@ -60,6 +66,7 @@ final class OrderPricing
                 'total_quantity' => $quantity,
                 'deposit_rate' => $rate,
                 'base_price_sen' => $unit,
+                'size_prices' => $prices,
                 'subtotal_sen' => $subtotal,
             ];
         }
@@ -95,11 +102,11 @@ final class OrderPricing
     }
 
     /**
-     * Every size is listed, in order, as a whole number from 0 to MAX_PER_SIZE.
+     * Every size the product offers is listed, in order, as a whole number from 0 to MAX_PER_SIZE.
      *
      * @return array<string, int>
      */
-    private static function sizes(mixed $given, int $index): array
+    private static function sizes(mixed $given, int $index, Product $product): array
     {
         $field = "items.{$index}.sizes";
 
@@ -107,10 +114,11 @@ final class OrderPricing
             throw ValidationException::withMessages([$field => 'Choose at least one size.']);
         }
 
-        $sizes = array_fill_keys(self::SIZES, 0);
+        $offered = array_column($product->sizeList(), 'code');
+        $sizes = array_fill_keys($offered, 0);
 
         foreach ($given as $size => $quantity) {
-            if (! in_array($size, self::SIZES, true)) {
+            if (! in_array((string) $size, $offered, true)) {
                 throw ValidationException::withMessages(["{$field}.{$size}" => 'This size is not offered.']);
             }
 

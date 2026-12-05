@@ -11,6 +11,7 @@ import {
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
 import { formatRM } from '@/lib/money';
+import type { ProductSize } from '@/lib/sizes';
 
 type Products = {
     id: string;
@@ -23,6 +24,7 @@ type Products = {
     archived?: boolean;
     image: string;
     rating: number;
+    sizes?: ProductSize[];
 };
 
 type StickerRow = {
@@ -35,6 +37,8 @@ type StickerRow = {
     active: boolean;
 };
 
+type SizeRow = { code: string; surcharge: number; chest: string };
+
 type ProductFormData = {
     name: string;
     category: string;
@@ -45,7 +49,17 @@ type ProductFormData = {
     image: string;
     rating: number;
     orders: number;
+    sizes: SizeRow[];
 };
+
+const DEFAULT_SIZES: SizeRow[] = [
+    { code: 'XS', surcharge: 0, chest: 'Extra Small — fits 28–30" chest' },
+    { code: 'S', surcharge: 0, chest: 'Small — fits 34–36" chest' },
+    { code: 'M', surcharge: 0, chest: 'Medium — fits 38–40" chest' },
+    { code: 'L', surcharge: 0, chest: 'Large — fits 42–44" chest' },
+    { code: 'XL', surcharge: 0, chest: 'Extra Large — fits 46–48" chest' },
+    { code: 'XXL', surcharge: 0, chest: 'Double XL — fits 50–52" chest' },
+];
 
 const emptyForm: ProductFormData = {
     name: '',
@@ -57,6 +71,7 @@ const emptyForm: ProductFormData = {
     image: '',
     rating: 0,
     orders: 0,
+    sizes: DEFAULT_SIZES,
 };
 
 export default function ManageCatalog() {
@@ -127,6 +142,13 @@ export default function ManageCatalog() {
             image: prod.image,
             rating: prod.rating,
             orders: 0,
+            sizes: prod.sizes?.length
+                ? prod.sizes.map((size) => ({
+                      code: size.code,
+                      surcharge: size.surcharge,
+                      chest: size.chest ?? '',
+                  }))
+                : DEFAULT_SIZES,
         });
         setImagePreview(prod.image || null);
         setShowForm(true);
@@ -148,6 +170,7 @@ export default function ManageCatalog() {
             description: form.description,
             available: form.available,
             rating: form.rating || 0,
+            sizes: form.sizes,
             image: imageFile,
         };
 
@@ -197,6 +220,14 @@ export default function ManageCatalog() {
                 }),
         });
     };
+
+    const updateSize = (index: number, patch: Partial<SizeRow>) =>
+        setForm((prev) => ({
+            ...prev,
+            sizes: prev.sizes.map((size, i) =>
+                i === index ? { ...size, ...patch } : size,
+            ),
+        }));
 
     const updateForm = (
         field: keyof ProductFormData,
@@ -474,6 +505,104 @@ export default function ManageCatalog() {
                                     rows={3}
                                     className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:border-indigo-300 focus:outline-none"
                                 />
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-xs font-semibold text-foreground">
+                                    Sizes and surcharges
+                                </label>
+                                <p className="mb-2 text-xs text-muted-foreground">
+                                    The surcharge is added to the base price for
+                                    each piece of that size. The chest note is
+                                    shown to the customer.
+                                </p>
+                                <div className="space-y-2">
+                                    {form.sizes.map((size, index) => (
+                                        <div
+                                            key={index}
+                                            className="flex items-center gap-2"
+                                        >
+                                            <input
+                                                aria-label="Size code"
+                                                value={size.code}
+                                                maxLength={6}
+                                                onChange={(e) =>
+                                                    updateSize(index, {
+                                                        code: e.target.value.toUpperCase(),
+                                                    })
+                                                }
+                                                placeholder="3XL"
+                                                className="w-16 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
+                                            />
+                                            <input
+                                                aria-label="Surcharge (RM)"
+                                                type="number"
+                                                min={0}
+                                                step="0.01"
+                                                value={size.surcharge}
+                                                onChange={(e) =>
+                                                    updateSize(index, {
+                                                        surcharge:
+                                                            parseFloat(
+                                                                e.target.value,
+                                                            ) || 0,
+                                                    })
+                                                }
+                                                className="w-20 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
+                                            />
+                                            <input
+                                                aria-label="Chest or fit note"
+                                                value={size.chest}
+                                                maxLength={80}
+                                                onChange={(e) =>
+                                                    updateSize(index, {
+                                                        chest: e.target.value,
+                                                    })
+                                                }
+                                                placeholder='e.g. fits 54–56" chest'
+                                                className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    form.sizes.length <= 1
+                                                }
+                                                onClick={() =>
+                                                    setForm((prev) => ({
+                                                        ...prev,
+                                                        sizes: prev.sizes.filter(
+                                                            (_, i) =>
+                                                                i !== index,
+                                                        ),
+                                                    }))
+                                                }
+                                                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
+                                                title="Remove size"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={form.sizes.length >= 12}
+                                    onClick={() =>
+                                        setForm((prev) => ({
+                                            ...prev,
+                                            sizes: [
+                                                ...prev.sizes,
+                                                {
+                                                    code: '',
+                                                    surcharge: 0,
+                                                    chest: '',
+                                                },
+                                            ],
+                                        }))
+                                    }
+                                    className="mt-2 text-xs font-medium text-indigo-600 disabled:opacity-40"
+                                >
+                                    + Add a size
+                                </button>
                             </div>
                             <div>
                                 <label className="mb-1 block text-xs font-semibold text-foreground">

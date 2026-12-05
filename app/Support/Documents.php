@@ -111,15 +111,17 @@ class Documents
 
         foreach ($items as $item) {
             $unit = (int) ($item['base_price_sen'] ?? 0);
+            $prices = (array) ($item['size_prices'] ?? []);
 
             foreach ((array) ($item['sizes'] ?? []) as $size => $quantity) {
                 if ((int) $quantity > 0) {
+                    $each = (int) ($prices[$size] ?? $unit);
                     $lines[] = [
                         'product' => (string) ($item['product_name'] ?? 'Item'),
                         'size' => (string) $size,
                         'quantity' => (int) $quantity,
-                        'unit_sen' => $unit,
-                        'amount_sen' => $unit * (int) $quantity,
+                        'unit_sen' => $each,
+                        'amount_sen' => $each * (int) $quantity,
                     ];
                 }
             }

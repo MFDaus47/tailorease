@@ -34,6 +34,7 @@ test('the server prices the order from the catalog and ignores tampered values',
             'total_quantity' => 2,
             'deposit_rate' => 0.5,
             'base_price_sen' => 4000,
+            'size_prices' => ['XS' => 4000, 'S' => 4000, 'M' => 4000, 'L' => 4000, 'XL' => 4000, 'XXL' => 4000],
             'subtotal_sen' => 8000,
         ]);
 });

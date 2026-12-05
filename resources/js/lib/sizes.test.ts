@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PER_SIZE, normalizeSizes, sumSizes } from './sizes';
+import {
+    MAX_PER_SIZE,
+    normalizeSizes,
+    subtotalSen,
+    sumSizes,
+    unitPriceFor,
+} from './sizes';
 
 describe('sumSizes', () => {
     it('adds string quantities as numbers, not as joined text', () => {
@@ -68,5 +74,32 @@ describe('normalizeSizes', () => {
 
     it('clamps to the per-size maximum', () => {
         expect(normalizeSizes({ M: '999999' }).M).toBe(MAX_PER_SIZE);
+    });
+});
+
+describe('a product with its own sizes', () => {
+    const sizes = [
+        { code: 'M', surcharge: 0, chest: null },
+        { code: '3XL', surcharge: 5, chest: null },
+    ];
+
+    it('lists only its sizes, and counts them all', () => {
+        expect(
+            normalizeSizes({ M: '2', '3XL': 1, XS: 9 }, ['M', '3XL']),
+        ).toEqual({
+            M: 2,
+            '3XL': 1,
+        });
+        expect(sumSizes({ M: 2, '3XL': 1 })).toBe(3);
+    });
+
+    it('adds the surcharge to the base price of that size only', () => {
+        expect(unitPriceFor(30, sizes, 'M')).toBe(30);
+        expect(unitPriceFor(30, sizes, '3XL')).toBe(35);
+        expect(unitPriceFor(30, undefined, '3XL')).toBe(30);
+    });
+
+    it('prices a mix of sizes in sen', () => {
+        expect(subtotalSen(30, sizes, { M: 2, '3XL': 1 })).toBe(9500);
     });
 });

@@ -103,6 +103,11 @@ class ProductController extends Controller
             'image' => (string) ($product->image_path ?? ''),
             'modelPath' => $product->model_path ? (string) $product->model_path : null,
             'basePrice' => Money::toRm((int) $product->base_price_sen),
+            'sizes' => array_map(fn (array $size) => [
+                'code' => $size['code'],
+                'surcharge' => Money::toRm($size['surcharge_sen']),
+                'chest' => $size['chest'],
+            ], $product->sizeList()),
             'depositRate' => (float) ($product->deposit_rate ?? 0.5),
             'available' => (bool) $product->available,
             'archived' => $product->isArchived(),
@@ -150,6 +155,10 @@ class ProductController extends Controller
             'available' => ['required', 'boolean'],
             'rating' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', 'max:4096'],
+            'sizes' => ['required', 'array', 'min:1', 'max:12'],
+            'sizes.*.code' => ['required', 'string', 'regex:/^[A-Za-z0-9]{1,6}$/', 'distinct:ignore_case'],
+            'sizes.*.surcharge' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'sizes.*.chest' => ['nullable', 'string', 'max:80'],
             'model_path' => ['nullable', 'string', 'max:255', 'regex:#^/models/[A-Za-z0-9._-]+\.glb$#'],
         ]);
 
@@ -172,6 +181,11 @@ class ProductController extends Controller
             'rating' => (float) ($data['rating'] ?? $product?->rating ?? 0),
             'image_path' => $imagePath ?: '',
             'model_path' => $data['model_path'] ?? $product?->model_path,
+            'sizes' => array_map(fn (array $size) => [
+                'code' => strtoupper($size['code']),
+                'surcharge_sen' => Money::toSen($size['surcharge'] ?? 0),
+                'chest' => filled($size['chest'] ?? null) ? trim($size['chest']) : null,
+            ], array_values($data['sizes'])),
         ];
     }
 }

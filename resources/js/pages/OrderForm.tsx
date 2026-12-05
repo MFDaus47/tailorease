@@ -38,13 +38,15 @@ import { emptyDesign } from '@/lib/production-doc';
 import { exportProductionFiles } from '@/lib/production-export';
 import { measurePlacedSheet } from '@/lib/sheet-paint';
 import {
-    BULK_SIZES,
     MAX_PER_SIZE,
     emptyQtys,
     normalizeSizes,
+    sizeCodes,
+    subtotalSen,
     sumSizes,
+    unitPriceFor,
 } from '@/lib/sizes';
-import type { BulkSize } from '@/lib/sizes';
+import type { BulkSize, ProductSize } from '@/lib/sizes';
 import { isVectorFile, rasterizeForPreview } from '@/lib/vector-preview';
 import type { DesignElement } from '@/types/designer';
 
@@ -78,6 +80,7 @@ type Product = {
     name: string;
     category: string;
     basePrice: number;
+    sizes?: ProductSize[];
     depositRate: number;
     image: string;
     modelPath?: string | null;
@@ -90,7 +93,7 @@ type Product = {
 type OrderItem = {
     uid: string; // client-side unique id
     product: Product;
-    sizes: Record<BulkSize, number>;
+    sizes: Record<string, number>;
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -620,7 +623,8 @@ function OrderItemCard({
 }) {
     const { product, sizes } = item;
     const totalQty = sumSizes(sizes);
-    const activeLines = BULK_SIZES.filter((s) => sizes[s] > 0);
+    const codes = sizeCodes(product.sizes);
+    const activeLines = codes.filter((s) => sizes[s] > 0);
 
     return (
         <Card className="overflow-hidden">
@@ -649,7 +653,7 @@ function OrderItemCard({
                     {totalQty > 0 && (
                         <button
                             onClick={() =>
-                                BULK_SIZES.forEach((s) =>
+                                codes.forEach((s) =>
                                     onSizeChange(item.uid, s, 0),
                                 )
                             }
@@ -672,10 +676,18 @@ function OrderItemCard({
 
             {/* Size rows */}
             <div className="divide-y divide-border">
-                {BULK_SIZES.map((size) => {
-                    const qty = sizes[size];
+                {codes.map((size) => {
+                    const qty = sizes[size] ?? 0;
                     const active = qty > 0;
-                    const lineTotal = qty * product.basePrice;
+                    const unit = unitPriceFor(
+                        product.basePrice,
+                        product.sizes,
+                        size,
+                    );
+                    const lineTotal = qty * unit;
+                    const chest = product.sizes?.find(
+                        (entry) => entry.code === size,
+                    )?.chest;
 
                     return (
                         <div
@@ -693,20 +705,11 @@ function OrderItemCard({
                                 <p
                                     className={`text-xs font-medium transition-colors ${active ? 'text-indigo-700' : 'text-muted-foreground'}`}
                                 >
-                                    {
-                                        {
-                                            XS: 'Extra Small — fits 28–30" chest',
-                                            S: 'Small — fits 34–36" chest',
-                                            M: 'Medium — fits 38–40" chest',
-                                            L: 'Large — fits 42–44" chest',
-                                            XL: 'Extra Large — fits 46–48" chest',
-                                            XXL: 'Double XL — fits 50–52" chest',
-                                        }[size]
-                                    }
+                                    {chest ?? `Size ${size}`}
                                 </p>
                                 {active && (
                                     <p className="mt-0.5 text-xs font-medium text-indigo-500">
-                                        {formatRM(product.basePrice)} × {qty} ={' '}
+                                        {formatRM(unit)} × {qty} ={' '}
                                         {formatRM(lineTotal)}
                                     </p>
                                 )}
@@ -754,7 +757,13 @@ function OrderItemCard({
                             </span>
                         ))}
                         <span className="ml-2 text-sm font-bold text-indigo-700 tabular-nums">
-                            {formatRM(totalQty * product.basePrice)}
+                            {formatRM(
+                                subtotalSen(
+                                    product.basePrice,
+                                    product.sizes,
+                                    sizes,
+                                ) / 100,
+                            )}
                         </span>
                     </div>
                 )}
@@ -819,7 +828,9 @@ function buildInitialItems(
         orderToEdit.items.length > 0
     ) {
         return orderToEdit.items.map((it: any) => {
-            const prod = products.find((p) => p.id === it.product_id) ?? {
+            const prod: Product = products.find(
+                (p) => p.id === it.product_id,
+            ) ?? {
                 id: String(it.product_id ?? ''),
                 name: it.product_name,
                 category: '',
@@ -835,14 +846,18 @@ function buildInitialItems(
             return {
                 uid: newUid(),
                 product: prod,
-                sizes: normalizeSizes(it.sizes),
+                sizes: normalizeSizes(it.sizes, sizeCodes(prod.sizes)),
             };
         });
     }
 
     // Legacy single-product or fresh start
     return [
-        { uid: newUid(), product, sizes: normalizeSizes(orderToEdit?.sizes) },
+        {
+            uid: newUid(),
+            product,
+            sizes: normalizeSizes(orderToEdit?.sizes, sizeCodes(product.sizes)),
+        },
     ];
 }
 
@@ -877,7 +892,10 @@ function itemsFromDraft(
                   {
                       uid: newUid(),
                       product: found,
-                      sizes: normalizeSizes(entry.sizes),
+                      sizes: normalizeSizes(
+                          entry.sizes,
+                          sizeCodes(found.sizes),
+                      ),
                   },
               ]
             : [];
@@ -1080,6 +1098,11 @@ export default function OrderForm({
     } = estimateOrder(
         orderItems.map((item) => ({
             unitPrice: item.product.basePrice,
+            subtotalSen: subtotalSen(
+                item.product.basePrice,
+                item.product.sizes,
+                item.sizes,
+            ),
             quantity: sumSizes(item.sizes),
             depositRate: item.product.depositRate,
         })),
@@ -1255,7 +1278,7 @@ export default function OrderForm({
     const handleAddProduct = (p: Product) => {
         setOrderItems((prev) => [
             ...prev,
-            { uid: newUid(), product: p, sizes: emptyQtys() },
+            { uid: newUid(), product: p, sizes: emptyQtys(sizeCodes(p.sizes)) },
         ]);
     };
 
@@ -2040,10 +2063,14 @@ export default function OrderForm({
                                     }
 
                                     const itemSubtotal =
-                                        qty * item.product.basePrice;
-                                    const activeSizes = BULK_SIZES.filter(
-                                        (s) => item.sizes[s] > 0,
-                                    );
+                                        subtotalSen(
+                                            item.product.basePrice,
+                                            item.product.sizes,
+                                            item.sizes,
+                                        ) / 100;
+                                    const activeSizes = sizeCodes(
+                                        item.product.sizes,
+                                    ).filter((s) => item.sizes[s] > 0);
 
                                     return (
                                         <div
@@ -2079,16 +2106,28 @@ export default function OrderForm({
                                                         </div>
                                                         <span className="text-[10px] text-muted-foreground/60">
                                                             {formatRM(
-                                                                item.product
-                                                                    .basePrice,
+                                                                unitPriceFor(
+                                                                    item.product
+                                                                        .basePrice,
+                                                                    item.product
+                                                                        .sizes,
+                                                                    s,
+                                                                ),
                                                             )}{' '}
                                                             each
                                                         </span>
                                                         <span className="font-bold text-indigo-600 tabular-nums">
                                                             {formatRM(
                                                                 item.sizes[s] *
-                                                                    item.product
-                                                                        .basePrice,
+                                                                    unitPriceFor(
+                                                                        item
+                                                                            .product
+                                                                            .basePrice,
+                                                                        item
+                                                                            .product
+                                                                            .sizes,
+                                                                        s,
+                                                                    ),
                                                             )}
                                                         </span>
                                                     </div>
