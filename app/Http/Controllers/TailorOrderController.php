@@ -8,6 +8,7 @@ use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
+use App\Support\Shop;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -154,7 +155,7 @@ class TailorOrderController extends Controller
                 number_format(Money::toRm((int) $order->total_sen), 2, '.', ''),
                 number_format(Money::toRm((int) $order->deposit_sen), 2, '.', ''),
                 number_format(Money::toRm((int) $order->remaining_balance_sen), 2, '.', ''),
-                $order->created_at?->format('M d, Y') ?? '',
+                Shop::format($order->created_at, 'M d, Y'),
                 $order->due_date?->format('Y-m-d') ?? '',
                 (string) $order->status,
                 (string) ($order->notes ?? ''),
@@ -167,7 +168,7 @@ class TailorOrderController extends Controller
 
         return Response::make($output, 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="all-orders-'.now()->format('Y-m-d').'.csv"',
+            'Content-Disposition' => 'attachment; filename="all-orders-'.Shop::today()->format('Y-m-d').'.csv"',
         ]);
     }
 

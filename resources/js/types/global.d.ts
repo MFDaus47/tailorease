@@ -13,6 +13,12 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            shop: {
+                timezone: string;
+                today: string;
+                minLeadDays: number;
+                maxLeadDays: number;
+            };
             [key: string]: unknown;
         };
     }

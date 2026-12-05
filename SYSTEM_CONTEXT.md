@@ -455,6 +455,9 @@ Access to records goes through policies in `app/Policies/` and `Gate::authorize`
 - **`SecurityHeaders` middleware** (web group): `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, HSTS in production over https, and a Content-Security-Policy with a per-request script nonce (`Vite::useCspNonce`; the inline appearance script in `app.blade.php` carries it). **The CSP is report-only until `CSP_ENFORCE=true`** (`config/security.php`) because it has not been checked in a real browser against the designer, 3D viewer and uploads. Check the browser console for violations, fix the policy, then switch it on.
 - **Return paths** (`DesignController::safeReturn`): only `^/[A-Za-z0-9/_-]*$` paths with no `//`; anything else becomes `/order-form`.
 
+### Time and due dates
+Storage stays UTC (`APP_TIMEZONE` UTC). The shop's clock is `App\Support\Shop` (`config/tailorease.php`, `display_timezone` = `Asia/Kuala_Lumpur`): `Shop::today()` is the Malaysian day, `Shop::format()` shows a stored time in Malaysian time. Message times, order dates, the CSV export (rows and filename) and the report month buckets all use it, so a message sent at 00:30 MYT on 1 Jan shows 00:30 and counts in January. Due dates are plain calendar days: `StoreOrderRequest` requires `Y-m-d` between `Shop::today() + min_lead_days` (5) and `+ max_lead_days` (180). The pages receive `shop = {timezone, today, minLeadDays, maxLeadDays}` as a shared Inertia prop, and the order form's calendar uses them instead of the browser's clock. Frontend dates use `en-MY` (`resources/js/lib/datetime.ts` for instants). Tests: `tests/Feature/MalaysiaTimeTest.php` (clock fixed at 2026-12-31 16:30 UTC).
+
 ### Role-Based Access
 | Feature | Customer | Tailor |
 |---------|----------|--------|

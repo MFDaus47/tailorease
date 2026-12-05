@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Order;
 use App\Rules\IsUploadKind;
 use App\Support\OrderNumbers;
+use App\Support\Shop;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
@@ -46,7 +47,7 @@ class StoreOrderRequest extends FormRequest
     {
         return [
             'order_name' => 'nullable|string|max:80',
-            'due_date' => 'required|date|after:today',
+            'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Shop::today()->addDays((int) config('tailorease.min_lead_days'))->toDateString(), 'before_or_equal:'.Shop::today()->addDays((int) config('tailorease.max_lead_days'))->toDateString()],
             'notes' => 'nullable|string|max:2000',
             'design_id' => 'nullable|string',
             // Files are judged by their bytes, never by name or the type the browser claims.

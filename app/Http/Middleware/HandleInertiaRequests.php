@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Http\Controllers\NotificationController;
 use App\Models\AppNotification;
+use App\Support\Shop;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -55,6 +56,12 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $user,
+            ],
+            'shop' => [
+                'timezone' => Shop::timezone(),
+                'today' => Shop::today()->toDateString(),
+                'minLeadDays' => (int) config('tailorease.min_lead_days'),
+                'maxLeadDays' => (int) config('tailorease.max_lead_days'),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'notifications' => $notifications,

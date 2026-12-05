@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import {
     ChevronLeft,
     RefreshCw,
@@ -206,7 +206,7 @@ function fromIsoDate(value: string): Date {
 
 function formatDueDate(value: string, long = true): string {
     return fromIsoDate(value).toLocaleDateString(
-        'en-US',
+        'en-MY',
         long
             ? {
                   weekday: 'short',
@@ -269,18 +269,24 @@ function CalendarPicker({
     value,
     onChange,
     label = 'Expected Due Date',
-    minDaysFromNow = 3,
+    todayIso,
+    minDaysFromNow,
+    maxDaysFromNow,
 }: {
     value: string | null;
     onChange: (iso: string) => void;
     label?: string;
-    minDaysFromNow?: number;
+    // The shop's today (Malaysia), from the server, so the browser's clock and timezone do not matter.
+    todayIso: string;
+    minDaysFromNow: number;
+    maxDaysFromNow: number;
 }) {
     const [open, setOpen] = useState(false);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = fromIsoDate(todayIso);
     const minDate = new Date(today);
     minDate.setDate(today.getDate() + minDaysFromNow);
+    const maxDate = new Date(today);
+    maxDate.setDate(today.getDate() + maxDaysFromNow);
     const initView = value ? fromIsoDate(value) : new Date(minDate);
     const [viewYear, setViewYear] = useState(initView.getFullYear());
     const [viewMonth, setViewMonth] = useState(initView.getMonth());
@@ -352,14 +358,13 @@ function CalendarPicker({
         selectedDate?.getMonth() === viewMonth &&
         selectedDate?.getDate() === d;
     const isDisabled = (d: number) =>
-        new Date(viewYear, viewMonth, d) < minDate;
+        new Date(viewYear, viewMonth, d) < minDate ||
+        new Date(viewYear, viewMonth, d) > maxDate;
     const isToday = (d: number) => {
-        const t = new Date();
-
         return (
-            t.getFullYear() === viewYear &&
-            t.getMonth() === viewMonth &&
-            t.getDate() === d
+            today.getFullYear() === viewYear &&
+            today.getMonth() === viewMonth &&
+            today.getDate() === d
         );
     };
     const select = (d: number) => {
@@ -471,7 +476,7 @@ function CalendarPicker({
                         <p className="text-xs text-muted-foreground">
                             Earliest available:{' '}
                             <span className="font-semibold text-foreground">
-                                {minDate.toLocaleDateString('en-US', {
+                                {minDate.toLocaleDateString('en-MY', {
                                     month: 'short',
                                     day: 'numeric',
                                     year: 'numeric',
@@ -892,6 +897,7 @@ export default function OrderForm({
     design?: StudioDesign | null;
     productId?: string | null;
 }) {
+    const { shop } = usePage().props;
     const scope = draftScope(orderToEdit?.id ? String(orderToEdit.id) : null);
     // Written just before the designer visit, so it is only here when the customer came back from it.
     const [draft] = useState(() =>
@@ -1648,7 +1654,9 @@ export default function OrderForm({
                                 value={dueDate}
                                 onChange={setDueDate}
                                 label=""
-                                minDaysFromNow={5}
+                                todayIso={shop.today}
+                                minDaysFromNow={shop.minLeadDays}
+                                maxDaysFromNow={shop.maxLeadDays}
                             />
                         </div>
                         {!dueDate && (

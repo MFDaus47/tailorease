@@ -230,7 +230,8 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
             (months, order) => {
                 const key = (order.createdAt || '').slice(0, 7) || 'unknown';
                 const label = order.createdAt
-                    ? new Date(order.createdAt).toLocaleString('en', {
+                    ? new Date(order.createdAt).toLocaleString('en-MY', {
+                          timeZone: 'UTC', // createdAt is already a Malaysian calendar day
                           month: 'short',
                       })
                     : '—';
@@ -278,7 +279,8 @@ export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
                     <Calendar size={13} />
                     <span>
-                        {new Date().toLocaleString('en', {
+                        {new Date().toLocaleString('en-MY', {
+                            timeZone: 'Asia/Kuala_Lumpur',
                             month: 'long',
                             year: 'numeric',
                         })}

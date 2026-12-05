@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Support\Money;
+use App\Support\Shop;
 use Carbon\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -12,9 +13,10 @@ class ReportController extends Controller
 {
     public function index(): Response
     {
-        $start = now()->startOfMonth()->subMonths(11);
+        // Months are Malaysian months. The first one starts at its local midnight.
+        $start = Shop::today()->startOfMonth()->subMonths(11);
         $orders = Order::query()
-            ->where('created_at', '>=', $start)
+            ->where('created_at', '>=', $start->copy()->utc())
             ->get();
 
         $months = [];
@@ -36,9 +38,9 @@ class ReportController extends Controller
 
         foreach ($orders as $order) {
             $created = $order->created_at instanceof Carbon ? $order->created_at : Carbon::parse($order->created_at);
-            $key = $created->format('Y-m');
+            $key = Shop::local($created)?->format('Y-m');
 
-            if (! isset($months[$key])) {
+            if ($key === null || ! isset($months[$key])) {
                 continue;
             }
 

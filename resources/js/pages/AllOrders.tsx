@@ -140,7 +140,7 @@ function StatusBadge({ status }: { status: OrderStatus }) {
 }
 
 function formatDate(date: string) {
-    return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', {
+    return new Date(`${date}T00:00:00`).toLocaleDateString('en-MY', {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -148,7 +148,7 @@ function formatDate(date: string) {
 }
 
 function formatFullDate(date: string) {
-    return new Date(`${date}T00:00:00`).toLocaleDateString('en-US', {
+    return new Date(`${date}T00:00:00`).toLocaleDateString('en-MY', {
         weekday: 'short',
         month: 'long',
         day: 'numeric',

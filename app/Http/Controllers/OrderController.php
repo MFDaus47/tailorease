@@ -14,6 +14,7 @@ use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Support\PaymentFormatter;
 use App\Support\RasterizerBusy;
+use App\Support\Shop;
 use App\Support\StoredFile;
 use App\Support\SvgSanitizer;
 use App\Support\UploadKind;
@@ -91,7 +92,7 @@ class OrderController extends Controller
                 'id' => (string) $message->id,
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
-                'time' => $message->created_at?->format('M d, g:i A') ?? '',
+                'time' => Shop::format($message->created_at, 'M d, g:i A'),
             ])
             ->all();
 
