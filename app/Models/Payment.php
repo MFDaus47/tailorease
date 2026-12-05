@@ -26,6 +26,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $submitted_by
  * @property string|null $verified_by
  * @property Carbon|null $verified_at
+ * @property string|null $receipt_number
  * @property string|null $note
  * @property string|null $active_key
  * @property Carbon|null $created_at

@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Rules\IsUploadKind;
+use App\Support\Documents;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
@@ -788,6 +789,7 @@ class OrderController extends Controller
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             'canCancel' => ($isTailor || $owns) && OrderStatus::canCancel($status, $isTailor),
             'cancelNeedsSettlement' => $isTailor && OrderStatus::canCancel($status, true) && Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::VERIFIED)->exists(),
         ];

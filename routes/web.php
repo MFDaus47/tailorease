@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DesignController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
@@ -36,6 +37,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');
     Route::get('designs/{design}/files/{key}', [FileController::class, 'design'])->where('key', '[a-z_]+')->name('designs.files');
     Route::get('designs/previews/{name}', [FileController::class, 'preview'])->where('name', '[0-9a-f-]{36}\.png')->name('designs.previews');
+    Route::get('orders/{order}/invoice.pdf', [DocumentController::class, 'invoice'])->name('orders.invoice');
+    Route::get('payments/{payment}/receipt.pdf', [DocumentController::class, 'receipt'])->name('payments.receipt-pdf');
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
     Route::post('orders/{order}/messages', [MessageController::class, 'store'])->middleware('throttle:messages')->name('orders.messages.store');
 

@@ -109,6 +109,7 @@ type Viewer = {
     canVerifyPayments: boolean;
     canRecordCash: boolean;
     canEdit: boolean;
+    documentTitle: 'Quotation' | 'Invoice';
     canCancel: boolean;
     cancelNeedsSettlement: boolean;
 };
@@ -496,6 +497,12 @@ export default function OrderTracking() {
                         <CreditCard size={15} /> Record cash received
                     </button>
                 )}
+                <a
+                    href={`/orders/${order.id}/invoice.pdf`}
+                    className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted"
+                >
+                    Download {viewer.documentTitle.toLowerCase()} (PDF)
+                </a>
                 {viewer.canCancel && (
                     <button
                         onClick={() => setCancelOpen(true)}

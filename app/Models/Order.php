@@ -25,6 +25,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $notes
  * @property string|null $rejection_reason
  * @property Carbon|null $due_date
+ * @property string|null $invoice_number
  * @property string|null $fulfilment
  * @property string|null $delivery_address
  * @property int|null $delivery_fee_sen

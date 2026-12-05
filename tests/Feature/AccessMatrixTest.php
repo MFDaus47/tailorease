@@ -86,6 +86,7 @@ function accessRows(): array
         'orders.edit' => ['get', 'orders.edit', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.update' => ['put', 'orders.update', $order, [], 'no', 'ok', 'no', 'no'],
         'order-tracking' => ['get', 'order-tracking', $order, [], 'no', 'ok', 'no', 'ok'],
+        'orders.invoice' => ['get', 'orders.invoice', $order, [], 'no', 'ok', 'no', 'ok'],
         'orders.cancel' => ['post', 'orders.cancel', $order, [], 'no', 'ok', 'no', 'ok'],
         'orders.checkout' => ['get', 'orders.checkout', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.store' => ['post', 'orders.payments.store', $order, [], 'no', 'ok', 'no', 'no'],
@@ -95,6 +96,7 @@ function accessRows(): array
         'designs.files' => ['get', 'designs.files', fn ($w) => ['design' => $w['design']->id, 'key' => 'preview'], [], 'no', 'ok', 'no', 'ok'],
         'designs.previews' => ['get', 'designs.previews', fn () => ['name' => '00000000-0000-0000-0000-000000000000.png'], [], 'no', 'no', 'no', 'no'],
         'payments.receipt' => ['get', 'payments.receipt', fn ($w) => ['payment' => $w['payment']->id], [], 'no', 'ok', 'no', 'ok'],
+        'payments.receipt-pdf' => ['get', 'payments.receipt-pdf', fn ($w) => ['payment' => Payment::factory()->balance()->create(['order_id' => (string) $w['order']->id])->id], [], 'no', 'ok', 'no', 'ok'],
         'orders.messages.store' => ['post', 'orders.messages.store', $order, ['body' => 'Hello'], 'no', 'ok', 'no', 'ok'],
 
         'print-lab' => ['get', 'print-lab', fn () => [], [], 'no', 'ok', 'ok', 'ok'],

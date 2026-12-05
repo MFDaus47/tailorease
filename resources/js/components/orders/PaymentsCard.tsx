@@ -163,7 +163,16 @@ export default function PaymentsCard({
                                     rel="noreferrer"
                                     className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
                                 >
-                                    <FileText size={13} /> View receipt
+                                    <FileText size={13} /> View proof of payment
+                                </a>
+                            )}
+                            {payment.status === 'verified' && (
+                                <a
+                                    href={`/payments/${payment.id}/receipt.pdf`}
+                                    className="mt-2 ml-4 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
+                                >
+                                    <FileText size={13} /> Download receipt
+                                    (PDF)
                                 </a>
                             )}
 
