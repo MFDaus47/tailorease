@@ -222,6 +222,7 @@ class PaymentController extends Controller
             "{$label} verified",
             "Your {$payment->kind} of ".Money::format((int) $payment->amount_sen).' for '.($order->number ?: 'your order').' was verified.',
             (string) $order->id,
+            mail: true,
         );
 
         return back()->with('success', "{$label} verified.");
@@ -255,6 +256,7 @@ class PaymentController extends Controller
             ucfirst((string) $payment->kind).' not accepted',
             'Your '.$payment->kind.' for '.($order->number ?: 'your order').' was not accepted. '.$data['reason'],
             (string) $order->id,
+            mail: true,
         );
 
         return back()->with('success', 'Payment rejected.');

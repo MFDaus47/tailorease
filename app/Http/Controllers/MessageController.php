@@ -36,6 +36,7 @@ class MessageController extends Controller
                 'New message on your order',
                 $data['body'],
                 (string) $order->id,
+                mail: true,
             );
         } else {
             Notifier::toTailors(
@@ -43,6 +44,7 @@ class MessageController extends Controller
                 'New customer message',
                 $data['body'],
                 (string) $order->id,
+                mail: true,
             );
         }
 

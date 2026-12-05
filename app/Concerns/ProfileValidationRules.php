@@ -21,6 +21,8 @@ trait ProfileValidationRules
             'email' => $this->emailRules($userId),
             'phone' => ['required', 'string', 'regex:'.Phone::PATTERN],
             'organisation' => ['nullable', 'string', 'max:120'],
+            // Absent means unchanged, so forms that do not show the switch cannot turn mail off.
+            'email_notifications' => ['sometimes', 'boolean'],
         ];
     }
 

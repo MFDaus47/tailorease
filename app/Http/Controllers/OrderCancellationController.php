@@ -69,7 +69,7 @@ class OrderCancellationController extends Controller
         $reference = (string) ($order->number ?: 'Your order');
 
         if ($role === 'customer') {
-            Notifier::toTailors('order', 'Order cancelled', "{$reference} was cancelled by the customer. {$reason}", (string) $order->id);
+            Notifier::toTailors('order', 'Order cancelled', "{$reference} was cancelled by the customer. {$reason}", (string) $order->id, mail: true);
 
             return;
         }
@@ -80,6 +80,6 @@ class OrderCancellationController extends Controller
             default => '',
         };
 
-        Notifier::to((string) $order->customer_id, 'order', 'Order cancelled', "{$reference} was cancelled by the shop. {$reason}.{$money}", (string) $order->id);
+        Notifier::to((string) $order->customer_id, 'order', 'Order cancelled', "{$reference} was cancelled by the shop. {$reason}.{$money}", (string) $order->id, mail: true);
     }
 }

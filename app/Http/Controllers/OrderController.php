@@ -148,6 +148,7 @@ class OrderController extends Controller
             'New order',
             "{$request->user()->name} submitted {$reference}.",
             (string) $order->id,
+            mail: true,
         );
 
         return redirect()
@@ -259,6 +260,7 @@ class OrderController extends Controller
             'Order updated',
             "{$request->user()->name} resubmitted {$order->number}.",
             (string) $order->id,
+            mail: true,
         );
 
         return redirect()

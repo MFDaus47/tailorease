@@ -116,6 +116,35 @@ export default function Profile({
                                 <InputError message={errors.organisation} />
                             </div>
 
+                            <div className="flex items-start gap-3">
+                                {/* An unchecked box sends nothing, so the hidden 0 is what turns it off. */}
+                                <input
+                                    type="hidden"
+                                    name="email_notifications"
+                                    value="0"
+                                />
+                                <input
+                                    id="email_notifications"
+                                    type="checkbox"
+                                    name="email_notifications"
+                                    value="1"
+                                    defaultChecked={
+                                        auth.user.email_notifications !== false
+                                    }
+                                    className="mt-1 h-4 w-4 accent-indigo-600"
+                                />
+                                <div>
+                                    <Label htmlFor="email_notifications">
+                                        Email me about my orders
+                                    </Label>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Order updates, payments and messages.
+                                        Turn it off and you still see everything
+                                        in the app.
+                                    </p>
+                                </div>
+                            </div>
+
                             {mustVerifyEmail &&
                                 auth.user.email_verified_at === null && (
                                     <div>

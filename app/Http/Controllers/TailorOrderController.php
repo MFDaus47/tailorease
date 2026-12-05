@@ -268,6 +268,8 @@ class TailorOrderController extends Controller
             'Order '.$status,
             $body,
             (string) $order->id,
+            // Accepted, rejected, ready and completed are worth an email; the production steps in between are not.
+            mail: in_array((string) $order->status, ['accepted', 'rejected', 'ready', 'completed'], true),
         );
     }
 }
