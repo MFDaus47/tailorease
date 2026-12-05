@@ -1124,6 +1124,7 @@ GitHub Actions workflow exists in `.github/` (not fully explored, but `composer 
 - ESLint: `eslint.config.js`
 - Prettier: `.prettierrc`
 - **Render telemetry is dev-only (step 30).** `reportPreviewRenderer` in `lib/preview-renderer-report.ts` returns at once unless `import.meta.env.DEV`, so a production build reads no GPU, screen or layout data and logs nothing. `model_path` is validated to `/models/<name>.glb` in `ProductController` (step 28).
+- **Orphaned file prune (step 31).** `php artisan files:prune [--hours=24] [--dry-run]` (`App\Console\Commands\PruneFiles`, logic in `App\Support\OrphanedFiles`) deletes files under `designs/` on the private disk, and on the old public disk, that are older than the cutoff and that no order (`design_*_path`, `design_panels[].path`) or design (`preview_path`, `print_path`) points to. That covers rasterize previews nobody ordered, pictures an edit replaced, and overwritten designer saves, so edits do not delete files themselves. Other folders (receipts) are never touched. It is scheduled in `routes/console.php` at 03:00 Malaysian time, so production needs the scheduler running (step 35).
 
 ---
 
