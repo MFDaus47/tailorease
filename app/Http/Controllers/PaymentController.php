@@ -11,6 +11,7 @@ use App\Support\PaymentFormatter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -215,6 +216,8 @@ class PaymentController extends Controller
             }
         }
 
+        Log::info('payment.verified', ['payment_id' => (string) $payment->id, 'order_id' => (string) $order->id, 'kind' => $payment->kind, 'amount_sen' => (int) $payment->amount_sen, 'by' => (string) $request->user()->id]);
+
         $label = ucfirst((string) $payment->kind);
         Notifier::to(
             (string) $order->customer_id,
@@ -249,6 +252,8 @@ class PaymentController extends Controller
             ]]);
 
         abort_if($claimed !== 1, 409, 'That payment has already been handled.');
+
+        Log::info('payment.rejected', ['payment_id' => (string) $payment->id, 'order_id' => (string) $order->id, 'kind' => $payment->kind, 'by' => (string) $request->user()->id]);
 
         Notifier::to(
             (string) $order->customer_id,

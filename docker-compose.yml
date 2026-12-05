@@ -19,7 +19,7 @@ services:
       SESSION_CONNECTION: mongodb
       CACHE_STORE: mongodb
       QUEUE_CONNECTION: mongodb
-      QUEUE_FAILED_DRIVER: file
+      QUEUE_FAILED_DRIVER: database-uuids
       MAIL_MAILER: smtp
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"

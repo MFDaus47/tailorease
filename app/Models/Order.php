@@ -11,6 +11,7 @@ use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use MongoDB\BSON\UTCDateTime;
 use MongoDB\Laravel\Eloquent\Model;
 
@@ -204,6 +205,8 @@ class Order extends Model
         if ($changed !== 1) {
             throw new StaleOrderTransition($from, $to);
         }
+
+        Log::info('order.status_changed', ['order_id' => (string) $this->getKey(), 'number' => $this->number, 'from' => $from, 'to' => $to, 'by' => $by ? (string) $by->id : null]);
 
         return $this->refresh();
     }
