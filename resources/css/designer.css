@@ -2,59 +2,52 @@
    TailorEase Designer — Premium Dark Theme
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ── CSS Custom Properties ─────────────────────────────────────────────── */
-:root {
-    --ds-bg-primary: #111118;
-    --ds-bg-secondary: #18181f;
-    --ds-bg-tertiary: #1e1e28;
-    --ds-bg-elevated: #252530;
-    --ds-bg-hover: #2a2a38;
-    --ds-bg-active: #32324a;
-    --ds-bg-canvas: #0d0d14;
-    --ds-border: rgba(255, 255, 255, 0.06);
-    --ds-border-strong: rgba(255, 255, 255, 0.1);
-    --ds-border-active: rgba(99, 102, 241, 0.5);
-    --ds-text-primary: #e8e8f0;
-    --ds-text-secondary: #9d9db5;
-    --ds-text-muted: #5e5e78;
-    --ds-text-accent: #818cf8;
-    --ds-accent: #6366f1;
-    --ds-accent-soft: rgba(99, 102, 241, 0.15);
-    --ds-accent-glow: rgba(99, 102, 241, 0.3);
-    --ds-success: #34d399;
-    --ds-danger: #f87171;
-    --ds-warning: #fbbf24;
-    --ds-glass: rgba(255, 255, 255, 0.03);
-    --ds-glass-border: rgba(255, 255, 255, 0.05);
+/* ── Designer tokens ───────────────────────────────────────────────────── */
+/*
+ * The studio wears the site's own theme (Atelier Night). Everything below is built from the
+ * tokens in app.css, so it follows light and dark with the rest of the site and never needs its
+ * own dark mode. Do not use Tailwind's slate-* colours in the studio: app.css remaps them to
+ * foreground and border colours that flip between themes.
+ */
+.designer-root {
+    --ds-bg-primary: var(--background);
+    --ds-bg-secondary: var(--card);
+    --ds-bg-tertiary: var(--secondary);
+    --ds-bg-elevated: var(--popover);
+    --ds-bg-hover: color-mix(in oklab, var(--foreground) 8%, transparent);
+    --ds-bg-active: color-mix(in oklab, var(--primary) 16%, var(--card));
+    --ds-bg-canvas: var(--secondary);
+    --ds-border: var(--border);
+    --ds-border-strong: color-mix(in oklab, var(--foreground) 26%, transparent);
+    --ds-border-active: color-mix(in oklab, var(--primary) 70%, transparent);
+    --ds-text-primary: var(--foreground);
+    --ds-text-secondary: var(--muted-foreground);
+    --ds-text-muted: var(--muted-foreground);
+    --ds-text-accent: var(--brass);
+    --ds-accent: var(--primary);
+    --ds-on-accent: var(--primary-foreground);
+    --ds-accent-soft: color-mix(in oklab, var(--primary) 14%, transparent);
+    --ds-accent-glow: color-mix(in oklab, var(--primary) 30%, transparent);
+    --ds-success: var(--done);
+    --ds-danger: var(--late);
+    --ds-warning: var(--you);
+    --ds-glass: color-mix(in oklab, var(--foreground) 4%, transparent);
+    --ds-glass-border: var(--border);
     --ds-radius-sm: 6px;
     --ds-radius-md: 8px;
     --ds-radius-lg: 12px;
     --ds-radius-xl: 16px;
-    --ds-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --ds-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-    --ds-shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
-    --ds-shadow-glow: 0 0 20px rgba(99, 102, 241, 0.15);
+    --ds-shadow-sm: 0 1px 2px rgba(var(--shade), 0.2);
+    --ds-shadow-md: 0 4px 12px rgba(var(--shade), 0.25);
+    --ds-shadow-lg: 0 10px 34px rgba(var(--shade), 0.32);
+    --ds-shadow-glow: 0 0 0 transparent;
     --ds-transition-fast: 0.12s ease;
     --ds-transition: 0.2s ease;
     --ds-transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* ── Reset & base ──────────────────────────────────────────────────────── */
-.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-.hidden {
-    display: none;
-}
+/* .sr-only and .hidden come from Tailwind. Unlayered copies here beat its responsive utilities app-wide. */
 
 /* ── Root layout ───────────────────────────────────────────────────────── */
 .designer-root {
@@ -63,12 +56,7 @@
     height: 100vh;
     width: 100%;
     overflow: hidden;
-    font-family:
-        'Inter',
-        -apple-system,
-        BlinkMacSystemFont,
-        'Segoe UI',
-        sans-serif;
+    font-family: var(--font-sans);
     font-size: 13px;
     color: var(--ds-text-primary);
     background: var(--ds-bg-primary);
@@ -143,21 +131,6 @@
     border-color: var(--ds-border-active);
 }
 
-.topbar-design {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-.topbar-design-label {
-    font-size: 11px;
-    color: var(--ds-text-muted);
-}
-.topbar-design-name {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ds-text-primary);
-}
-
 .topbar-icon-btn {
     display: flex;
     align-items: center;
@@ -179,11 +152,6 @@
 .topbar-icon-btn--disabled {
     opacity: 0.3;
     cursor: default;
-}
-.topbar-icon-btn--active {
-    background: var(--ds-accent-soft);
-    border-color: var(--ds-accent);
-    color: var(--ds-text-accent);
 }
 
 .view-toggle {
@@ -207,8 +175,8 @@
 }
 .view-toggle-btn--active {
     background: var(--ds-accent);
-    color: #fff;
-    box-shadow: 0 0 12px rgba(99, 102, 241, 0.3);
+    color: var(--ds-on-accent);
+    box-shadow: none;
 }
 .view-toggle-btn:not(.view-toggle-btn--active):hover {
     background: var(--ds-bg-hover);
@@ -241,12 +209,12 @@
 .topbar-btn--primary {
     border: none;
     background: var(--ds-accent);
-    color: #fff;
-    box-shadow: 0 0 16px rgba(99, 102, 241, 0.2);
+    color: var(--ds-on-accent);
+    box-shadow: var(--ds-shadow-sm);
 }
 .topbar-btn--primary:hover:not(:disabled) {
-    background: #5558e6;
-    box-shadow: 0 0 24px rgba(99, 102, 241, 0.35);
+    filter: brightness(1.1);
+    box-shadow: var(--ds-shadow-md);
     transform: translateY(-1px);
 }
 .topbar-btn--primary:active:not(:disabled) {
@@ -260,8 +228,8 @@
     display: inline-block;
     width: 12px;
     height: 12px;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: #fff;
+    border: 2px solid color-mix(in oklab, var(--ds-on-accent) 30%, transparent);
+    border-top-color: var(--ds-on-accent);
     border-radius: 50%;
     animation: spin 0.6s linear infinite;
 }
@@ -272,68 +240,10 @@
 }
 
 /* Zoom controls in topbar */
-.topbar-zoom-group {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    background: var(--ds-bg-tertiary);
-    border: 1px solid var(--ds-border);
-    border-radius: var(--ds-radius-md);
-    padding: 2px;
-}
-.topbar-zoom-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border: none;
-    border-radius: var(--ds-radius-sm);
-    background: transparent;
-    cursor: pointer;
-    color: var(--ds-text-secondary);
-    transition: all var(--ds-transition-fast);
-    font-family: inherit;
-}
-.topbar-zoom-btn:hover {
-    background: var(--ds-bg-hover);
-    color: var(--ds-text-primary);
-}
-.topbar-zoom-value {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ds-text-primary);
-    min-width: 42px;
-    text-align: center;
-    cursor: pointer;
-    padding: 2px 4px;
-    border-radius: var(--ds-radius-sm);
-    transition: background var(--ds-transition-fast);
-    font-variant-numeric: tabular-nums;
-}
-.topbar-zoom-value:hover {
-    background: var(--ds-bg-hover);
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SIDEBARS
    ═══════════════════════════════════════════════════════════════════════════ */
-.designer-sidebar-left,
-.designer-sidebar-right {
-    width: 240px;
-    flex-shrink: 0;
-    background: var(--ds-bg-secondary);
-    display: flex;
-    flex-direction: column;
-    overflow-y: auto;
-    overflow-x: hidden;
-}
-.designer-sidebar-left {
-    border-right: 1px solid var(--ds-border);
-}
-.designer-sidebar-right {
-    border-left: 1px solid var(--ds-border);
-}
 
 .sidebar-section {
     border-bottom: 1px solid var(--ds-border);
@@ -495,7 +405,7 @@
 }
 .swatch-btn:hover {
     transform: scale(1.2);
-    box-shadow: 0 0 12px rgba(255, 255, 255, 0.1);
+    box-shadow: var(--ds-shadow-md);
 }
 .swatch-active {
     border-color: var(--ds-accent) !important;
@@ -578,7 +488,7 @@
 }
 .sticker-tab--active {
     background: var(--ds-accent);
-    color: #fff;
+    color: var(--ds-on-accent);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -595,23 +505,13 @@
     position: relative;
     overflow: hidden;
     background: var(--ds-bg-canvas);
-    /* Subtle grid pattern */
-    background-image: radial-gradient(
-        circle at 1px 1px,
-        rgba(255, 255, 255, 0.025) 1px,
-        transparent 0
-    );
-    background-size: 24px 24px;
 }
 
 .canvas-stage-wrapper {
     position: relative;
     transition: transform var(--ds-transition-smooth);
     border-radius: var(--ds-radius-lg);
-    box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.03),
-        0 20px 60px rgba(0, 0, 0, 0.5),
-        0 0 100px rgba(99, 102, 241, 0.05);
+    box-shadow: var(--ds-shadow-lg);
 }
 
 .canvas-stage-wrapper.pattern-board {
@@ -665,7 +565,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    background: rgba(24, 24, 31, 0.85);
+    background: color-mix(in oklab, var(--card) 90%, transparent);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid var(--ds-glass-border);
@@ -864,9 +764,8 @@
 }
 .style-btn--active {
     background: var(--ds-accent);
-    color: #fff;
+    color: var(--ds-on-accent);
     border-color: var(--ds-accent);
-    box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
 }
 
 .prop-divider {
@@ -899,7 +798,7 @@
     background: var(--ds-accent);
     border: 2px solid var(--ds-bg-secondary);
     cursor: pointer;
-    box-shadow: 0 0 6px rgba(99, 102, 241, 0.3);
+    box-shadow: var(--ds-shadow-sm);
 }
 .prop-slider::-moz-range-thumb {
     width: 14px;
@@ -948,11 +847,11 @@
 }
 .action-btn--danger {
     color: var(--ds-danger);
-    border-color: rgba(248, 113, 113, 0.15);
+    border-color: color-mix(in oklab, var(--ds-danger) 25%, transparent);
 }
 .action-btn--danger:hover {
-    background: rgba(248, 113, 113, 0.08);
-    border-color: rgba(248, 113, 113, 0.3);
+    background: color-mix(in oklab, var(--ds-danger) 12%, transparent);
+    border-color: color-mix(in oklab, var(--ds-danger) 50%, transparent);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1110,10 +1009,10 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 .designer-toast {
     position: fixed;
-    bottom: 24px;
+    top: 64px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(24, 24, 31, 0.92);
+    background: color-mix(in oklab, var(--card) 94%, transparent);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     color: var(--ds-text-primary);
@@ -1132,10 +1031,10 @@
     gap: 8px;
 }
 .designer-toast--success {
-    border-color: rgba(52, 211, 153, 0.2);
+    border-color: color-mix(in oklab, var(--ds-success) 50%, transparent);
 }
 .designer-toast--error {
-    border-color: rgba(248, 113, 113, 0.2);
+    border-color: color-mix(in oklab, var(--ds-danger) 50%, transparent);
 }
 .designer-toast-icon {
     width: 16px;
@@ -1146,7 +1045,7 @@
 @keyframes toastIn {
     from {
         opacity: 0;
-        transform: translateX(-50%) translateY(12px) scale(0.95);
+        transform: translateX(-50%) translateY(-12px) scale(0.95);
     }
     to {
         opacity: 1;
@@ -1160,7 +1059,7 @@
 .shortcuts-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(var(--shade), 0.55);
     backdrop-filter: blur(4px);
     z-index: 100;
     display: flex;
@@ -1318,50 +1217,10 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    SCROLLBAR
    ═══════════════════════════════════════════════════════════════════════════ */
-.designer-sidebar-left::-webkit-scrollbar,
-.designer-sidebar-right::-webkit-scrollbar {
-    width: 4px;
-}
-.designer-sidebar-left::-webkit-scrollbar-track,
-.designer-sidebar-right::-webkit-scrollbar-track {
-    background: transparent;
-}
-.designer-sidebar-left::-webkit-scrollbar-thumb,
-.designer-sidebar-right::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 2px;
-}
-.designer-sidebar-left::-webkit-scrollbar-thumb:hover,
-.designer-sidebar-right::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.15);
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    UTILITY
    ═══════════════════════════════════════════════════════════════════════════ */
-.designer-empty-state {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 16px 8px;
-    gap: 6px;
-}
-.designer-empty-state-icon {
-    color: var(--ds-text-muted);
-    opacity: 0.5;
-    margin-bottom: 2px;
-}
-.designer-empty-state-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ds-text-secondary);
-}
-.designer-empty-state-desc {
-    font-size: 11px;
-    color: var(--ds-text-muted);
-    line-height: 1.5;
-}
 
 /* Export dropdown */
 .export-dropdown-wrapper {

@@ -1,7 +1,7 @@
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { panelById } from '../lib/garment-template';
-import type { GarmentTemplate, Panel } from '../lib/garment-template';
+import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
 import {
     clampIntoPanel,
     legacyToMm,
@@ -9,6 +9,8 @@ import {
     safeFrame,
     toMillimetres,
 } from '../lib/panel-space';
+import { cleanPartColors } from '../lib/part-colors';
+import type { PartColors, PartKey } from '../lib/part-colors';
 import { fitIntoZone } from '../lib/placement-zones';
 import type { PlacementZone } from '../lib/placement-zones';
 import { elementOnPanel } from '../lib/production-doc';
@@ -30,6 +32,21 @@ import type {
 function generateId() {
     return `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
+
+/** The safe area of the piece being edited. It is null until the pattern has loaded, and nothing is placed by guesswork before then. */
+function activeFrame(panelRef?: RefObject<Panel | null>) {
+    return panelRef?.current ? safeFrame(panelRef.current) : null;
+}
+
+/** What a ready-made text style changes from the plain default. "scale" multiplies the default size. */
+export type TextStyle = {
+    name?: string;
+    fontFamily?: string;
+    fontStyle?: 'normal' | 'italic';
+    fontWeight?: 'normal' | 'bold';
+    letterSpacing?: number;
+    scale?: number;
+};
 
 function centerIn(
     frame: { x: number; y: number; width: number; height: number },
@@ -73,6 +90,7 @@ export function useDesigner(
     initial?: {
         elements?: DesignElement[];
         shirtColor?: string;
+        partColors?: PartColors | null;
         productType?: ProductType;
     } | null,
     panelRef?: RefObject<Panel | null>,
@@ -91,8 +109,12 @@ export function useDesigner(
         elements: startingElements,
         selectedId: null,
         shirtColor: initial?.shirtColor ?? '#1a1a2e',
+        partColors: cleanPartColors(
+            initial?.partColors,
+            initial?.shirtColor ?? '#1a1a2e',
+        ),
         activeView: 'front',
-        viewMode: 'split', // Default to split view so 3D shirt is visible immediately!
+        viewMode: '2d',
         productType: initial?.productType ?? 'tshirt',
         printZone: 'front',
         history: [startingElements],
@@ -175,12 +197,16 @@ export function useDesigner(
 
     // ── Add Elements ─────────────────────────────────────────────────────────
     const addText = useCallback(
-        (initialText = 'YOUR TEXT HERE') => {
-            const frame = panelRef?.current
-                ? safeFrame(panelRef.current)
-                : { x: 12, y: 12, width: 200, height: 260 };
+        (initialText = 'YOUR TEXT HERE', style: TextStyle = {}) => {
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
             const fontSize = Math.round(
-                Math.min(30, Math.max(8, frame.width * 0.055)),
+                Math.min(30, Math.max(8, frame.width * 0.055)) *
+                    (style.scale ?? 1),
             );
             const width = Math.min(frame.width * 0.85, 330);
             const height = fontSize * 1.2;
@@ -188,7 +214,7 @@ export function useDesigner(
             const el: TextElement = {
                 id: generateId(),
                 type: 'text',
-                name: 'Text',
+                name: style.name ?? 'Text',
                 units: 'mm',
                 x: pos.x,
                 y: pos.y,
@@ -202,13 +228,13 @@ export function useDesigner(
                 scaleY: 1,
                 text: initialText,
                 fontSize,
-                fontFamily: 'Inter',
-                fontStyle: 'normal',
-                fontWeight: 'bold',
+                fontFamily: style.fontFamily ?? 'Inter',
+                fontStyle: style.fontStyle ?? 'normal',
+                fontWeight: style.fontWeight ?? 'bold',
                 textDecoration: '',
                 fill: inkOn(state.shirtColor),
                 align: 'center',
-                letterSpacing: 0.5,
+                letterSpacing: style.letterSpacing ?? 0.5,
                 lineHeight: 1.2,
                 curvature: 0,
                 stroke: '',
@@ -226,11 +252,109 @@ export function useDesigner(
         [state.elements, state.shirtColor, pushHistory, panelRef],
     );
 
+    /** A player's name over their number, centred on the back piece. The number is selected so it can be restyled at once. */
+    const addTeamKit = useCallback(
+        (kit: { name: string; number: string; fontFamily: string }) => {
+            const back = templateRef?.current
+                ? panelById(templateRef.current, 'back')
+                : null;
+
+            if (!back) {
+                return;
+            }
+
+            const frame = safeFrame(back);
+            const name = kit.name.trim().toUpperCase();
+            const number = kit.number.trim();
+            const ink = inkOn(state.shirtColor);
+            const text = (
+                label: string,
+                value: string,
+                fontSize: number,
+                top: number,
+            ): TextElement & { panel: PanelId } => ({
+                id: generateId(),
+                type: 'text',
+                name: label,
+                units: 'mm',
+                panel: 'back',
+                x: frame.x,
+                y: top,
+                width: frame.width,
+                height: fontSize * 1.2,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                scaleX: 1,
+                scaleY: 1,
+                text: value,
+                fontSize,
+                fontFamily: kit.fontFamily,
+                fontStyle: 'normal',
+                fontWeight: 'bold',
+                textDecoration: '',
+                fill: ink,
+                align: 'center',
+                letterSpacing: label === 'Name' ? 3 : 0,
+                lineHeight: 1,
+                curvature: 0,
+                stroke: '',
+                strokeWidth: 0,
+                shadowColor: '#000000',
+                shadowBlur: 0,
+                shadowOffsetX: 0,
+                shadowOffsetY: 0,
+                textTransform: 'none',
+            });
+            const numberSize = Math.round(frame.height * 0.3);
+            // A long surname shrinks to stay inside the piece; roughly 0.62 of the size is the width of a letter.
+            const nameSize = Math.round(
+                Math.min(
+                    frame.width * 0.1,
+                    (frame.width * 0.9) / Math.max(name.length, 1) / 0.72,
+                ),
+            );
+            const nameTop = back.heightMm * 0.2;
+            const added: Array<TextElement & { panel: PanelId }> = [];
+
+            if (name) {
+                added.push(text('Name', name, nameSize, nameTop));
+            }
+
+            if (number) {
+                added.push(
+                    text(
+                        'Number',
+                        number,
+                        numberSize,
+                        nameTop + nameSize * 1.5,
+                    ),
+                );
+            }
+
+            if (added.length === 0) {
+                return;
+            }
+
+            pushHistory([...state.elements, ...added]);
+            setState((prev) => ({
+                ...prev,
+                activeView: 'back',
+                selectedId: added[added.length - 1].id,
+            }));
+        },
+        [state.elements, state.shirtColor, pushHistory, templateRef],
+    );
+
     const addShape = useCallback(
         (shapeType: ShapeType) => {
-            const frame = panelRef?.current
-                ? safeFrame(panelRef.current)
-                : { x: 12, y: 12, width: 200, height: 260 };
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
             const size = Math.min(frame.width, frame.height) * 0.28;
             const pos = centerIn(frame, size, size);
             const el: ShapeElement = {
@@ -263,9 +387,12 @@ export function useDesigner(
 
     const addSticker = useCallback(
         (sticker: { id: string; name: string; svg: string }) => {
-            const frame = panelRef?.current
-                ? safeFrame(panelRef.current)
-                : { x: 12, y: 12, width: 200, height: 260 };
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
             const size = Math.min(frame.width, frame.height) * 0.22;
             const pos = centerIn(frame, size, size);
             const el: StickerElement = {
@@ -297,9 +424,12 @@ export function useDesigner(
         (src: string, name: string) => {
             const img = new window.Image();
             img.onload = () => {
-                const frame = panelRef?.current
-                    ? safeFrame(panelRef.current)
-                    : { x: 12, y: 12, width: 200, height: 260 };
+                const frame = activeFrame(panelRef);
+
+                if (!frame) {
+                    return;
+                }
+
                 const ratio = img.height / Math.max(img.width, 1);
                 let w = frame.width * 0.42;
                 let h = w * ratio;
@@ -340,9 +470,12 @@ export function useDesigner(
     );
 
     const addLine = useCallback(() => {
-        const frame = panelRef?.current
-            ? safeFrame(panelRef.current)
-            : { x: 12, y: 12, width: 200, height: 260 };
+        const frame = activeFrame(panelRef);
+
+        if (!frame) {
+            return;
+        }
+
         const width = frame.width * 0.4;
         const pos = centerIn(frame, width, 2);
         const el: LineElement = {
@@ -460,7 +593,7 @@ export function useDesigner(
                         id: generateId(),
                         type: 'text',
                         name: 'Year',
-                        text: '— 2025 SEASON —',
+                        text: `— ${new Date().getFullYear()} SEASON —`,
                         fontSize: 10,
                         fontFamily: 'Inter',
                         fontStyle: 'normal',
@@ -718,6 +851,39 @@ export function useDesigner(
         setState((prev) => ({ ...prev, shirtColor: color }));
     }, []);
 
+    // Setting a part to the body colour drops it, so it follows the body again.
+    const setPartColor = useCallback((part: PartKey, color: string) => {
+        setState((prev) =>
+            part === 'body'
+                ? { ...prev, shirtColor: color }
+                : {
+                      ...prev,
+                      partColors: cleanPartColors(
+                          { ...prev.partColors, [part]: color },
+                          prev.shirtColor,
+                      ),
+                  },
+        );
+    }, []);
+
+    /** Swap the whole look at once: colours and artwork. Undo brings the artwork back, not the colours. */
+    const applyLook = useCallback(
+        (look: {
+            shirtColor: string;
+            partColors: PartColors;
+            elements: DesignElement[];
+        }) => {
+            pushHistory(look.elements);
+            setState((prev) => ({
+                ...prev,
+                shirtColor: look.shirtColor,
+                partColors: cleanPartColors(look.partColors, look.shirtColor),
+                selectedId: null,
+            }));
+        },
+        [pushHistory],
+    );
+
     const setActiveView = useCallback((view: ShirtView) => {
         setState((prev) => ({ ...prev, selectedId: null, activeView: view }));
     }, []);
@@ -886,9 +1052,12 @@ export function useDesigner(
                 | 'centerV'
                 | 'bottom',
         ) => {
-            const zone = panelRef?.current
-                ? safeFrame(panelRef.current)
-                : { x: 12, y: 12, width: 200, height: 260 };
+            const zone = activeFrame(panelRef);
+
+            if (!zone) {
+                return;
+            }
+
             const next = state.elements.map((el) => {
                 if (el.id !== id) {
                     return el;
@@ -1175,6 +1344,7 @@ export function useDesigner(
         stageRef,
         selectedElement,
         addText,
+        addTeamKit,
         addShape,
         addSticker,
         addImage,
@@ -1189,6 +1359,8 @@ export function useDesigner(
         setProductType,
         setPrintZone,
         setShirtColor,
+        setPartColor,
+        applyLook,
         setActiveView,
         bringForward,
         sendBackward,

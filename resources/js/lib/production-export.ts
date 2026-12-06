@@ -6,7 +6,10 @@ import type { Box } from '@/lib/element-render';
 import { panelById, panelFit } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel, PanelRect } from '@/lib/garment-template';
 import { elementBoxMm, lengthMm, PRINT_ZONE } from '@/lib/legacy-units';
+import { bleedPath } from '@/lib/outline-geometry';
 import { legacyToMm } from '@/lib/panel-space';
+import { panelColor } from '@/lib/part-colors';
+import type { PartColors } from '@/lib/part-colors';
 import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
 import type { ProductionDesign } from '@/lib/production-doc';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
@@ -25,7 +28,7 @@ const EXPORT_SIZES = [2048, 1536, 1024];
 const MAX_BYTES = 18 * 1024 * 1024;
 
 const PRINT_NOTE =
-    'Panels are a nominal size M pattern at 100% millimetre scale. Print the whole panel, including the colour outside the black outline: that is the bleed. Cut on the black outline. Red is the outer edge of the sheet. Blue is the safe inset. The back panel is stored as printed; the mockup mirrors it onto the garment. When a vector file was uploaded, that file is the authoritative production art and this layout is the placement reference.';
+    'Panels are a nominal size M pattern at 100% millimetre scale. The artwork runs out to the black outline, which is the bleed edge. Cut on the red dashed line. Blue is the safe inset. The back panel is stored as printed; the mockup mirrors it onto the garment. When a vector file was uploaded, that file is the authoritative production art and this layout is the placement reference.';
 
 type SheetSource = CanvasImageSource & { width: number; height: number };
 
@@ -168,6 +171,7 @@ export function buildElementLayoutSvg(
     template: GarmentTemplate,
     elements: DesignElement[],
     shirtColor: string,
+    partColors?: PartColors | null,
 ): string {
     const slots: Array<Slot & { markup: string }> = template.panels.map(
         (panel) => ({
@@ -179,7 +183,7 @@ export function buildElementLayoutSvg(
                     (element) =>
                         element.visible && elementOnPanel(element, panel.id),
                 ),
-                shirtColor,
+                panelColor(panel.id, shirtColor, partColors),
             ),
         }),
     );
@@ -249,13 +253,17 @@ async function buildFiles(
     };
 }
 
+/** The strip above each piece that holds its name. Pieces are about 550 mm wide, so the name is large. */
+const LABEL_BAND = 48;
+const LABEL_SIZE = 24;
+
 function layoutSvg(
     slots: Array<Slot & { markup?: string }>,
     vector: boolean,
 ): string {
     const margin = 12;
     const gap = 16;
-    const label = 8;
+    const label = LABEL_BAND;
     const bodies = slots.filter(
         (slot) => slot.panel.id === 'front' || slot.panel.id === 'back',
     );
@@ -300,7 +308,7 @@ function layoutSvg(
 }
 
 function singlePanelSvg(slot: Slot & { markup?: string }): string {
-    const label = 8;
+    const label = LABEL_BAND;
     const width = slot.panel.widthMm;
     const height = slot.panel.heightMm + label;
 
@@ -327,21 +335,26 @@ function panelSvg(
     vector: boolean,
 ): string {
     const panel = slot.panel;
-    const label = 8;
+    const label = LABEL_BAND;
     const art = vector
         ? slot.markup || ''
-        : `<image href="${slot.href}" xlink:href="${slot.href}" x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" />`;
+        : `<image xlink:href="${slot.href}" x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" />`;
     const safe = panel.safeMm;
     const safeWidth = Math.max(0, panel.widthMm - safe * 2);
     const safeHeight = Math.max(0, panel.heightMm - safe * 2);
+    // The print runs past the cut line by the bleed and stops there, following the garment's shape.
+    const edge =
+        bleedPath(panel.outline, panel.bleedMm) ??
+        `M 0 0 L ${panel.widthMm} 0 L ${panel.widthMm} ${panel.heightMm} L 0 ${panel.heightMm} Z`;
 
-    return `<svg x="${x}" y="${y}" width="${panel.widthMm}" height="${panel.heightMm + label}" viewBox="0 0 ${panel.widthMm} ${panel.heightMm + label}">
-  <text x="0" y="6" font-size="5" font-family="sans-serif" fill="#111111">${escapeXml(panel.label)}</text>
+    return `<svg x="${x}" y="${y}" width="${panel.widthMm}" height="${panel.heightMm + label}" viewBox="0 0 ${panel.widthMm} ${panel.heightMm + label}" overflow="visible">
+  <defs><clipPath id="${panel.id}-edge"><path d="${edge}" /></clipPath></defs>
+  <text x="0" y="${LABEL_BAND - 18}" font-size="${LABEL_SIZE}" font-family="sans-serif" fill="#111111">${escapeXml(panel.label)}</text>
   <g transform="translate(0 ${label})">
-    <g id="${panel.id}-print">${art}</g>
-    <g id="${panel.id}-bleed"><rect x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" fill="none" stroke="#b91c1c" stroke-width="0.4" /></g>
+    <g id="${panel.id}-print" clip-path="url(#${panel.id}-edge)">${art}</g>
+    <g id="${panel.id}-template"><path d="${edge}" fill="none" stroke="#111111" stroke-width="0.5" /></g>
+    <g id="${panel.id}-cut"><path d="${panel.outline}" fill="none" stroke="#ed1c24" stroke-width="0.6" stroke-dasharray="5 3" /></g>
     <g id="${panel.id}-safe"><rect x="${safe}" y="${safe}" width="${safeWidth}" height="${safeHeight}" fill="none" stroke="#1d4ed8" stroke-width="0.3" stroke-dasharray="2 1.2" /></g>
-    <g id="${panel.id}-outline"><path d="${panel.outline}" fill="none" stroke="#111111" stroke-width="0.55" /></g>
   </g>
 </svg>`;
 }
@@ -355,7 +368,10 @@ function panelMarkup(
         .map((element) => elementMarkup(legacyToMm(element, panel)))
         .join('');
 
-    return `<rect x="0" y="0" width="${panel.widthMm}" height="${panel.heightMm}" fill="${escapeXml(shirtColor)}" />${shapes}`;
+    // The cloth colour runs out into the bleed too, so a piece whose edge touches the sheet still has it.
+    const bleed = panel.bleedMm;
+
+    return `<rect x="${-bleed}" y="${-bleed}" width="${panel.widthMm + bleed * 2}" height="${panel.heightMm + bleed * 2}" fill="${escapeXml(shirtColor)}" />${shapes}`;
 }
 
 let shadowCounter = 0;
@@ -400,7 +416,7 @@ function elementMarkup(source: DesignElement): string {
     }
 
     if (element.type === 'image' && isEmbeddable(element.src)) {
-        return `<image href="${escapeXml(element.src)}" xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
+        return `<image xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
     }
 
     if (element.type === 'shape') {
@@ -618,6 +634,47 @@ export function canvasBlob(
 
 function svgBlob(svg: string): Blob {
     return new Blob([svg], { type: 'image/svg+xml' });
+}
+
+const embedded = new Map<string, string>();
+
+/**
+ * The print layout has to hold its pictures itself, because the .ai and .svg are opened away from the
+ * site. A saved design keeps only each picture's address, so read those back in as data.
+ */
+export async function embedImages<T extends { type: string }>(
+    elements: T[],
+): Promise<T[]> {
+    return Promise.all(
+        elements.map(async (element) => {
+            const src = (element as { src?: string }).src;
+
+            if (element.type !== 'image' || !src || src.startsWith('data:')) {
+                return element;
+            }
+
+            if (!embedded.has(src)) {
+                const response = await fetch(src);
+
+                if (!response.ok) {
+                    throw new Error('A picture could not be read.');
+                }
+
+                const blob = await response.blob();
+                embedded.set(
+                    src,
+                    await new Promise<string>((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(String(reader.result));
+                        reader.onerror = () => reject(reader.error);
+                        reader.readAsDataURL(blob);
+                    }),
+                );
+            }
+
+            return { ...element, src: embedded.get(src) };
+        }),
+    );
 }
 
 function isEmbeddable(src: string): boolean {

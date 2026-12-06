@@ -1,15 +1,22 @@
-import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
+import {
+    AlertTriangle,
+    CheckCircle2,
+    ClipboardCheck,
+    Info,
+    XCircle,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { loadImage } from '../../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../../lib/designer-fonts';
 import { layoutText } from '../../lib/element-render';
 import type { GarmentTemplate, Panel } from '../../lib/garment-template';
 import { legacyToMm, panelFor } from '../../lib/panel-space';
+import { panelColor } from '../../lib/part-colors';
+import type { PartColors } from '../../lib/part-colors';
 import { elementOnPanel } from '../../lib/production-doc';
 import type {
     DesignElement,
     ImageElement,
-    ProductType,
     ShapeElement,
     TextElement,
 } from '../../types/designer';
@@ -17,8 +24,8 @@ import type {
 interface PreflightInspectorModalProps {
     elements: DesignElement[];
     template: GarmentTemplate | null;
-    productType: ProductType;
     shirtColor: string;
+    partColors?: PartColors;
     onClose: () => void;
     onFocusElement?: (id: string) => void;
 }
@@ -96,10 +103,31 @@ function outsideShare(element: DesignElement, panel: Panel): number {
     return outside / total;
 }
 
-async function inspect(
+/**
+ * Where the letters actually are. A text box is often wider than its words, and centred or right-aligned
+ * words sit in the middle or at the far edge of it, so the empty part of the box is not checked.
+ * A turned box is kept whole, because narrowing it would move its pivot.
+ */
+function inkBox(text: TextElement): TextElement {
+    const layout = layoutText(text);
+
+    if (text.rotation) {
+        return { ...text, height: layout.height };
+    }
+
+    const width = Math.min(text.width, layout.width);
+    const free = text.width - width;
+    const shift =
+        text.align === 'left' ? 0 : text.align === 'right' ? free : free / 2;
+
+    return { ...text, x: text.x + shift, width, height: layout.height };
+}
+
+export async function inspect(
     template: GarmentTemplate,
     elements: DesignElement[],
     shirtColor: string,
+    partColors?: PartColors,
 ): Promise<Finding[]> {
     await ensureFonts(textFamilies(elements));
     const findings: Finding[] = [];
@@ -129,12 +157,7 @@ async function inspect(
         const base = { elementId: source.id, piece: panel.label };
         const name = source.name || source.type;
         const measured =
-            element.type === 'text'
-                ? {
-                      ...element,
-                      height: layoutText(element as TextElement).height,
-                  }
-                : element;
+            element.type === 'text' ? inkBox(element as TextElement) : element;
         const share = outsideShare(measured, panel);
 
         if (share >= 0.999) {
@@ -190,7 +213,10 @@ async function inspect(
                 });
             }
 
-            const ratio = contrast(text.fill, shirtColor);
+            const ratio = contrast(
+                text.fill,
+                panelColor(panel.id, shirtColor, partColors),
+            );
 
             if (ratio !== null && ratio < 1.6) {
                 findings.push({
@@ -225,7 +251,10 @@ async function inspect(
 
         if (element.type === 'shape') {
             const shape = element as ShapeElement;
-            const ratio = contrast(shape.fill, shirtColor);
+            const ratio = contrast(
+                shape.fill,
+                panelColor(panel.id, shirtColor, partColors),
+            );
 
             if (
                 shape.fill !== 'transparent' &&
@@ -247,16 +276,16 @@ async function inspect(
 }
 
 const ICONS = {
-    fail: <XCircle size={16} className="text-red-400" />,
-    warn: <AlertTriangle size={16} className="text-amber-400" />,
-    info: <Info size={16} className="text-sky-400" />,
+    fail: <XCircle size={16} className="text-late" />,
+    warn: <AlertTriangle size={16} className="text-you" />,
+    info: <Info size={16} className="text-shop" />,
 };
 
 export default function PreflightInspectorModal({
     elements,
     template,
-    productType,
     shirtColor,
+    partColors,
     onClose,
     onFocusElement,
 }: PreflightInspectorModalProps) {
@@ -269,14 +298,26 @@ export default function PreflightInspectorModal({
             return;
         }
 
-        void inspect(template, elements, shirtColor)
+        void inspect(template, elements, shirtColor, partColors)
             .then((result) => live && setFindings(result))
             .catch(() => live && setFindings([]));
 
         return () => {
             live = false;
         };
-    }, [elements, template, shirtColor]);
+    }, [elements, template, shirtColor, partColors]);
+
+    useEffect(() => {
+        const close = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                onClose();
+            }
+        };
+
+        window.addEventListener('keydown', close);
+
+        return () => window.removeEventListener('keydown', close);
+    }, [onClose]);
 
     const counts = {
         fail:
@@ -284,50 +325,42 @@ export default function PreflightInspectorModal({
         warn:
             findings?.filter((finding) => finding.level === 'warn').length ?? 0,
     };
-    const elementCount = elements.filter((element) => element.visible).length;
     const verdict =
         findings === null
             ? 'Checking…'
             : counts.fail > 0
               ? 'Needs fixing'
               : counts.warn > 0
-                ? 'Review warnings'
-                : 'Ready to print';
-
-    const basePrices: Record<ProductType, number> = {
-        tshirt: 25,
-        hoodie: 65,
-        polo: 38,
-        jersey: 45,
-    };
-    const baseGarmentPrice = basePrices[productType] || 25;
-    const printComplexityCost = Math.min(20, elementCount * 3.5);
-    const estimatedUnitCost = baseGarmentPrice + printComplexityCost;
+                ? 'Review the warnings'
+                : 'No issues found';
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
             role="dialog"
-            aria-label="Production pre-flight"
+            aria-label="Print check"
         >
-            <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl">
-                <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/40 px-6 py-4">
-                    <div className="flex items-center gap-2">
-                        <span className="text-xl">🏁</span>
+            <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl">
+                <div className="flex items-center justify-between border-b border-border px-6 py-4">
+                    <div className="flex items-center gap-3">
+                        <ClipboardCheck
+                            size={20}
+                            className="text-brass"
+                            aria-hidden="true"
+                        />
                         <div>
-                            <h2 className="text-base font-bold text-slate-100">
-                                Production Pre-Flight Inspector
+                            <h2 className="text-lg text-foreground">
+                                Print check
                             </h2>
-                            <p className="text-xs text-slate-400">
-                                Checks every piece against its cut line, then
-                                estimates the unit cost.
+                            <p className="text-xs text-muted-foreground">
+                                Every piece is checked against its cut line.
                             </p>
                         </div>
                     </div>
                     <button
                         onClick={onClose}
                         aria-label="Close"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors hover:text-foreground"
                     >
                         ✕
                     </button>
@@ -335,29 +368,29 @@ export default function PreflightInspectorModal({
 
                 <div className="space-y-5 overflow-y-auto p-6">
                     <div className="grid grid-cols-3 gap-3">
-                        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                            <span className="text-xs font-semibold text-slate-400">
-                                Verdict
+                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
+                            <span className="text-xs font-semibold text-muted-foreground">
+                                Result
                             </span>
                             <span
-                                className={`text-sm font-bold ${counts.fail > 0 ? 'text-red-300' : counts.warn > 0 ? 'text-amber-300' : 'text-emerald-300'}`}
+                                className={`text-sm font-bold ${counts.fail > 0 ? 'text-late' : counts.warn > 0 ? 'text-you' : 'text-done'}`}
                             >
                                 {verdict}
                             </span>
                         </div>
-                        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                            <span className="text-xs font-semibold text-slate-400">
-                                Problems
+                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
+                            <span className="text-xs font-semibold text-muted-foreground">
+                                To fix
                             </span>
-                            <span className="text-sm font-bold text-slate-100">
+                            <span className="text-sm font-bold text-foreground">
                                 {counts.fail}
                             </span>
                         </div>
-                        <div className="flex flex-col gap-1 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
-                            <span className="text-xs font-semibold text-slate-400">
-                                Warnings
+                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
+                            <span className="text-xs font-semibold text-muted-foreground">
+                                To review
                             </span>
-                            <span className="text-sm font-bold text-slate-100">
+                            <span className="text-sm font-bold text-foreground">
                                 {counts.warn}
                             </span>
                         </div>
@@ -365,12 +398,12 @@ export default function PreflightInspectorModal({
 
                     <div className="space-y-2">
                         {findings === null && (
-                            <p className="text-sm text-slate-400">
+                            <p className="text-sm text-muted-foreground">
                                 Checking the artwork…
                             </p>
                         )}
                         {findings?.length === 0 && (
-                            <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
+                            <div className="flex items-center gap-2 rounded-xl border border-done/40 bg-done-bg p-3 text-sm text-done">
                                 <CheckCircle2 size={16} /> Everything sits
                                 inside its cut line, and nothing looks too
                                 small, too soft, or too faint.
@@ -387,21 +420,21 @@ export default function PreflightInspectorModal({
                                         onClose();
                                     }
                                 }}
-                                className="flex w-full items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3 text-left transition-colors enabled:hover:border-indigo-500/50"
+                                className="flex w-full items-start gap-3 rounded-xl border border-border bg-secondary p-3 text-left transition-colors enabled:hover:border-primary/60"
                             >
                                 <span className="mt-0.5 shrink-0">
                                     {ICONS[finding.level]}
                                 </span>
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-semibold text-slate-100">
+                                    <span className="block text-sm font-semibold text-foreground">
                                         {finding.title}
                                         {finding.piece && (
-                                            <span className="ml-2 text-[10px] font-bold tracking-wide text-slate-500 uppercase">
+                                            <span className="ml-2 text-xs font-medium text-muted-foreground">
                                                 {finding.piece}
                                             </span>
                                         )}
                                     </span>
-                                    <span className="block text-xs text-slate-400">
+                                    <span className="block text-xs text-muted-foreground">
                                         {finding.detail}
                                     </span>
                                 </span>
@@ -409,43 +442,12 @@ export default function PreflightInspectorModal({
                         ))}
                     </div>
 
-                    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-                        <span className="block text-xs font-bold tracking-wider text-indigo-300 uppercase">
-                            Estimated unit cost
-                        </span>
-                        <div className="space-y-2 text-xs">
-                            <div className="flex justify-between text-slate-400">
-                                <span>
-                                    Base garment ({productType.toUpperCase()})
-                                </span>
-                                <span className="font-semibold text-slate-200">
-                                    RM {baseGarmentPrice.toFixed(2)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between text-slate-400">
-                                <span>
-                                    Print application ({elementCount} artwork
-                                    layers)
-                                </span>
-                                <span className="font-semibold text-slate-200">
-                                    RM {printComplexityCost.toFixed(2)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between border-t border-slate-800 pt-2 text-sm font-bold text-slate-100">
-                                <span>Estimated unit price</span>
-                                <span className="text-base text-indigo-400">
-                                    RM {estimatedUnitCost.toFixed(2)} / pc
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
                     <div className="flex justify-end">
                         <button
                             onClick={onClose}
-                            className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white shadow-md transition-all hover:bg-indigo-500"
+                            className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110"
                         >
-                            Done &amp; return to studio
+                            Back to the design
                         </button>
                     </div>
                 </div>

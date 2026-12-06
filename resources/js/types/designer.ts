@@ -1,4 +1,5 @@
 import type { PanelId } from '../lib/garment-template';
+import type { PartColors } from '../lib/part-colors';
 
 export type ElementType = 'text' | 'image' | 'shape' | 'sticker' | 'line';
 
@@ -10,7 +11,7 @@ export type ShapeType =
     | 'diamond'
     | 'hexagon';
 
-export type ViewMode = '2d' | 'split' | '3d';
+export type ViewMode = '2d' | '3d';
 
 export type ProductType = 'tshirt' | 'hoodie' | 'polo' | 'jersey';
 
@@ -122,6 +123,8 @@ export interface DesignerState {
     elements: DesignElement[];
     selectedId: string | null;
     shirtColor: string;
+    /** Sleeve and collar colours when they differ from the body. */
+    partColors: PartColors;
     activeView: ShirtView;
     viewMode: ViewMode;
     productType: ProductType;

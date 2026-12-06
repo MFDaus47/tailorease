@@ -91,6 +91,8 @@ export type TextLayout = {
     lineHeight: number;
     /** Height of the whole block in millimetres. */
     height: number;
+    /** Width of the longest line in millimetres. A box wider than this is empty space. */
+    width: number;
     /** How far the alphabetic baseline sits below the middle of a line, in millimetres. */
     baselineShift: number;
 };
@@ -128,6 +130,7 @@ export function layoutText(
             fontSize,
             lineHeight,
             height: lines.length * lineHeight,
+            width: element.width,
             baselineShift: fontSize * 0.35,
         };
     }
@@ -185,6 +188,7 @@ export function layoutText(
         fontSize,
         lineHeight,
         height: lines.length * lineHeight,
+        width: Math.max(0, ...lines.map(measure)) / unit,
         baselineShift: shiftEm * fontSize,
     };
 }

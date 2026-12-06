@@ -5,6 +5,8 @@ import { panelById } from '@/lib/garment-template';
 import type { PanelId } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel } from '@/lib/garment-template';
 import { legacyToMm } from '@/lib/panel-space';
+import { panelColor } from '@/lib/part-colors';
+import type { PartColors } from '@/lib/part-colors';
 import { rememberSleeveAspect } from '@/lib/print-sheet';
 import { elementOnPanel } from '@/lib/production-doc';
 import { canvasFontFor } from '@/lib/text-metrics';
@@ -34,6 +36,7 @@ export async function composeDesignerPreview(
     shirtColor: string,
     size = 1024,
     mime: 'image/jpeg' | 'image/png' = 'image/jpeg',
+    partColors?: PartColors | null,
 ): Promise<DesignerAtlas> {
     await ensureFonts(textFamilies(elements));
     const images = await loadArtwork(elements);
@@ -42,7 +45,16 @@ export async function composeDesignerPreview(
     const painted = new Map<PanelId, HTMLCanvasElement>();
 
     for (const panel of template.panels) {
-        painted.set(panel.id, paintPanel(panel, elements, color, images, tile));
+        painted.set(
+            panel.id,
+            paintPanel(
+                panel,
+                elements,
+                panelColor(panel.id, color, partColors),
+                images,
+                tile,
+            ),
+        );
     }
 
     const atlas = document.createElement('canvas');

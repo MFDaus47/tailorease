@@ -20,6 +20,7 @@ import {
     Transformer,
 } from 'react-konva';
 import useImage from 'use-image';
+import { useAppearance } from '../../hooks/use-appearance';
 import { ensureFonts, fontStack, textFamilies } from '../../lib/designer-fonts';
 import { layoutText, shapePolygon } from '../../lib/element-render';
 import type { Panel } from '../../lib/garment-template';
@@ -925,7 +926,8 @@ export default function DesignCanvas({
         ink === '#111111' ? '#ffffff' : '#000000',
         0.14,
     );
-    const workspace = workspaceFor(shirtColor);
+    const { resolvedAppearance } = useAppearance();
+    const table = tableFor(shirtColor, resolvedAppearance === 'dark');
     const hit = 9 / scale;
     const zones = useMemo(
         () =>
@@ -971,15 +973,14 @@ export default function DesignCanvas({
     return (
         <div
             className="relative flex h-full min-h-0 w-full flex-1 flex-col"
-            style={{ background: workspace }}
+            style={{ background: table.bg }}
         >
             <div
                 ref={hostRef}
                 className="canvas-viewport relative min-h-0 flex-1 overflow-auto"
                 onMouseDown={dragPan}
                 style={{
-                    backgroundImage:
-                        'radial-gradient(rgba(148,163,184,0.16) 1px, transparent 1px)',
+                    backgroundImage: `radial-gradient(${table.dot} 1px, transparent 1px)`,
                     backgroundSize: '18px 18px',
                     cursor: panMode ? 'grab' : 'default',
                 }}
@@ -999,12 +1000,14 @@ export default function DesignCanvas({
                     >
                         <div />
                         <MmRuler
+                            table={table}
                             axis="x"
                             lengthMm={panel.widthMm}
                             scale={scale}
                             markerRef={cursorXRef}
                         />
                         <MmRuler
+                            table={table}
                             axis="y"
                             lengthMm={panel.heightMm}
                             scale={scale}
@@ -1016,7 +1019,7 @@ export default function DesignCanvas({
                                 position: 'relative',
                                 width: stageWidth,
                                 height: stageHeight,
-                                boxShadow: '0 18px 50px rgba(0,0,0,0.45)',
+                                boxShadow: `0 14px 40px ${table.shadow}`,
                             }}
                         >
                             <Stage
@@ -1207,8 +1210,7 @@ export default function DesignCanvas({
                                                     panel.heightMm + 8000,
                                                 );
                                                 mask.addPath(outlinePath);
-                                                native.fillStyle =
-                                                    'rgba(6, 10, 20, 0.58)';
+                                                native.fillStyle = table.dim;
                                                 native.fill(mask, 'evenodd');
                                             }}
                                         />
@@ -1268,21 +1270,14 @@ export default function DesignCanvas({
                 )}
             </div>
 
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-800/80 bg-slate-950/80 px-3 py-1.5 text-[11px] text-slate-400">
-                <span className="font-semibold text-slate-300">
-                    {panel.label}{' '}
-                    <span className="font-normal text-slate-500">
-                        · {panel.widthMm} × {panel.heightMm} mm
-                    </span>
+            <div className="pointer-events-none absolute bottom-2 left-3 flex items-center gap-2 rounded-md bg-card/85 px-2 py-1 text-[11px] text-muted-foreground shadow-sm">
+                <span className="font-semibold text-foreground">
+                    {panel.label}
                 </span>
-                <span
-                    ref={statusRef}
-                    className="truncate font-mono text-slate-400"
-                />
-                <span className="hidden shrink-0 text-slate-500 lg:inline">
-                    Space + drag to pan · Ctrl + wheel to zoom · Double-click
-                    text to edit
+                <span>
+                    {panel.widthMm} × {panel.heightMm} mm
                 </span>
+                <span ref={statusRef} className="hidden font-mono sm:inline" />
             </div>
         </div>
     );
@@ -1504,8 +1499,8 @@ function TextEditor({
                 letterSpacing: (el.letterSpacing || 0) * scale,
                 textAlign: el.align,
                 color: el.fill,
-                background: 'rgba(15,23,42,0.55)',
-                border: '1px dashed #818cf8',
+                background: 'rgba(128,128,128,0.18)',
+                border: '1px dashed #6366f1',
                 outline: 'none',
                 resize: 'none',
                 overflow: 'hidden',
@@ -1520,11 +1515,13 @@ function TextEditor({
 // ── Rulers ───────────────────────────────────────────────────────────────────
 
 function MmRuler({
+    table,
     axis,
     lengthMm,
     scale,
     markerRef,
 }: {
+    table: Table;
     axis: 'x' | 'y';
     lengthMm: number;
     scale: number;
@@ -1556,9 +1553,13 @@ function MmRuler({
                 width: horizontal ? px : RULER,
                 height: horizontal ? RULER : px,
                 overflow: 'hidden',
-                background: '#0f172a',
-                borderBottom: horizontal ? '1px solid #1e293b' : undefined,
-                borderRight: horizontal ? undefined : '1px solid #1e293b',
+                background: table.rulerBg,
+                borderBottom: horizontal
+                    ? `1px solid ${table.rulerLine}`
+                    : undefined,
+                borderRight: horizontal
+                    ? undefined
+                    : `1px solid ${table.rulerLine}`,
             }}
         >
             <svg
@@ -1577,7 +1578,7 @@ function MmRuler({
                                 x2={p}
                                 y1={RULER - len}
                                 y2={RULER}
-                                stroke="#64748b"
+                                stroke={table.rulerLine}
                                 strokeWidth={1}
                             />
                             {isMajor && (
@@ -1585,7 +1586,7 @@ function MmRuler({
                                     x={p + 3}
                                     y={RULER - 11}
                                     fontSize={9}
-                                    fill="#94a3b8"
+                                    fill={table.rulerText}
                                     fontFamily="Inter, sans-serif"
                                 >
                                     {Math.round(at)}
@@ -1599,7 +1600,7 @@ function MmRuler({
                                 y2={p}
                                 x1={RULER - len}
                                 x2={RULER}
-                                stroke="#64748b"
+                                stroke={table.rulerLine}
                                 strokeWidth={1}
                             />
                             {isMajor && at > 0 && (
@@ -1607,8 +1608,8 @@ function MmRuler({
                                     x={RULER - 11}
                                     y={p + 3}
                                     fontSize={9}
-                                    fill="#94a3b8"
-                                    fontFamily="Inter, sans-serif"
+                                    fill={table.rulerText}
+                                    fontFamily="Instrument Sans, Inter, sans-serif"
                                     textAnchor="middle"
                                     transform={`rotate(-90 ${RULER - 11} ${p + 3})`}
                                 >
@@ -1648,15 +1649,49 @@ function inkFor(hex: string): string {
     return luma(hex) > 150 ? '#111111' : '#f8fafc';
 }
 
-/** A workspace that keeps the garment readable: lighter behind dark shirts, darker behind pale ones. */
-function workspaceFor(hex: string): string {
+type Table = {
+    bg: string;
+    dot: string;
+    shadow: string;
+    dim: string;
+    rulerBg: string;
+    rulerLine: string;
+    rulerText: string;
+};
+
+/**
+ * The cutting table the piece lies on. It follows the site theme, and it is lighter behind a dark
+ * shirt and darker behind a pale one so the garment always stands off the table.
+ */
+function tableFor(hex: string, dark: boolean): Table {
     const value = luma(hex);
+    const paleShirt = value >= 120;
+    const bg = dark
+        ? paleShirt
+            ? '#0e182d'
+            : '#3a4d78'
+        : paleShirt
+          ? '#c9bfa7'
+          : '#ece6d6';
+    const lines = dark
+        ? { dot: 'rgba(239,235,223,0.14)', rulerText: '#b5bccb' }
+        : { dot: 'rgba(27,36,56,0.16)', rulerText: '#3a4258' };
 
-    if (value < 90) {
-        return '#3b475c';
-    }
+    return {
+        bg,
+        dot: lines.dot,
+        shadow: dark ? 'rgba(2,6,16,0.55)' : 'rgba(60,45,15,0.32)',
+        dim: hexToRgba(bg, 0.94),
+        rulerBg: dark ? '#0f1a31' : '#f6f1e4',
+        rulerLine: dark ? '#6b7898' : '#8a8472',
+        rulerText: lines.rulerText,
+    };
+}
 
-    return value < 170 ? '#232d3f' : '#0e1524';
+function hexToRgba(hex: string, alpha: number): string {
+    const [r, g, b] = hexToRgb(hex);
+
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function mixColor(base: string, toward: string, amount: number): string {

@@ -47,7 +47,7 @@ export default function TextEffectsPanel({
         <div className="text-effects-panel flex flex-col gap-3">
             {/* ── Preset Typography Styles ── */}
             <div>
-                <span className="mb-1.5 block text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                <span className="mb-1.5 block text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
                     Typography Style Presets
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -74,7 +74,7 @@ export default function TextEffectsPanel({
                                         el.textTransform,
                                 })
                             }
-                            className="rounded border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-left text-xs font-semibold text-slate-200 transition-all hover:border-indigo-500/50 hover:bg-slate-800"
+                            className="rounded border border-border bg-card px-2.5 py-1.5 text-left text-xs font-semibold text-foreground transition-all hover:border-primary/50 hover:bg-muted"
                         >
                             {preset.name}
                         </button>
@@ -84,7 +84,7 @@ export default function TextEffectsPanel({
 
             {/* ── Text Transform & Alignment ── */}
             <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-muted-foreground">
                     Uppercase
                 </span>
                 <button
@@ -99,8 +99,8 @@ export default function TextEffectsPanel({
                     }
                     className={`rounded px-3 py-1 text-xs font-bold transition-all ${
                         el.textTransform === 'uppercase'
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'border border-slate-800 bg-slate-900 text-slate-400'
+                            ? 'bg-primary text-primary-foreground shadow-sm'
+                            : 'border border-border bg-card text-muted-foreground'
                     }`}
                 >
                     AA
@@ -110,7 +110,7 @@ export default function TextEffectsPanel({
             {/* ── Text Stroke ── */}
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-400">
+                    <span className="text-xs font-medium text-muted-foreground">
                         Stroke Outline
                     </span>
                     <div className="flex items-center gap-2">
@@ -120,9 +120,9 @@ export default function TextEffectsPanel({
                             onChange={(e) =>
                                 onUpdate(el.id, { stroke: e.target.value })
                             }
-                            className="h-5 w-5 cursor-pointer rounded border border-slate-700 bg-slate-900"
+                            className="h-5 w-5 cursor-pointer rounded border border-border bg-card"
                         />
-                        <span className="w-6 text-right text-xs font-semibold text-slate-300">
+                        <span className="w-6 text-right text-xs font-semibold text-foreground">
                             {el.strokeWidth || 0} mm
                         </span>
                     </div>
@@ -145,7 +145,7 @@ export default function TextEffectsPanel({
             {/* ── Text Drop Shadow ── */}
             <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-400">
+                    <span className="text-xs font-medium text-muted-foreground">
                         Drop Shadow Glow
                     </span>
                     <div className="flex items-center gap-2">
@@ -159,9 +159,9 @@ export default function TextEffectsPanel({
                             onChange={(e) =>
                                 onUpdate(el.id, { shadowColor: e.target.value })
                             }
-                            className="h-5 w-5 cursor-pointer rounded border border-slate-700 bg-slate-900"
+                            className="h-5 w-5 cursor-pointer rounded border border-border bg-card"
                         />
-                        <span className="w-6 text-right text-xs font-semibold text-slate-300">
+                        <span className="w-6 text-right text-xs font-semibold text-foreground">
                             {el.shadowBlur || 0} mm
                         </span>
                     </div>

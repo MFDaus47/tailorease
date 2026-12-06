@@ -1,4 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
     useEffect,
     useCallback,
@@ -8,16 +9,19 @@ import {
     useRef,
 } from 'react';
 import type { LibrarySticker } from '../components/designer/AssetLibrary';
-import CanvasToolbar from '../components/designer/CanvasToolbar';
+import ChoiceTray from '../components/designer/ChoiceTray';
 import DesignCanvas from '../components/designer/DesignCanvas';
 import KeyboardShortcutsPanel from '../components/designer/KeyboardShortcutsPanel';
-import LeftSidebar from '../components/designer/LeftSidebar';
-import MultiSidePreviewDock from '../components/designer/MultiSidePreviewDock';
-import PreflightInspectorModal from '../components/designer/PreflightInspectorModal';
+import LayerSheet from '../components/designer/LayerSheet';
+import PartList from '../components/designer/PartList';
+import PreflightInspectorModal, {
+    inspect,
+} from '../components/designer/PreflightInspectorModal';
 import RightSidebar from '../components/designer/RightSidebar';
 import Studio3DLiveView from '../components/designer/Studio3DLiveView';
 import StudioShowcaseModal from '../components/designer/StudioShowcaseModal';
 import Topbar from '../components/designer/Topbar';
+import type { PrintCheck } from '../components/designer/Topbar';
 import { useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
 import { composeDesignerPreview } from '../lib/designer-atlas';
@@ -29,13 +33,18 @@ import {
 } from '../lib/garment-template';
 import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
 import { pieceIdOf } from '../lib/panel-space';
+import { panelColor } from '../lib/part-colors';
+import type { PartColors } from '../lib/part-colors';
 import { zonesFor } from '../lib/placement-zones';
 import {
     designFromElements,
     elementOnPanel,
     PANEL_VIEWS,
 } from '../lib/production-doc';
-import { buildElementLayoutSvg } from '../lib/production-export';
+import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
+import { partsFor } from '../lib/studio-parts';
+import type { StudioPart } from '../lib/studio-parts';
+import type { Look } from '../lib/studio-templates';
 import type { DesignElement, ProductType } from '../types/designer';
 import '../../css/designer.css';
 
@@ -52,6 +61,7 @@ type SavedDesign = {
     name: string;
     productType: ProductType;
     shirtColor: string;
+    partColors?: PartColors | null;
     elements: DesignElement[];
     preview: string;
     orderId: string | null;
@@ -94,39 +104,40 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     const [showShowcaseModal, setShowShowcaseModal] = useState(false);
     const [showPreflightModal, setShowPreflightModal] = useState(false);
 
-    // Collapsible Sidebars State for extra workspace room
-    const [leftCollapsed, setLeftCollapsed] = useState(false);
-    const [rightCollapsed, setRightCollapsed] = useState(false);
+    // Fine-tune opens the full properties panel beside the stage.
+    const [fineTune, setFineTune] = useState(false);
+    const [partId, setPartId] = useState<string>('style');
+    const [hintSeen, setHintSeen] = useState(
+        () =>
+            typeof window === 'undefined' ||
+            window.localStorage.getItem('studio-hint') === '1',
+    );
+    const [check, setCheck] = useState<PrintCheck>(null);
     const [collarUrl, setCollarUrl] = useState<string | null>(null);
-    const [panelPreviews, setPanelPreviews] = useState<
-        Partial<Record<PanelId, string>>
-    >({});
     const [template, setTemplate] = useState<GarmentTemplate | null>(null);
     const previewToken = useRef(0);
     const panelRef = useRef<Panel | null>(null);
     const templateRef = useRef<GarmentTemplate | null>(null);
-    const [showGuides, setShowGuides] = useState(false);
     const [hoverZone, setHoverZone] = useState<string | null>(null);
-    const [showCutPreview, setShowCutPreview] = useState(true);
 
     const {
         state,
         stageRef,
         selectedElement,
         addText,
+        addTeamKit,
         addShape,
         addSticker,
         addImage,
         addLine,
-        loadFullTemplate,
         updateElement,
         updateElementLive,
         deleteElement,
         selectElement,
         renameElement,
         setViewMode,
-        setProductType,
-        setShirtColor,
+        setPartColor,
+        applyLook,
         setActiveView,
         bringForward,
         sendBackward,
@@ -150,7 +161,6 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         zoomOut,
         fitToCanvas,
         toggleGrid,
-        toggleSnap,
         updateLive3dTexture,
         migrateElements,
         undo,
@@ -176,8 +186,17 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         [],
     );
 
+    const garmentModel = modelForProduct(state.productType, modelPath);
+    const activePanel =
+        template?.panels.find((item) => item.id === state.activeView) ?? null;
+    useLayoutEffect(() => {
+        panelRef.current = activePanel;
+        templateRef.current = template;
+    }, [activePanel, template]);
+
+    // Artwork sent from the order form is centred on the piece, so it waits until the pattern has loaded.
     useEffect(() => {
-        if (!raster || rasterPlaced.current) {
+        if (!raster || rasterPlaced.current || !activePanel) {
             return;
         }
 
@@ -191,50 +210,34 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
         rasterPlaced.current = true;
         addImage(raster, 'Uploaded artwork');
-    }, [addImage, raster]);
-
-    const garmentModel = modelForProduct(state.productType, modelPath);
-    const activePanel =
-        template?.panels.find((item) => item.id === state.activeView) ?? null;
-    useLayoutEffect(() => {
-        panelRef.current = activePanel;
-        templateRef.current = template;
-    }, [activePanel, template]);
+    }, [addImage, raster, activePanel]);
     const patternViews = template
         ? template.panels.map((item) => ({ id: item.id, label: item.label }))
         : PANEL_VIEWS;
-    const panelCounts = useMemo(() => {
-        const counts: Partial<Record<PanelId, number>> = {};
-
-        for (const view of patternViews) {
-            counts[view.id] = state.elements.filter(
-                (element) =>
-                    element.visible && elementOnPanel(element, view.id),
-            ).length;
-        }
-
-        return counts;
-    }, [patternViews, state.elements]);
     const activeZones = useMemo(
         () => (activePanel ? zonesFor(activePanel) : []),
         [activePanel],
     );
 
     // Layers from every piece share one list, so picking one jumps to the piece it belongs to.
-    const handleSelectLayer = useCallback(
-        (id: string | null) => {
-            if (id) {
-                const element = state.elements.find((item) => item.id === id);
+    const handleSelectLayer = (id: string | null) => {
+        if (id) {
+            const element = state.elements.find((item) => item.id === id);
 
-                if (element && !elementOnPanel(element, state.activeView)) {
-                    setActiveView(pieceIdOf(element));
-                }
+            if (element && !elementOnPanel(element, state.activeView)) {
+                const piece = pieceIdOf(element);
+                setActiveView(piece);
+                setPartId(
+                    piece === 'front' || piece === 'back'
+                        ? piece
+                        : 'sleeve-art',
+                );
+                setViewMode('2d');
             }
+        }
 
-            selectElement(id);
-        },
-        [state.elements, state.activeView, setActiveView, selectElement],
-    );
+        selectElement(id);
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -282,6 +285,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     template,
                     state.elements,
                     state.shirtColor,
+                    1024,
+                    'image/jpeg',
+                    state.partColors,
                 ),
             )
             .then((preview) => {
@@ -291,16 +297,15 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
                 updateLive3dTexture(preview.atlas);
                 setCollarUrl(preview.collar);
-                setPanelPreviews(preview.panels);
             })
             .catch(() => undefined);
     }, [
         garmentModel,
         state.elements,
         state.shirtColor,
+        state.partColors,
         updateLive3dTexture,
         setCollarUrl,
-        setPanelPreviews,
     ]);
 
     useEffect(() => {
@@ -311,17 +316,40 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         return () => clearTimeout(timer);
     }, [sync3dTexture]);
 
-    // ── Template loader ──────────────────────────────────────────────────────
-    const handleLoadTemplate = useCallback(
-        (templateType: string) => {
-            loadFullTemplate(templateType);
-            showToast(
-                `Loaded ${templateType.toUpperCase()} Pro Template!`,
-                'success',
-            );
-        },
-        [loadFullTemplate, showToast],
-    );
+    // The print check runs in the background so the chip in the top bar is always current.
+    useEffect(() => {
+        if (!template) {
+            return;
+        }
+
+        let live = true;
+        const timer = setTimeout(() => {
+            void inspect(
+                template,
+                state.elements,
+                state.shirtColor,
+                state.partColors,
+            )
+                .then((findings) => {
+                    if (live) {
+                        setCheck({
+                            fail: findings.filter(
+                                (finding) => finding.level === 'fail',
+                            ).length,
+                            warn: findings.filter(
+                                (finding) => finding.level === 'warn',
+                            ).length,
+                        });
+                    }
+                })
+                .catch(() => live && setCheck(null));
+        }, 900);
+
+        return () => {
+            live = false;
+            clearTimeout(timer);
+        };
+    }, [template, state.elements, state.shirtColor, state.partColors]);
 
     // ── Keyboard shortcuts ───────────────────────────────────────────────────
     useEffect(() => {
@@ -467,8 +495,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                         await ensureFonts(textFamilies(state.elements));
                         const svg = buildElementLayoutSvg(
                             template,
-                            state.elements,
+                            await embedImages(state.elements),
                             state.shirtColor,
+                            state.partColors,
                         );
                         const blob = new Blob([svg], { type: 'image/svg+xml' });
                         const href = URL.createObjectURL(blob);
@@ -488,6 +517,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                         state.shirtColor,
                         2048,
                         format === 'png' ? 'image/png' : 'image/jpeg',
+                        state.partColors,
                     );
                     const anchor = document.createElement('a');
                     anchor.href = preview.atlas;
@@ -499,7 +529,13 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     showToast('The print file could not be built.', 'error'),
                 );
         },
-        [garmentModel, showToast, state.elements, state.shirtColor],
+        [
+            garmentModel,
+            showToast,
+            state.elements,
+            state.shirtColor,
+            state.partColors,
+        ],
     );
 
     const handleBack = useCallback(() => {
@@ -533,19 +569,23 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 state.elements,
                 state.shirtColor,
                 2048,
+                'image/jpeg',
+                state.partColors,
             );
             previewUrl = preview.atlas;
 
-            // The shop layout is a bonus: if it cannot be built, the design still saves with its atlas.
+            // If the shop layout cannot be built, the design still saves with its atlas, and the person is told.
             try {
                 await ensureFonts(textFamilies(state.elements));
                 const svg = buildElementLayoutSvg(
                     template,
-                    state.elements,
+                    await embedImages(state.elements),
                     state.shirtColor,
+                    state.partColors,
                 );
 
-                if (svg.length < 1500000) {
+                // The server accepts 12 MB; stay under it with room for the form.
+                if (svg.length < 11000000) {
                     printSvg = svg;
                 }
             } catch {
@@ -566,6 +606,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 name: designName,
                 product_type: state.productType,
                 shirt_color: state.shirtColor,
+                part_colors: state.partColors,
                 elements: JSON.parse(JSON.stringify(state.elements)),
                 production: designFromElements(garmentModel, null),
                 preview: previewUrl,
@@ -577,7 +618,12 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             {
                 onSuccess: () => {
                     onSave?.(previewUrl);
-                    showToast('Design saved.', 'success');
+                    showToast(
+                        printSvg
+                            ? 'Design saved.'
+                            : 'Design saved, but its print layout could not be built. Use smaller pictures, then save again.',
+                        printSvg ? 'success' : 'error',
+                    );
                 },
                 onError: () =>
                     showToast('The design could not be saved.', 'error'),
@@ -593,6 +639,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         designName,
         state.productType,
         state.shirtColor,
+        state.partColors,
         state.elements,
         props.returnTo,
         onSave,
@@ -680,36 +727,97 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         [updateElement],
     );
 
+    // ── What the studio lets a person work on ────────────────────────────────
+    const parts = useMemo(() => partsFor(template), [template]);
+    const part: StudioPart =
+        parts.find((item) => item.id === partId) ?? parts[0];
+    const partSwatches = {
+        body: state.shirtColor,
+        sleeves: state.partColors.sleeves ?? state.shirtColor,
+        collar: state.partColors.collar ?? state.shirtColor,
+    };
+    const partCounts = useMemo(() => {
+        const count = (...ids: PanelId[]) =>
+            state.elements.filter(
+                (element) =>
+                    element.visible &&
+                    ids.some((id) => elementOnPanel(element, id)),
+            ).length;
+
+        return {
+            front: count('front'),
+            back: count('back'),
+            'sleeve-art': count('sleeve_left', 'sleeve_right'),
+        };
+    }, [state.elements]);
+    const layers = useMemo(
+        () =>
+            state.elements.filter(
+                (element) =>
+                    element.visible &&
+                    elementOnPanel(element, state.activeView),
+            ),
+        [state.elements, state.activeView],
+    );
+
+    const pickPart = (next: StudioPart) => {
+        setPartId(next.id);
+        selectElement(null);
+
+        if (next.kind === 'art') {
+            setActiveView(
+                next.id === 'sleeve-art' && state.activeView === 'sleeve_right'
+                    ? 'sleeve_right'
+                    : next.panel,
+            );
+            setViewMode('2d');
+        } else {
+            setViewMode('3d');
+
+            if (next.kind === 'kit') {
+                setActiveView('back');
+            } else if (state.activeView === 'back') {
+                setActiveView('front');
+            }
+        }
+    };
+
+    const handleApplyLook = (look: Look) => {
+        applyLook(look);
+        setViewMode('3d');
+        showToast('Style applied. Change any part you like.', 'success');
+    };
+
+    const handleTeamKit = (kit: {
+        name: string;
+        number: string;
+        fontFamily: string;
+    }) => {
+        addTeamKit(kit);
+        setViewMode('3d');
+    };
+
+    const dismissHint = () => {
+        window.localStorage.setItem('studio-hint', '1');
+        setHintSeen(true);
+    };
+
     return (
         <>
-            <Head title={`${designName} - TailorEase Studio Pro`} />
+            <Head title={`${designName} - Design studio`} />
 
             {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
-            <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-                <h1 className="sr-only">TailorEase Studio Pro Designer</h1>
+            <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-background text-foreground">
+                <h1 className="sr-only">Design studio</h1>
 
-                {/* Master Topbar */}
                 <Topbar
                     designName={designName}
-                    garmentLabel={modelPath ? designName : null}
-                    viewMode={state.viewMode}
-                    productType={state.productType}
-                    elementCount={state.elements.length}
                     canUndo={canUndo}
                     canRedo={canRedo}
-                    zoom={state.zoom}
-                    showGrid={state.showGrid}
-                    snapEnabled={state.snapEnabled}
+                    check={check}
                     onBack={handleBack}
-                    onViewModeChange={setViewMode}
-                    onProductTypeChange={setProductType}
                     onUndo={undo}
                     onRedo={redo}
-                    onZoomIn={zoomIn}
-                    onZoomOut={zoomOut}
-                    onFitToCanvas={fitToCanvas}
-                    onToggleGrid={toggleGrid}
-                    onToggleSnap={toggleSnap}
                     onOpenShortcuts={() => setShowShortcutsModal(true)}
                     onOpenShowcase={() => setShowShowcaseModal(true)}
                     onOpenPreflight={() => setShowPreflightModal(true)}
@@ -718,73 +826,41 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     isSaving={isSaving}
                 />
 
-                <div className="designer-workspace relative flex flex-1 overflow-hidden">
-                    {/* Left Sidebar Tools & Graphics */}
-                    <LeftSidebar
-                        shirtColor={state.shirtColor}
-                        isCollapsed={leftCollapsed}
-                        onToggleCollapse={() =>
-                            setLeftCollapsed(!leftCollapsed)
-                        }
-                        onColorChange={setShirtColor}
-                        onAddText={addText}
-                        onAddShape={addShape}
-                        stickers={stickers}
-                        onAddSticker={addSticker}
-                        onAddImage={addImage}
-                        onAddLine={addLine}
-                        onLoadTemplate={handleLoadTemplate}
+                <div className="designer-workspace relative flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+                    <PartList
+                        orientation="column"
+                        parts={parts}
+                        activeId={part.id}
+                        colours={partSwatches}
+                        counts={partCounts}
+                        onPick={pickPart}
                     />
 
-                    {/* Main Canvas Viewport Area */}
                     <main
-                        className="designer-canvas-area relative flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-950"
+                        className="designer-canvas-area relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
                         role="main"
-                        aria-label="Design canvas"
+                        aria-label="Design stage"
                     >
-                        {state.viewMode !== '3d' && (
-                            <CanvasToolbar
-                                views={patternViews}
-                                activeView={state.activeView}
-                                counts={panelCounts}
-                                zoom={state.zoom}
-                                showGrid={state.showGrid}
-                                snapEnabled={state.snapEnabled}
-                                showGuides={showGuides}
-                                showCutPreview={showCutPreview}
-                                onViewChange={setActiveView}
-                                onZoomIn={zoomIn}
-                                onZoomOut={zoomOut}
-                                onFit={fitToCanvas}
-                                onToggleGrid={toggleGrid}
-                                onToggleSnap={toggleSnap}
-                                onToggleGuides={() =>
-                                    setShowGuides((value) => !value)
-                                }
-                                onToggleCutPreview={() =>
-                                    setShowCutPreview((value) => !value)
-                                }
-                            />
-                        )}
-
-                        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-                            {state.viewMode !== '3d' && (
-                                <div
-                                    className={`flex min-h-0 min-w-0 ${state.viewMode === 'split' ? 'h-1/2 lg:h-full lg:w-1/2 lg:border-r lg:border-slate-800/80' : 'h-full w-full'}`}
-                                >
+                        <div className="relative flex min-h-0 flex-1">
+                            {state.viewMode === '2d' && part.kind === 'art' ? (
+                                <div className="flex h-full min-h-0 w-full min-w-0">
                                     {activePanel ? (
                                         <DesignCanvas
                                             stageRef={stageRef}
                                             elements={state.elements}
                                             selectedId={state.selectedId}
-                                            shirtColor={state.shirtColor}
+                                            shirtColor={panelColor(
+                                                state.activeView,
+                                                state.shirtColor,
+                                                state.partColors,
+                                            )}
                                             panel={activePanel}
                                             activeView={state.activeView}
                                             zoom={state.zoom}
                                             showGrid={state.showGrid}
                                             snapEnabled={state.snapEnabled}
-                                            showGuides={showGuides}
-                                            showCutPreview={showCutPreview}
+                                            showGuides={false}
+                                            showCutPreview
                                             highlightZoneId={hoverZone}
                                             onSelect={selectElement}
                                             onUpdateLive={updateElementLive}
@@ -792,73 +868,214 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                             onZoomChange={setZoom}
                                         />
                                     ) : (
-                                        <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+                                        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
                                             Loading the garment pattern…
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-2">
+                                    <Studio3DLiveView
+                                        calm
+                                        view={
+                                            state.activeView === 'back'
+                                                ? 'back'
+                                                : 'front'
+                                        }
+                                        color={state.shirtColor}
+                                        designUrl={state.live3dDataUrl}
+                                        productType={state.productType}
+                                        modelPath={garmentModel}
+                                        trimColor={
+                                            state.partColors.collar ??
+                                            state.shirtColor
+                                        }
+                                        collarUrl={collarUrl}
+                                    />
+                                </div>
+                            )}
+
+                            {part.kind === 'art' && (
+                                <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
+                                    <div
+                                        className="pointer-events-auto flex rounded-lg border border-border bg-card/95 p-0.5 shadow-md"
+                                        role="group"
+                                        aria-label="Stage view"
+                                    >
+                                        {(
+                                            [
+                                                ['2d', 'Place art'],
+                                                ['3d', 'On the shirt'],
+                                            ] as const
+                                        ).map(([mode, label]) => (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                aria-pressed={
+                                                    state.viewMode === mode
+                                                }
+                                                onClick={() =>
+                                                    setViewMode(mode)
+                                                }
+                                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${state.viewMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {state.viewMode === '2d' && (
+                                        <div className="pointer-events-auto flex rounded-lg border border-border bg-card/95 p-0.5 shadow-md">
+                                            <button
+                                                type="button"
+                                                aria-label="Zoom out"
+                                                onClick={zoomOut}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <ZoomOut
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label="Fit to window"
+                                                onClick={fitToCanvas}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <Maximize2
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label="Zoom in"
+                                                onClick={zoomIn}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <ZoomIn
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
                                         </div>
                                     )}
                                 </div>
                             )}
 
-                            {state.viewMode !== '2d' && (
+                            {!hintSeen && (
                                 <div
-                                    className={`flex min-h-0 min-w-0 items-center justify-center ${state.viewMode === 'split' ? 'h-1/2 p-3 lg:h-full lg:w-1/2' : 'h-full w-full'}`}
+                                    role="note"
+                                    className="pointer-events-auto absolute top-3 right-3 z-20 max-w-60 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
                                 >
-                                    <Studio3DLiveView
-                                        color={state.shirtColor}
-                                        designUrl={state.live3dDataUrl}
-                                        productType={state.productType}
-                                        modelPath={garmentModel}
-                                        trimColor={state.shirtColor}
-                                        collarUrl={collarUrl}
-                                    />
+                                    <p className="font-bold">Start here</p>
+                                    <p className="mt-1 text-muted-foreground">
+                                        Pick a style, then change the colours of
+                                        each part. Open Front art to add text or
+                                        a logo.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={dismissHint}
+                                        className="mt-2 rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
+                                    >
+                                        Got it
+                                    </button>
                                 </div>
                             )}
+
+                            {state.viewMode === '2d' &&
+                                part.kind === 'art' &&
+                                selectedElement &&
+                                elementOnPanel(
+                                    selectedElement,
+                                    state.activeView,
+                                ) && (
+                                    <LayerSheet
+                                        element={selectedElement}
+                                        zones={activeZones}
+                                        onLive={updateElementLive}
+                                        onCommit={updateElement}
+                                        onDuplicate={duplicateElement}
+                                        onDelete={deleteElement}
+                                        onClose={() => selectElement(null)}
+                                        onPlaceInZone={placeInZone}
+                                        onHoverZone={setHoverZone}
+                                        onFineTune={() =>
+                                            setFineTune((value) => !value)
+                                        }
+                                        fineTuneOpen={fineTune}
+                                    />
+                                )}
                         </div>
 
-                        {/* Live thumbnails of every piece, with the 3D switches */}
-                        <MultiSidePreviewDock
-                            activeView={state.activeView}
-                            views={patternViews}
-                            viewMode={state.viewMode}
+                        <PartList
+                            orientation="row"
+                            parts={parts}
+                            activeId={part.id}
+                            colours={partSwatches}
+                            counts={partCounts}
+                            onPick={pickPart}
+                        />
+
+                        <ChoiceTray
+                            part={part}
+                            template={template}
                             shirtColor={state.shirtColor}
-                            panelPreviews={panelPreviews}
-                            counts={panelCounts}
-                            onViewChange={setActiveView}
-                            onViewModeChange={setViewMode}
+                            partColors={state.partColors}
+                            onPartColor={setPartColor}
+                            onApplyLook={handleApplyLook}
+                            layers={layers}
+                            selectedId={state.selectedId}
+                            activeView={state.activeView}
+                            onView={setActiveView}
+                            onSelect={selectElement}
+                            onAddText={() => {
+                                setViewMode('2d');
+                                addText('Your text');
+                            }}
+                            onAddImage={(src, name) => {
+                                setViewMode('2d');
+                                addImage(src, name);
+                            }}
+                            onAddShape={addShape}
+                            onAddLine={addLine}
+                            stickers={stickers}
+                            onAddSticker={addSticker}
+                            onAddTeamKit={handleTeamKit}
                         />
                     </main>
 
-                    {/* Right Sidebar Properties & Layers */}
-                    <RightSidebar
-                        elements={state.elements}
-                        selectedElement={selectedElement}
-                        selectedId={state.selectedId}
-                        shirtColor={state.shirtColor}
-                        isCollapsed={rightCollapsed}
-                        onToggleCollapse={() =>
-                            setRightCollapsed(!rightCollapsed)
-                        }
-                        onUpdate={updateElement}
-                        onDelete={deleteElement}
-                        onDuplicate={duplicateElement}
-                        onBringForward={bringForward}
-                        onSendBackward={sendBackward}
-                        onBringToFront={bringToFront}
-                        onSendToBack={sendToBack}
-                        onFlipH={flipHorizontal}
-                        onFlipV={flipVertical}
-                        onAlign={alignElement}
-                        onToggleLock={toggleLock}
-                        onToggleVisibility={toggleVisibility}
-                        onRename={renameElement}
-                        onSelect={handleSelectLayer}
-                        activeView={state.activeView}
-                        panels={patternViews}
-                        zones={activeZones}
-                        onCopyToPanel={copyToPanel}
-                        onPlaceInZone={placeInZone}
-                        onHoverZone={setHoverZone}
-                    />
+                    {fineTune && (
+                        <RightSidebar
+                            elements={state.elements}
+                            selectedElement={selectedElement}
+                            selectedId={state.selectedId}
+                            shirtColor={state.shirtColor}
+                            showLayers
+                            onClose={() => setFineTune(false)}
+                            onUpdate={updateElement}
+                            onDelete={deleteElement}
+                            onDuplicate={duplicateElement}
+                            onBringForward={bringForward}
+                            onSendBackward={sendBackward}
+                            onBringToFront={bringToFront}
+                            onSendToBack={sendToBack}
+                            onFlipH={flipHorizontal}
+                            onFlipV={flipVertical}
+                            onAlign={alignElement}
+                            onToggleLock={toggleLock}
+                            onToggleVisibility={toggleVisibility}
+                            onRename={renameElement}
+                            onSelect={handleSelectLayer}
+                            activeView={state.activeView}
+                            panels={patternViews}
+                            zones={activeZones}
+                            onCopyToPanel={copyToPanel}
+                            onPlaceInZone={placeInZone}
+                            onHoverZone={setHoverZone}
+                        />
+                    )}
                 </div>
 
                 {/* Shortcuts modal */}
@@ -887,8 +1104,8 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     <PreflightInspectorModal
                         elements={state.elements}
                         template={template}
-                        productType={state.productType}
                         shirtColor={state.shirtColor}
+                        partColors={state.partColors}
                         onClose={() => setShowPreflightModal(false)}
                         onFocusElement={handleSelectLayer}
                     />

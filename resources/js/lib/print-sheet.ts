@@ -1,3 +1,7 @@
+import { panelById } from '@/lib/garment-template';
+import type { GarmentTemplate, Panel } from '@/lib/garment-template';
+import { flattenPath, polygonBounds } from '@/lib/outline-geometry';
+
 export type PieceRect = {
     x: number;
     y: number;
@@ -39,6 +43,7 @@ export function rememberSleeveAspect(atlas: string, aspect: number): void {
 export async function composeSheetPreview(
     url: string | string[],
     onProgress?: (done: number, total: number) => void,
+    template: GarmentTemplate | null = null,
 ): Promise<string | null> {
     const urls = (Array.isArray(url) ? url : [url]).filter(
         (item) => item.length > 0,
@@ -67,7 +72,7 @@ export async function composeSheetPreview(
         return null;
     }
 
-    return drawAtlas(images, pieces);
+    return drawAtlas(images, pieces, template);
 }
 
 function listPieces(
@@ -336,7 +341,13 @@ function contourRise(mask: Uint8Array, width: number, height: number): number {
     return (sides - middle) / boxHeight;
 }
 
-function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
+function drawAtlas(
+    images: HTMLImageElement[],
+    pieces: PrintPieces,
+    template: GarmentTemplate | null,
+): string {
+    const panel = (id: Panel['id']) =>
+        template ? panelById(template, id) : null;
     const size = 2048;
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -359,6 +370,8 @@ function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
         half,
         half,
         false,
+        false,
+        panel('front'),
     );
     drawWearable(
         context,
@@ -369,6 +382,8 @@ function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
         half,
         half,
         false,
+        false,
+        panel('back'),
     );
 
     const aspects: number[] = [];
@@ -385,6 +400,7 @@ function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
                 half,
                 false,
                 true,
+                panel('sleeve_left'),
             ),
         );
     }
@@ -401,6 +417,7 @@ function drawAtlas(images: HTMLImageElement[], pieces: PrintPieces): string {
                 half,
                 pieces.sleeveRight === pieces.sleeveLeft,
                 true,
+                panel('sleeve_right'),
             ),
         );
     }
@@ -515,6 +532,7 @@ function drawWearable(
     height: number,
     mirror: boolean,
     sleeve = false,
+    panel: Panel | null = null,
 ): number {
     const scale = 960 / Math.max(piece.width, piece.height);
     const workWidth = Math.max(8, Math.round(piece.width * scale));
@@ -547,8 +565,28 @@ function drawWearable(
     extendFromCut(frame.data, keep, workWidth, workHeight);
 
     workContext.putImageData(frame, 0, 0);
+    const cut = keptBox(keep, workWidth, workHeight);
+    const placed = panel ? placeInPanel(work, cut, panel, width, height) : null;
+
+    if (placed) {
+        context.save();
+        context.imageSmoothingQuality = 'high';
+
+        if (mirror) {
+            context.translate(x + width, y);
+            context.scale(-1, 1);
+            context.drawImage(placed, 0, 0, width, height);
+        } else {
+            context.drawImage(placed, x, y, width, height);
+        }
+
+        context.restore();
+
+        return panel!.widthMm / Math.max(panel!.heightMm, 1);
+    }
+
     const crop = sleeve
-        ? keptBox(keep, workWidth, workHeight)
+        ? cut
         : { x: 0, y: 0, width: workWidth, height: workHeight };
     context.save();
     context.beginPath();
@@ -587,6 +625,79 @@ function drawWearable(
     context.restore();
 
     return crop.width / Math.max(1, crop.height);
+}
+
+/**
+ * Lays a piece into its tile the way the designer lays a panel: the tile is the pattern's whole
+ * millimetre box, and the part inside the cut line goes where the template's outline sits in it.
+ * That keeps the neck, shoulders and hem where the 3D shirt expects them, whatever page margin or
+ * bleed the uploaded file had. The colour beside the piece carries on into the rest of the tile.
+ * Returns null when the template outline cannot be read, so the piece is stretched as before.
+ */
+function placeInPanel(
+    work: HTMLCanvasElement,
+    cut: { x: number; y: number; width: number; height: number },
+    panel: Panel,
+    width: number,
+    height: number,
+): HTMLCanvasElement | null {
+    const bounds = polygonBounds(flattenPath(panel.outline));
+
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
+        return null;
+    }
+
+    const tile = document.createElement('canvas');
+    tile.width = Math.round(width);
+    tile.height = Math.round(height);
+    const context = tile.getContext('2d', { willReadFrequently: true });
+
+    if (!context) {
+        return null;
+    }
+
+    const left = Math.round((bounds.x / panel.widthMm) * tile.width);
+    const top = Math.round((bounds.y / panel.heightMm) * tile.height);
+    const boxWidth = Math.max(
+        1,
+        Math.round((bounds.width / panel.widthMm) * tile.width),
+    );
+    const boxHeight = Math.max(
+        1,
+        Math.round((bounds.height / panel.heightMm) * tile.height),
+    );
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(
+        work,
+        cut.x,
+        cut.y,
+        cut.width,
+        cut.height,
+        left,
+        top,
+        boxWidth,
+        boxHeight,
+    );
+
+    const frame = context.getImageData(0, 0, tile.width, tile.height);
+    const drawn = new Uint8Array(tile.width * tile.height);
+
+    for (
+        let row = top;
+        row < Math.min(tile.height, top + boxHeight);
+        row += 1
+    ) {
+        drawn.fill(
+            1,
+            row * tile.width + left,
+            row * tile.width + Math.min(tile.width, left + boxWidth),
+        );
+    }
+
+    extendFromCut(frame.data, drawn, tile.width, tile.height);
+    context.putImageData(frame, 0, 0);
+
+    return tile;
 }
 
 /** The box around everything inside the cut line. A sleeve is stretched to fill its tile from this box. */
