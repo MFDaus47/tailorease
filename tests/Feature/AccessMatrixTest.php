@@ -99,6 +99,7 @@ function accessRows(): array
         'orders.files' => ['get', 'orders.files', fn ($w) => ['order' => $w['order']->id, 'key' => 'preview'], [], 'no', 'ok', 'no', 'ok'],
         'designs.files' => ['get', 'designs.files', fn ($w) => ['design' => $w['design']->id, 'key' => 'preview'], [], 'no', 'ok', 'no', 'ok'],
         'designs.previews' => ['get', 'designs.previews', fn () => ['name' => '00000000-0000-0000-0000-000000000000.png'], [], 'no', 'no', 'no', 'no'],
+        'designs.images' => ['get', 'designs.images', fn () => ['name' => '00000000-0000-0000-0000-000000000000.png'], [], 'no', 'no', 'no', 'no'],
         'payments.receipt' => ['get', 'payments.receipt', fn ($w) => ['payment' => $w['payment']->id], [], 'no', 'ok', 'no', 'ok'],
         'payments.receipt-pdf' => ['get', 'payments.receipt-pdf', fn ($w) => ['payment' => Payment::factory()->balance()->create(['order_id' => (string) $w['order']->id])->id], [], 'no', 'ok', 'no', 'ok'],
         'orders.messages.store' => ['post', 'orders.messages.store', $order, ['body' => 'Hello'], 'no', 'ok', 'no', 'ok'],
@@ -150,9 +151,9 @@ test('every route obeys the access matrix', function (string $name, string $who,
     $world = accessWorld();
     [$method, $route, $parameters, $data] = accessRows()[$name];
 
-    if ($name === 'designs.previews') {
+    if (in_array($name, ['designs.previews', 'designs.images'], true)) {
         $uuid = fake()->uuid();
-        Storage::disk('local')->put('designs/previews/'.$world['a']->id.'/'.$uuid.'.png', 'image');
+        Storage::disk('local')->put('designs/'.($name === 'designs.images' ? 'images' : 'previews').'/'.$world['a']->id.'/'.$uuid.'.png', 'image');
         $parameters = fn () => ['name' => $uuid.'.png'];
         $expected = $who === 'a' ? 'ok' : 'no';
     }

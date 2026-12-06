@@ -46,7 +46,15 @@ class StoredFile
 
     public static function designUrl(string $designId, string $key, mixed $path): ?string
     {
-        return self::url($path, '/designs/'.$designId.'/files/'.$key);
+        $url = self::url($path, '/designs/'.$designId.'/files/'.$key);
+
+        // A saved design keeps its URL when it is edited, and the browser keeps a picture for five minutes.
+        // Every save stores a new file name, so the name decides whether the browser asks again.
+        if ($url !== null && is_string($path) && ! self::isLegacy($path)) {
+            $url .= '?v='.substr(md5($path), 0, 10);
+        }
+
+        return $url;
     }
 
     private static function url(mixed $path, string $route): ?string

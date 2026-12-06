@@ -42,6 +42,9 @@ class DesignController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'product_type' => ['required', 'string', 'max:50'],
             'shirt_color' => ['required', 'string', 'max:20'],
+            // Sleeve and collar colours when they differ from the body; a part left out wears the body colour.
+            'part_colors' => ['nullable', 'array:sleeves,collar'],
+            'part_colors.*' => ['string', 'regex:/^#[0-9a-fA-F]{6}$/'],
             'elements' => ['required', 'array', 'max:500'],
             'production' => ['nullable', 'array'],
             'preview' => ['required', 'string', 'max:4400000'],
@@ -76,7 +79,8 @@ class DesignController extends Controller
             'name' => $data['name'],
             'product_type' => $data['product_type'],
             'shirt_color' => $data['shirt_color'],
-            'elements' => $data['elements'],
+            'part_colors' => $data['part_colors'] ?? null,
+            'elements' => $this->moveImagesToFiles($data['elements'], (string) ($design?->user_id ?: $userId)),
             'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
             'preview_layout' => ($data['preview_layout'] ?? null) === 'sheet' ? 'sheet' : ($design?->preview_layout ?: 'full'),
@@ -107,6 +111,7 @@ class DesignController extends Controller
             'name' => (string) $design->name,
             'productType' => (string) $design->product_type,
             'shirtColor' => (string) $design->shirt_color,
+            'partColors' => (object) ($design->part_colors ?? []),
             'elements' => $design->elements ?? [],
             'production' => $design->production ?? null,
             'preview' => (string) StoredFile::designUrl((string) $design->id, 'preview', $design->preview_path),
@@ -130,6 +135,39 @@ class DesignController extends Controller
         Gate::authorize('view', $design);
 
         return $design;
+    }
+
+    /**
+     * A picture placed in the studio arrives as a long data: string. Keeping it inside the design would
+     * grow the record with every picture (MongoDB stops at 16 MB), so each one becomes a private file
+     * and the element keeps only its address. Pictures that already have an address are left alone.
+     *
+     * @param  array<int, mixed>  $elements
+     * @return array<int, mixed>
+     */
+    private function moveImagesToFiles(array $elements, string $ownerId): array
+    {
+        $extensions = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
+        foreach ($elements as $index => $element) {
+            $src = is_array($element) && ($element['type'] ?? null) === 'image' ? ($element['src'] ?? null) : null;
+
+            if (! is_string($src) || ! preg_match('#^data:image/(?:png|jpe?g|webp|gif);base64,#', $src)) {
+                continue;
+            }
+
+            $raw = base64_decode(substr($src, (int) strpos($src, ',') + 1), true);
+            $info = $raw === false ? false : @getimagesizefromstring($raw);
+
+            if ($raw === false || strlen($raw) > 25 * 1024 * 1024 || $info === false || ! isset($extensions[$info['mime']])) {
+                throw ValidationException::withMessages(['elements' => 'A picture in the design is not a PNG, JPEG, WebP or GIF under 25 MB.']);
+            }
+
+            $path = StoredFile::put('designs/images/'.$ownerId, $extensions[$info['mime']], $raw);
+            $elements[$index]['src'] = '/designs/images/'.basename($path);
+        }
+
+        return $elements;
     }
 
     private function storePreview(string $dataUrl): string

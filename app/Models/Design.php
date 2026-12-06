@@ -13,6 +13,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string $name
  * @property string $product_type
  * @property string $shirt_color
+ * @property array{sleeves?: string, collar?: string}|null $part_colors
  * @property array<int, mixed>|null $elements
  * @property array<string, mixed>|null $production
  * @property string|null $preview_path
@@ -30,6 +31,7 @@ class Design extends Model
         'name',
         'product_type',
         'shirt_color',
+        'part_colors',
         'elements',
         'production',
         'preview_path',

@@ -134,7 +134,33 @@ test('a saved design keeps its files private and opens only for its owner or a t
     $this->actingAs(User::factory()->create())->get(route('designs.files', [$design, 'preview']))->assertNotFound();
 
     $this->actingAs($owner)->get(route('designerPage', ['design' => (string) $design->id]))
-        ->assertInertia(fn ($page) => $page->where('design.preview', '/designs/'.$design->id.'/files/preview'));
+        ->assertInertia(fn ($page) => $page->where('design.preview', '/designs/'.$design->id.'/files/preview?v='.substr(md5($design->preview_path), 0, 10)));
+});
+
+test('editing a design gives its picture a new address so the old one is not shown from cache', function () {
+    $owner = User::factory()->create();
+    $save = fn (array $extra = []) => $this->actingAs($owner)->post(route('designs.store'), $extra + [
+        'name' => 'Tee', 'product_type' => 'tee', 'shirt_color' => '#ffffff',
+        'elements' => [['type' => 'text']],
+        'preview' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    ])->assertSessionHasNoErrors();
+    $address = function () use ($owner): string {
+        $seen = '';
+        $this->actingAs($owner)->get(route('designerPage', ['design' => (string) Design::query()->firstOrFail()->id]))
+            ->assertInertia(function ($page) use (&$seen) {
+                $seen = $page->toArray()['props']['design']['preview'];
+            });
+
+        return $seen;
+    };
+
+    $save();
+    $first = $address();
+
+    $save(['id' => (string) Design::query()->firstOrFail()->id]);
+
+    expect(Design::query()->count())->toBe(1)
+        ->and($address())->not->toBe($first);
 });
 
 test('a vector preview is private to the person who asked for it', function () {

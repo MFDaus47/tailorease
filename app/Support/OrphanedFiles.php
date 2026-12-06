@@ -80,9 +80,18 @@ class OrphanedFiles
             }
         }
 
-        foreach (Design::query()->select(['preview_path', 'print_path'])->cursor() as $design) {
+        foreach (Design::query()->select(['user_id', 'preview_path', 'print_path', 'elements'])->cursor() as $design) {
             $add($design->preview_path);
             $add($design->print_path);
+
+            // A picture in the studio is kept under its owner's folder and named in the element.
+            foreach ((array) $design->elements as $element) {
+                $src = is_array($element) ? ($element['src'] ?? null) : null;
+
+                if (is_string($src) && str_starts_with($src, '/designs/images/')) {
+                    $add('designs/images/'.$design->user_id.'/'.basename($src));
+                }
+            }
         }
 
         return $set;

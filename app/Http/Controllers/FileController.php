@@ -71,6 +71,12 @@ class FileController extends Controller
         return $this->send('designs/previews/'.$request->user()->id.'/'.$name);
     }
 
+    /** A picture placed in the studio. Kept under its owner's folder, so only the owner can ask for it. */
+    public function designImage(Request $request, string $name): StreamedResponse
+    {
+        return $this->send('designs/images/'.$request->user()->id.'/'.$name);
+    }
+
     private function send(mixed $path): StreamedResponse
     {
         abort_unless(
