@@ -75,7 +75,7 @@ export default function RejectOrderDialog({
                     onChange={(event) => setNotes(event.target.value)}
                     placeholder="Additional notes"
                     rows={3}
-                    className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm focus:outline-none"
+                    className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:outline-none"
                 />
                 <div className="flex gap-3">
                     <button
@@ -89,7 +89,7 @@ export default function RejectOrderDialog({
                         type="button"
                         disabled={!reason || busy}
                         onClick={() => onConfirm(reason, notes.trim())}
-                        className="flex-1 rounded-lg bg-red-600 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+                        className="min-h-11 flex-1 rounded-md bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-40"
                     >
                         Confirm rejection
                     </button>

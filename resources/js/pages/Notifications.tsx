@@ -29,24 +29,26 @@ export default function Notifications({
         : (page.props.notifications ?? []);
 
     return (
-        <div className="space-y-5">
-            <div className="flex items-center justify-between">
+        <div className="space-y-8">
+            <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">
+                    <h1 className="font-display text-[clamp(2.6rem,6vw,4.6rem)] leading-[1] font-bold tracking-tight">
                         Notifications
                     </h1>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                        {page.props.unreadNotifications} unread
+                    <p className="mt-4 text-lg text-muted-foreground">
+                        {page.props.unreadNotifications === 0
+                            ? 'You are up to date.'
+                            : `${page.props.unreadNotifications} unread`}
                     </p>
                 </div>
                 <button
                     onClick={() => router.post('/notifications/read-all')}
-                    className="text-xs font-medium text-indigo-600"
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
                 >
                     Mark all read
                 </button>
             </div>
-            <div className="divide-y divide-border rounded-lg border border-border bg-card">
+            <div className="divide-line/40 border-line/40 divide-y divide-dashed overflow-hidden rounded-3xl border bg-card">
                 {items.length === 0 && (
                     <p className="px-5 py-6 text-sm text-muted-foreground">
                         No notifications yet.
@@ -58,7 +60,7 @@ export default function Notifications({
                         onClick={() =>
                             router.post(`/notifications/${item.id}/read`)
                         }
-                        className={`flex w-full items-start gap-4 px-5 py-4 text-left hover:bg-muted/30 ${!item.read ? 'bg-indigo-50/40' : ''}`}
+                        className={`flex w-full items-start gap-4 px-5 py-4 text-left hover:bg-muted/30 ${!item.read ? 'bg-you-bg/50' : ''}`}
                     >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground">
                             {item.type === 'payment' ? (

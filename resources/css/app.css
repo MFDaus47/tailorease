@@ -7,11 +7,164 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme {
+@theme inline {
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+    --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+    /* No monospace face in Atelier Night: order numbers and money use Instrument Sans with tabular figures. */
+    --font-mono: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --color-you: var(--you);
+    --color-you-bg: var(--you-bg);
+    --color-shop: var(--shop);
+    --color-shop-bg: var(--shop-bg);
+    --color-done: var(--done);
+    --color-done-bg: var(--done-bg);
+    --color-late: var(--late);
+    --color-late-bg: var(--late-bg);
+    --color-sidebar-muted: var(--sidebar-muted);
+    --color-brass: var(--brass);
+    --color-thread: var(--thread);
+    --color-sage: var(--sage);
+    --color-raised: var(--raised);
+    --color-stage: var(--stage);
+    --color-band: var(--band);
+    --color-band-foreground: var(--band-foreground);
+    --color-chalk: var(--chalk);
+
+    /*
+     * Legacy palette remap: pages not yet rebuilt still say indigo-600 or gray-500. These
+     * follow the Job Ticket tokens in both themes. Delete as the last page moves to tokens.
+     */
+    --color-indigo-50: var(--muted);
+    --color-indigo-100: var(--secondary);
+    --color-indigo-200: var(--border);
+    --color-indigo-300: var(--input);
+    --color-indigo-400: var(--solid);
+    --color-indigo-500: var(--solid);
+    --color-indigo-600: var(--solid);
+    --color-indigo-700: var(--solid);
+    --color-indigo-800: var(--foreground);
+    --color-indigo-900: var(--foreground);
+    --color-gray-50: var(--muted);
+    --color-gray-100: var(--secondary);
+    --color-gray-200: var(--border);
+    --color-gray-300: var(--border);
+    --color-gray-400: var(--muted-foreground);
+    --color-gray-500: var(--muted-foreground);
+    --color-gray-600: var(--muted-foreground);
+    --color-gray-700: var(--foreground);
+    --color-gray-800: var(--foreground);
+    --color-gray-900: var(--foreground);
+    --color-slate-50: var(--muted);
+    --color-slate-100: var(--secondary);
+    --color-slate-200: var(--border);
+    --color-slate-300: var(--border);
+    --color-slate-400: var(--muted-foreground);
+    --color-slate-500: var(--muted-foreground);
+    --color-slate-600: var(--muted-foreground);
+    --color-slate-700: var(--foreground);
+    --color-slate-800: var(--foreground);
+    --color-slate-900: var(--foreground);
+    --color-zinc-100: var(--secondary);
+    --color-zinc-300: var(--border);
+    --color-zinc-400: var(--muted-foreground);
+    --color-zinc-500: var(--muted-foreground);
+    --color-zinc-600: var(--muted-foreground);
+
+    /* Status colours follow the waiting-on tokens, so chips read in both themes. */
+    --color-amber-50: var(--you-bg);
+    --color-amber-100: var(--you-bg);
+    --color-amber-200: var(--border);
+    --color-amber-300: var(--border);
+    --color-amber-400: var(--you);
+    --color-amber-500: var(--you);
+    --color-amber-600: var(--you);
+    --color-amber-700: var(--you);
+    --color-amber-800: var(--you);
+    --color-amber-900: var(--you);
+    --color-yellow-50: var(--you-bg);
+    --color-yellow-100: var(--you-bg);
+    --color-yellow-200: var(--border);
+    --color-yellow-300: var(--border);
+    --color-yellow-400: var(--you);
+    --color-yellow-500: var(--you);
+    --color-yellow-600: var(--you);
+    --color-yellow-700: var(--you);
+    --color-yellow-800: var(--you);
+    --color-yellow-900: var(--you);
+    --color-orange-50: var(--you-bg);
+    --color-orange-100: var(--you-bg);
+    --color-orange-200: var(--border);
+    --color-orange-300: var(--border);
+    --color-orange-400: var(--you);
+    --color-orange-500: var(--you);
+    --color-orange-600: var(--you);
+    --color-orange-700: var(--you);
+    --color-orange-800: var(--you);
+    --color-orange-900: var(--you);
+    --color-emerald-50: var(--done-bg);
+    --color-emerald-100: var(--done-bg);
+    --color-emerald-200: var(--border);
+    --color-emerald-300: var(--border);
+    --color-emerald-400: var(--done);
+    --color-emerald-500: var(--done);
+    --color-emerald-600: var(--done);
+    --color-emerald-700: var(--done);
+    --color-emerald-800: var(--done);
+    --color-emerald-900: var(--done);
+    --color-green-50: var(--done-bg);
+    --color-green-100: var(--done-bg);
+    --color-green-200: var(--border);
+    --color-green-300: var(--border);
+    --color-green-400: var(--done);
+    --color-green-500: var(--done);
+    --color-green-600: var(--done);
+    --color-green-700: var(--done);
+    --color-green-800: var(--done);
+    --color-green-900: var(--done);
+    --color-red-50: var(--late-bg);
+    --color-red-100: var(--late-bg);
+    --color-red-200: var(--border);
+    --color-red-300: var(--border);
+    --color-red-400: var(--late);
+    --color-red-500: var(--late);
+    --color-red-600: var(--late);
+    --color-red-700: var(--late);
+    --color-red-800: var(--late);
+    --color-red-900: var(--late);
+    --color-rose-50: var(--late-bg);
+    --color-rose-100: var(--late-bg);
+    --color-rose-200: var(--border);
+    --color-rose-300: var(--border);
+    --color-rose-400: var(--late);
+    --color-rose-500: var(--late);
+    --color-rose-600: var(--late);
+    --color-rose-700: var(--late);
+    --color-rose-800: var(--late);
+    --color-rose-900: var(--late);
+    --color-blue-50: var(--shop-bg);
+    --color-blue-100: var(--shop-bg);
+    --color-blue-200: var(--border);
+    --color-blue-300: var(--border);
+    --color-blue-400: var(--shop);
+    --color-blue-500: var(--shop);
+    --color-blue-600: var(--shop);
+    --color-blue-700: var(--shop);
+    --color-blue-800: var(--shop);
+    --color-blue-900: var(--shop);
+    --color-sky-50: var(--shop-bg);
+    --color-sky-100: var(--shop-bg);
+    --color-sky-200: var(--border);
+    --color-sky-300: var(--border);
+    --color-sky-400: var(--shop);
+    --color-sky-500: var(--shop);
+    --color-sky-600: var(--shop);
+    --color-sky-700: var(--shop);
+    --color-sky-800: var(--shop);
+    --color-sky-900: var(--shop);
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -62,74 +215,159 @@
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.205 0 0);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --destructive-foreground: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.87 0 0);
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-    --chart-3: oklch(0.398 0.07 227.392);
-    --chart-4: oklch(0.828 0.189 84.429);
-    --chart-5: oklch(0.769 0.188 70.08);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.205 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.87 0 0);
+    /* Atelier Night, daylight. Paper, indigo ink, brass. Contrast ratios are in docs/REDESIGN_PLAN.md. */
+    --background: #e2d9c0;
+    --foreground: #0e1525;
+    --card: #fffef9;
+    --card-foreground: #0e1525;
+    --popover: #fffef9;
+    --popover-foreground: #0e1525;
+    --primary: #14224a;
+    --primary-foreground: #fbf7ec;
+    --secondary: #d2c8aa;
+    --secondary-foreground: #0e1525;
+    --muted: #d2c8aa;
+    --muted-foreground: #2c354a;
+    --accent: #d2c8aa;
+    --accent-foreground: #0e1525;
+    --destructive: #a8261b;
+    --destructive-foreground: #ffffff;
+    --border: #9a8f73;
+    --input: #4b546c;
+    --ring: #14224a;
+    --chart-1: #1f3157;
+    --chart-2: #8a6414;
+    --chart-3: #a8261b;
+    --chart-4: #2a5a32;
+    --chart-5: #4a5368;
+    --radius: 0.5rem;
+    --sidebar: #14224a;
+    --sidebar-foreground: #f4f0e4;
+    --sidebar-primary: #e2b95f;
+    --sidebar-primary-foreground: #0f1c37;
+    --sidebar-accent: rgba(239, 235, 223, 0.16);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgba(239, 235, 223, 0.18);
+    --sidebar-ring: #e2b95f;
+    --sidebar-muted: #b9c2d6;
+    --solid: #14224a;
+
+    /* Surfaces step up in tone: page, then well (muted), then card, so panels never melt into the page. */
+    --stage: #14224a;
+    --strip: #a8741a;
+    --band-foreground: #f6f1e3;
+    --band: #14224a;
+    --field: #fffefb;
+    --lift:
+        0 1px 2px rgba(40, 30, 10, 0.16),
+        0 8px 18px -10px rgba(40, 30, 10, 0.34);
+
+    /* Atelier Night's own names. */
+    --raised: #fffef9;
+    --chalk: #0e1525;
+    --brass: #7a5510;
+    --thread: #a8261b;
+    --sage: #24512c;
+    --line: rgba(14, 21, 37, 0.6);
+    --faint: rgba(14, 21, 37, 0.14);
+    --shade: 40, 30, 10;
+    --spot: radial-gradient(
+        ellipse 75% 60% at 50% 18%,
+        rgba(255, 255, 255, 0.55),
+        transparent 72%
+    );
+    --twill: repeating-linear-gradient(
+        115deg,
+        rgba(31, 49, 87, 0.035) 0 1px,
+        transparent 1px 3px
+    );
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .13 0 0 0 0 .2 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+
+    /* Who an order is waiting on. Always shown with words, never colour alone. */
+    --you: #573500;
+    --you-bg: #f0c960;
+    --shop: #14224a;
+    --shop-bg: #bccaea;
+    --done: #17441f;
+    --done-bg: #b4d8ac;
+    --late: #85180f;
+    --late-bg: #f2b4ab;
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.145 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.145 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.985 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
-    --border: oklch(0.269 0 0);
-    --input: oklch(0.269 0 0);
-    --ring: oklch(0.439 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-    --chart-3: oklch(0.769 0.188 70.08);
-    --chart-4: oklch(0.627 0.265 303.9);
-    --chart-5: oklch(0.645 0.246 16.439);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.985 0 0);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(0.269 0 0);
-    --sidebar-ring: oklch(0.439 0 0);
+    /* Atelier Night: indigo cloth under a lamp, chalk, brass, red thread. */
+    --background: #091325;
+    --foreground: #fdfaf2;
+    --card: #2a4578;
+    --card-foreground: #fdfaf2;
+    --popover: #36559a;
+    --popover-foreground: #fdfaf2;
+    --primary: #e8be5f;
+    --primary-foreground: #091325;
+    --secondary: #36559a;
+    --secondary-foreground: #fdfaf2;
+    --muted: #0f1d3a;
+    --muted-foreground: #dde3ee;
+    --accent: #36559a;
+    --accent-foreground: #fdfaf2;
+    --destructive: #f4948a;
+    --destructive-foreground: #0f1c37;
+    --border: rgba(239, 235, 223, 0.42);
+    --input: #a7b3cc;
+    --ring: #e8be5f;
+    --chart-1: #e2b95f;
+    --chart-2: #8fb0e0;
+    --chart-3: #f4948a;
+    --chart-4: #a9dcb3;
+    --chart-5: #b5bccb;
+    --sidebar: #03070f;
+    --sidebar-foreground: #efebdf;
+    --sidebar-primary: #e2b95f;
+    --sidebar-primary-foreground: #0f1c37;
+    --sidebar-accent: rgba(239, 235, 223, 0.16);
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: rgba(239, 235, 223, 0.18);
+    --sidebar-ring: #e2b95f;
+    --sidebar-muted: #aeb8cf;
+    --solid: #4a76c0;
+
+    --stage: #223f76;
+    --strip: #e8be5f;
+    --band-foreground: #e8be5f;
+    --band: #03070f;
+    --field: #070f1f;
+    --lift:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 10px 22px -10px rgba(0, 0, 0, 0.7);
+
+    --raised: #2a4578;
+    --chalk: #fdfaf2;
+    --brass: #e8be5f;
+    --thread: #ffb1a6;
+    --sage: #a9dcb3;
+    --line: rgba(239, 235, 223, 0.55);
+    --faint: rgba(239, 235, 223, 0.16);
+    --shade: 4, 9, 22;
+    --spot: radial-gradient(
+        ellipse 75% 60% at 50% 18%,
+        rgba(255, 224, 168, 0.24),
+        transparent 72%
+    );
+    --twill: repeating-linear-gradient(
+        115deg,
+        rgba(255, 255, 255, 0.03) 0 1px,
+        transparent 1px 3px
+    );
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+
+    --you: #f4d68e;
+    --you-bg: #2e2307;
+    --shop: #cddbf6;
+    --shop-bg: #0e2150;
+    --done: #b4e3bc;
+    --done-bg: #0b2d1f;
+    --late: #ffb1a6;
+    --late-bg: #3a1020;
 }
 
 @layer base {
@@ -139,5 +377,218 @@
 
     body {
         @apply bg-background text-foreground;
+        background-image: var(--grain), var(--twill);
+    }
+
+    h1,
+    h2,
+    h3 {
+        font-family: var(--font-display);
+        font-weight: 700;
+        letter-spacing: -0.015em;
+    }
+
+    /* "font-mono" keeps meaning "figures that line up": same face as the text, tabular digits. */
+    .font-mono {
+        font-variant-numeric: tabular-nums;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+
+    /* A field is a well: darker than the card it sits in at night, white on the page by day. */
+    input:not(
+        [type='checkbox'],
+        [type='radio'],
+        [type='range'],
+        [type='file'],
+        [type='color']
+    ),
+    select,
+    textarea {
+        background-color: var(--field);
+    }
+}
+
+@layer components {
+    /* Panels stand off the page by their edge and a soft shadow, not by tone alone. */
+    .bg-card.border {
+        box-shadow: var(--lift);
+    }
+
+    /* The shop's brass thread runs along the top of a card. */
+    [data-slot='card'] {
+        box-shadow:
+            inset 0 3px 0 var(--strip),
+            var(--lift);
+    }
+}
+
+/*
+ * Unlayered on purpose: a table header is a solid band whatever classes the page gave its cells,
+ * so the structure of a list reads before any of its words do.
+ */
+thead tr,
+thead th {
+    background-color: var(--band);
+    color: var(--band-foreground);
+}
+
+body {
+    font-weight: 500;
+}
+
+/* The title of a working page: big enough to be the first thing read. */
+@utility page-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 2.6vw, 2.4rem);
+    line-height: 1.05;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+    text-wrap: balance;
+}
+
+/*
+ * Atelier Night textures and motion. Everything below respects prefers-reduced-motion:
+ * animations are switched off and the finished state is shown straight away.
+ */
+@utility texture-twill {
+    background-image: var(--twill);
+}
+
+/* A lamp over the garment: warm in the dark theme, soft white in daylight. */
+@utility texture-lamp {
+    background-image: var(--spot), var(--twill);
+}
+
+/* A pinked, zigzag bottom edge, like a cut cloth swatch. */
+@utility edge-pinked {
+    -webkit-mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+        )
+        50% / 14px 100%;
+    mask: conic-gradient(
+            from -45deg at bottom,
+            #0000,
+            #000 1deg 89deg,
+            #0000 90deg
+        )
+        50% / 14px 100%;
+}
+
+/* Fabric weave for a swatch strip. The colour comes from the element's background-color. */
+@utility texture-weave {
+    background-image:
+        repeating-linear-gradient(
+            45deg,
+            rgba(255, 255, 255, 0.09) 0 1px,
+            transparent 1px 3px
+        ),
+        repeating-linear-gradient(
+            -45deg,
+            rgba(0, 0, 0, 0.12) 0 1px,
+            transparent 1px 3px
+        );
+}
+
+/* Dashed brass line under a key figure, like a row of stitches. */
+@utility stitch-line {
+    border-top: 3px dashed var(--brass);
+}
+
+@keyframes te-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+@keyframes te-sew {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes te-draw {
+    from {
+        stroke-dashoffset: var(--len, 26);
+    }
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+@keyframes te-lamp {
+    from {
+        opacity: 0.2;
+    }
+}
+
+@keyframes te-swing {
+    0% {
+        opacity: 0;
+        transform: rotate(5deg) translateY(-24px);
+    }
+    30% {
+        opacity: 1;
+    }
+    62% {
+        transform: rotate(-1.6deg);
+    }
+    82% {
+        transform: rotate(0.6deg);
+    }
+}
+
+@keyframes te-off {
+    to {
+        opacity: 0;
+        transform: translateY(40px) rotate(-4deg) scale(0.92);
+    }
+}
+
+/* Staggered entrance: set --i (0, 1, 2 ...) on each item. */
+@utility motion-rise {
+    animation: te-rise 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+    animation-delay: calc(var(--i, 0) * 80ms + 100ms);
+}
+
+/* The lamp comes up over the garment once, when the page opens. */
+@utility motion-lamp {
+    animation: te-lamp 1.4s ease-out both;
+}
+
+/* Something hangs, swings once and settles. */
+@utility motion-swing {
+    transform-origin: 50% 0;
+    animation: te-swing 0.95s cubic-bezier(0.3, 0.6, 0.4, 1) both;
+}
+
+/* A decided card drops away. */
+@utility motion-off {
+    animation: te-off 0.8s cubic-bezier(0.5, 0, 0.7, 0.2) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        animation-delay: 0ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    /* Drawn lines show finished instead of drawing in. */
+    .te-draw,
+    .te-sew {
+        stroke-dashoffset: 0 !important;
     }
 }

@@ -12,7 +12,7 @@ export default function ErrorPage({ status, title, message }: ErrorProps) {
         <>
             <Head title={title} />
             <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-                <p className="text-6xl font-bold text-indigo-600">{status}</p>
+                <p className="text-6xl font-bold text-primary">{status}</p>
                 <h1 className="mt-4 text-2xl font-semibold text-foreground">
                     {title}
                 </h1>
@@ -28,7 +28,7 @@ export default function ErrorPage({ status, title, message }: ErrorProps) {
                     </button>
                     <a
                         href="/dashboard"
-                        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-indigo-700"
+                        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                     >
                         {status === 419
                             ? 'Sign in again'

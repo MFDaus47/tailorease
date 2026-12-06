@@ -46,7 +46,7 @@ export default function PasskeyItem({ passkey, onDelete }: Props) {
                         Added {passkey.created_at_diff}
                         {passkey.last_used_at_diff && (
                             <>
-                                <span className="mx-1 text-muted-foreground/50">
+                                <span className="mx-1 text-muted-foreground">
                                     /
                                 </span>
                                 Last used {passkey.last_used_at_diff}

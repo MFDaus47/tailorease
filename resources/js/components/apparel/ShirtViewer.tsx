@@ -40,13 +40,13 @@ export default function ShirtViewer({
             <div className="absolute top-4 right-4 z-10 flex gap-2">
                 <button
                     onClick={() => setView('front')}
-                    className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-slate-50"
+                    className="rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
                 >
                     Front
                 </button>
                 <button
                     onClick={() => setView('back')}
-                    className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium shadow-sm transition-colors hover:bg-slate-50"
+                    className="rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
                 >
                     Back
                 </button>

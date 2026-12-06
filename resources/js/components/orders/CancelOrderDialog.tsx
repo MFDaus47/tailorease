@@ -63,7 +63,7 @@ export default function CancelOrderDialog({
                     placeholder="Why is this order being cancelled?"
                     maxLength={255}
                     rows={3}
-                    className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm focus:outline-none"
+                    className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:outline-none"
                 />
                 {needsSettlement && (
                     <div className="space-y-2">
@@ -79,14 +79,14 @@ export default function CancelOrderDialog({
                         ).map(([value, label]) => (
                             <label
                                 key={value}
-                                className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${settlement === value ? 'border-red-400 bg-red-50' : 'border-border'}`}
+                                className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${settlement === value ? 'border-destructive bg-destructive/10' : 'border-border'}`}
                             >
                                 <input
                                     type="radio"
                                     name="cancel-settlement"
                                     checked={settlement === value}
                                     onChange={() => setSettlement(value)}
-                                    className="accent-red-500"
+                                    className="accent-[var(--destructive)]"
                                 />
                                 <span className="text-sm text-foreground">
                                     {label}
@@ -95,7 +95,7 @@ export default function CancelOrderDialog({
                         ))}
                     </div>
                 )}
-                {error && <p className="text-sm text-red-600">{error}</p>}
+                {error && <p className="text-sm text-destructive">{error}</p>}
                 <div className="flex gap-3">
                     <button
                         type="button"
@@ -108,9 +108,9 @@ export default function CancelOrderDialog({
                         type="button"
                         disabled={!ready || busy}
                         onClick={() => onConfirm(reason.trim(), settlement)}
-                        className="flex-1 rounded-lg bg-red-600 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+                        className="min-h-11 flex-1 rounded-md bg-destructive text-sm font-semibold text-destructive-foreground hover:opacity-90 disabled:opacity-40"
                     >
-                        Cancel order
+                        Yes, cancel order
                     </button>
                 </div>
             </DialogContent>

@@ -14,6 +14,8 @@ createInertiaApp({
         switch (true) {
             case name === 'welcome':
             case name === 'error':
+            case name === 'privacy':
+            case name === 'DesignerPage':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
@@ -33,7 +35,7 @@ createInertiaApp({
         );
     },
     progress: {
-        color: '#4B5563',
+        color: '#d9ae55',
     },
 });
 
