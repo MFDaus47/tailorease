@@ -146,7 +146,7 @@ function SizeStepper({
                         ),
                     );
                 }}
-                className={`h-11 w-14 rounded-md border border-input bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-indigo-400 focus:bg-card focus:ring-2 focus:ring-indigo-100 focus:outline-none ${active ? 'text-primary' : 'text-foreground'}`}
+                className={`h-11 w-14 rounded-md border border-input bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-indigo-400 focus:bg-card focus:ring-2 focus:ring-ring/20 focus:outline-none ${active ? 'text-primary' : 'text-foreground'}`}
             />
             <button
                 type="button"
@@ -254,7 +254,7 @@ function ProductPickerModal({
                         onChange={(e) => setSearch(e.target.value)}
                         aria-label="Search products"
                         placeholder="Search products"
-                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
                         autoFocus
                     />
                 </div>
@@ -281,7 +281,7 @@ function ProductPickerModal({
                                 className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all ${
                                     alreadyAdded
                                         ? 'cursor-not-allowed border-indigo-200 bg-indigo-50/50 opacity-60'
-                                        : 'border-border hover:border-indigo-300 hover:bg-muted/30 active:scale-[0.99]'
+                                        : 'border-border hover:border-ring hover:bg-muted/30 active:scale-[0.99]'
                                 }`}
                             >
                                 <img
@@ -1327,10 +1327,7 @@ export default function OrderForm({
                 <p className="text-sm text-muted-foreground">
                     No products are available to order yet.
                 </p>
-                <button
-                    onClick={goToCatalog}
-                    className="rounded-lg border border-border px-4 py-2 text-sm"
-                >
+                <button onClick={goToCatalog} className="btn-secondary">
                     Back to catalog
                 </button>
             </div>
@@ -1435,7 +1432,7 @@ export default function OrderForm({
                             }
                             aria-label="Order name"
                             placeholder="Friday team jerseys"
-                            className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:border-indigo-300 focus:outline-none"
+                            className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:border-ring focus:outline-none"
                         />
                     </Card>
 
@@ -1557,7 +1554,7 @@ export default function OrderForm({
                                         name="fulfilment"
                                         checked={fulfilment === value}
                                         onChange={() => setFulfilment(value)}
-                                        className="accent-indigo-600"
+                                        className="accent-primary"
                                     />
                                     {label}
                                 </label>
@@ -1668,7 +1665,7 @@ export default function OrderForm({
                                         handleFile(e.dataTransfer.files[0]);
                                     }}
                                     onClick={() => fileRef.current?.click()}
-                                    className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-indigo-300 hover:bg-muted/30'}`}
+                                    className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-ring hover:bg-muted/30'}`}
                                 >
                                     <input
                                         ref={fileRef}
@@ -1838,7 +1835,7 @@ export default function OrderForm({
                                 type="button"
                                 aria-expanded={showPreview}
                                 onClick={() => setShowPreview((v) => !v)}
-                                className="min-h-11 w-full rounded-md border border-input px-4 text-sm font-semibold"
+                                className="btn-secondary w-full"
                             >
                                 {showPreview
                                     ? 'Hide the shirt preview'
@@ -1876,7 +1873,7 @@ export default function OrderForm({
                             aria-label="Notes for the tailor"
                             placeholder="e.g. Print on left chest only, Pantone 286 C for the logo, 100% cotton preferred..."
                             rows={4}
-                            className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm transition-all placeholder:text-muted-foreground focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                            className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm transition-all placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
                         />
                     </Card>
                 </div>

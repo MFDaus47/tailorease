@@ -34,6 +34,8 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $cancelled_by
  * @property int|null $refund_due_sen
  * @property int|null $forfeited_sen
+ * @property Carbon|null $refunded_at
+ * @property string|null $refunded_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $product_id
@@ -117,6 +119,7 @@ class Order extends Model
         'delivery_fee_sen' => 'integer',
         'refund_due_sen' => 'integer',
         'forfeited_sen' => 'integer',
+        'refunded_at' => 'datetime',
     ];
 
     protected static function booted(): void

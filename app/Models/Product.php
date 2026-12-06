@@ -19,6 +19,10 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property float $deposit_rate
  * @property bool $available
  * @property float $rating
+ * @property string|null $fabric
+ * @property string|null $colours
+ * @property string|null $lead_time
+ * @property string|null $minimum_order
  * @property CarbonInterface|null $archived_at
  * @property mixed $sizes
  */
@@ -37,6 +41,10 @@ class Product extends Model
         'deposit_rate',
         'available',
         'rating',
+        'fabric',
+        'colours',
+        'lead_time',
+        'minimum_order',
         'sizes',
     ];
 

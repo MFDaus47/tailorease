@@ -32,6 +32,10 @@ type Products = {
     image: string;
     rating: number;
     sizes?: ProductSize[];
+    fabric?: string | null;
+    colours?: string | null;
+    leadTime?: string | null;
+    minimumOrder?: string | null;
 };
 
 type StickerRow = {
@@ -57,6 +61,10 @@ type ProductFormData = {
     rating: number;
     orders: number;
     sizes: SizeRow[];
+    fabric: string;
+    colours: string;
+    leadTime: string;
+    minimumOrder: string;
 };
 
 const DEFAULT_SIZES: SizeRow[] = [
@@ -79,6 +87,10 @@ const emptyForm: ProductFormData = {
     rating: 0,
     orders: 0,
     sizes: DEFAULT_SIZES,
+    fabric: '',
+    colours: '',
+    leadTime: '',
+    minimumOrder: '',
 };
 
 export default function ManageCatalog() {
@@ -149,6 +161,10 @@ export default function ManageCatalog() {
             image: prod.image,
             rating: prod.rating,
             orders: 0,
+            fabric: prod.fabric ?? '',
+            colours: prod.colours ?? '',
+            leadTime: prod.leadTime ?? '',
+            minimumOrder: prod.minimumOrder ?? '',
             sizes: prod.sizes?.length
                 ? prod.sizes.map((size) => ({
                       code: size.code,
@@ -178,6 +194,10 @@ export default function ManageCatalog() {
             available: form.available,
             rating: form.rating || 0,
             sizes: form.sizes,
+            fabric: form.fabric,
+            colours: form.colours,
+            lead_time: form.leadTime,
+            minimum_order: form.minimumOrder,
             image: imageFile,
         };
 
@@ -271,7 +291,7 @@ export default function ManageCatalog() {
                         onChange={(e) => setSearch(e.target.value)}
                         aria-label="Search products"
                         placeholder="Search products..."
-                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
                     />
                 </div>
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -393,7 +413,7 @@ export default function ManageCatalog() {
                 open={showForm}
                 onOpenChange={(next) => !next && handleCloseForm()}
             >
-                <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-lg">
+                <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-lg [&>*]:min-w-0">
                     <DialogHeader className="border-b border-border p-5">
                         <DialogTitle>
                             {editProd ? 'Edit product' : 'Add a product'}
@@ -455,7 +475,7 @@ export default function ManageCatalog() {
                                         onChange={(e) =>
                                             updateForm(f.field, e.target.value)
                                         }
-                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm text-foreground transition-all focus:border-indigo-300 focus:outline-none"
+                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm text-foreground transition-all focus:border-ring focus:outline-none"
                                     >
                                         {f.options!.map((opt) => (
                                             <option key={opt} value={opt}>
@@ -487,7 +507,7 @@ export default function ManageCatalog() {
                                             )
                                         }
                                         placeholder={f.placeholder}
-                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:outline-none"
+                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-ring focus:outline-none"
                                     />
                                 )}
                             </div>
@@ -507,8 +527,49 @@ export default function ManageCatalog() {
                                 }
                                 placeholder="Product description..."
                                 rows={3}
-                                className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:border-indigo-300 focus:outline-none"
+                                className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:border-ring focus:outline-none"
                             />
+                        </div>
+                        <div className="space-y-3 rounded-lg border border-border p-3">
+                            <p className="text-xs text-muted-foreground">
+                                Shown on the cut&apos;s page. Leave a box empty
+                                and the page says &quot;To be confirmed&quot;.
+                                These never change a price.
+                            </p>
+                            {(
+                                [
+                                    ['fabric', 'Fabric', 'e.g. Cotton'],
+                                    ['colours', 'Colours', 'e.g. Navy, white'],
+                                    [
+                                        'leadTime',
+                                        'Usual lead time',
+                                        'e.g. 2 weeks',
+                                    ],
+                                    [
+                                        'minimumOrder',
+                                        'Minimum order',
+                                        'e.g. 12 pieces',
+                                    ],
+                                ] as const
+                            ).map(([key, label, hint]) => (
+                                <div key={key}>
+                                    <label
+                                        htmlFor={`product-${key}`}
+                                        className="mb-1 block text-xs font-semibold text-foreground"
+                                    >
+                                        {label}
+                                    </label>
+                                    <input
+                                        id={`product-${key}`}
+                                        value={form[key]}
+                                        onChange={(e) =>
+                                            updateForm(key, e.target.value)
+                                        }
+                                        placeholder={hint}
+                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm focus:border-ring focus:outline-none"
+                                    />
+                                </div>
+                            ))}
                         </div>
                         <div>
                             <label className="mb-1 block text-xs font-semibold text-foreground">

@@ -398,6 +398,28 @@
         outline-offset: 2px;
     }
 
+    /* Tailwind 4 no longer gives buttons the pointer, so say it once for everything you can press. */
+    button:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    [role='tab'],
+    [role^='menuitem'],
+    [role='option']:not([aria-disabled='true']),
+    label:has(> input:not(:disabled)),
+    summary,
+    select:not(:disabled),
+    label[for],
+    input[type='checkbox']:not(:disabled),
+    input[type='radio']:not(:disabled),
+    input[type='file']:not(:disabled),
+    input[type='submit']:not(:disabled) {
+        cursor: pointer;
+    }
+
+    button:disabled,
+    [aria-disabled='true'] {
+        cursor: not-allowed;
+    }
+
     /* A field is a well: darker than the card it sits in at night, white on the page by day. */
     input:not(
         [type='checkbox'],
@@ -441,6 +463,11 @@ body {
 }
 
 /* The title of a working page: big enough to be the first thing read. */
+/* A quiet button: a raised card with an edge, so it reads as something to press. */
+@utility btn-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-all hover:-translate-y-px hover:bg-muted hover:shadow active:translate-y-0 disabled:opacity-50;
+}
+
 @utility page-title {
     font-family: var(--font-display);
     font-size: clamp(1.75rem, 2.6vw, 2.4rem);

@@ -65,6 +65,12 @@ test('verifying and rejecting a payment mail the customer', function () {
     expect(sentTo($this->customer))->toBe(2);
 });
 
+test('a cash payment the tailor records mails the customer', function () {
+    $order = Order::factory()->forCustomer($this->customer)->accepted()->create();
+    $this->actingAs($this->tailor)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertSessionHasNoErrors();
+    expect(sentTo($this->customer))->toBe(1);
+});
+
 test('cancelling mails the other side', function () {
     $mine = Order::factory()->forCustomer($this->customer)->create();
     $this->actingAs($this->customer)->post(route('orders.cancel', $mine), ['reason' => 'Changed my mind']);

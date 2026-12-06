@@ -131,7 +131,7 @@ export default function Profile({
                                     defaultChecked={
                                         auth.user.email_notifications !== false
                                     }
-                                    className="mt-1 h-4 w-4 accent-indigo-600"
+                                    className="mt-1 h-4 w-4 accent-primary"
                                 />
                                 <div>
                                     <Label htmlFor="email_notifications">

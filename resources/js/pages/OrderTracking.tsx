@@ -97,6 +97,7 @@ type Order = {
     cancelledBy?: 'customer' | 'tailor' | null;
     refundDue?: number;
     forfeited?: number;
+    refundedAt?: string | null;
     history?: HistoryEntry[];
     hasDesign: boolean;
     items?: OrderItem[] | null;
@@ -261,7 +262,7 @@ export default function OrderTracking() {
     );
 
     usePoll(
-        4000,
+        2000,
         { only: ['messages', 'order', 'payments', 'viewer'] },
         { keepAlive: false },
     );
@@ -592,7 +593,7 @@ export default function OrderTracking() {
                 <div className="flex flex-wrap items-center gap-2">
                     <a
                         href={`/orders/${order.id}/invoice.pdf`}
-                        className="inline-flex min-h-11 items-center rounded-md border border-input px-4 text-sm font-medium hover:bg-muted"
+                        className="btn-secondary"
                     >
                         Download {viewer.documentTitle.toLowerCase()} (PDF)
                     </a>
@@ -600,7 +601,7 @@ export default function OrderTracking() {
                         <button
                             type="button"
                             onClick={recordCash}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium hover:bg-muted"
+                            className="btn-secondary"
                         >
                             <CreditCard size={15} aria-hidden /> Record cash
                             received
@@ -650,14 +651,45 @@ export default function OrderTracking() {
                                         )}
                                         {Number(order.refundDue ?? 0) > 0 && (
                                             <p className="mt-0.5 text-xs text-muted-foreground">
-                                                Refund due:{' '}
+                                                {order.refundedAt
+                                                    ? 'Refunded'
+                                                    : 'Refund due'}
+                                                :{' '}
                                                 {formatRM(
                                                     Number(order.refundDue),
                                                 )}
                                             </p>
                                         )}
+                                                {order.refundedAt
+                                                    ? ` on ${order.refundedAt}`
+                                                    : ''}
                                         {Number(order.forfeited ?? 0) > 0 && (
                                             <p className="mt-0.5 text-xs text-muted-foreground">
+                                        {viewer.role === 'tailor' &&
+                                            Number(order.refundDue ?? 0) > 0 &&
+                                            !order.refundedAt && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (
+                                                            window.confirm(
+                                                                'Mark this refund as paid back? Do this after the money has gone to the customer.',
+                                                            )
+                                                        ) {
+                                                            router.post(
+                                                                `/orders/${encodeURIComponent(order.id)}/refund-paid`,
+                                                                {},
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
+                                                            );
+                                                        }
+                                                    }}
+                                                    className="mt-2 btn-secondary"
+                                                >
+                                                    Mark refund as paid
+                                                </button>
+                                            )}
                                                 Payment kept by the shop:{' '}
                                                 {formatRM(
                                                     Number(order.forfeited),

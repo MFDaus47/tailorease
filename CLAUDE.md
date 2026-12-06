@@ -96,4 +96,4 @@ composer ci:check       # the npm checks plus composer test
 - Use Playwright for both roles at 390px and 1280px, light and dark. Save screenshots to `docs/redesign/<pass>/<slice>/`.
 - Check the browser console and Laravel log for errors.
 - Update SYSTEM_CONTEXT.md.
-- Report what changed, what was deleted and the new TODO(reezal) items, then stop for my OK. No commits or pushes unless I ask.
+- Report what changed, what was deleted and the new TODO(reezal) items. When I've asked for several slices, carry on to the next one without waiting for my OK and give one combined report at the end. Stop and ask only for the things under Constraints (schema or business-logic changes, new dependencies) or when something is broken that you can't fix. No commits or pushes unless I ask.

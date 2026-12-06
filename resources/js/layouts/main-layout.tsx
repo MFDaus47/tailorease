@@ -28,6 +28,7 @@ const PAGE_TITLES: Record<string, string> = {
     PaymentsToVerify: 'Payments to verify',
     ManageCatalog: 'Manage catalog',
     Reports: 'Reports',
+    WorkloadCalendar: 'Workload',
     Users: 'Users',
     PrintLab: 'Print lab',
 };

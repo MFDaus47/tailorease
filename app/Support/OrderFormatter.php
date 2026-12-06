@@ -177,6 +177,7 @@ class OrderFormatter
             'cancelledBy' => $order->cancelled_by ?: null,
             'refundDue' => Money::toRm((int) $order->refund_due_sen),
             'forfeited' => Money::toRm((int) $order->forfeited_sen),
+            'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'd M Y') : null,
             'history' => self::history($order),
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,

@@ -151,7 +151,7 @@ function DecideTicket({
                         type="button"
                         disabled={busy}
                         onClick={() => onReject(order.id)}
-                        className="min-h-11 rounded-md border border-input px-4 text-sm font-medium"
+                        className="btn-secondary"
                     >
                         Reject
                     </button>

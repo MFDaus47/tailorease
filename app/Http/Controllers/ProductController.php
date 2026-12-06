@@ -35,6 +35,14 @@ class ProductController extends Controller
         ]);
     }
 
+    /** One cut's public page: what it is, what it costs per piece and the sizes. Archived or unavailable cuts are a 404. */
+    public function show(Product $product): Response
+    {
+        abort_unless($product->available && ! $product->isArchived(), 404);
+
+        return Inertia::render('ProductDetail', ['product' => self::present($product)]);
+    }
+
     public function home(): Response
     {
         return Inertia::render('welcome', [
@@ -127,6 +135,11 @@ class ProductController extends Controller
             'available' => (bool) $product->available,
             'archived' => $product->isArchived(),
             'rating' => (float) ($product->rating ?? 0),
+            // Display text the tailor fills in; null shows as "to be confirmed". Never used for pricing.
+            'fabric' => filled($product->fabric) ? (string) $product->fabric : null,
+            'colours' => filled($product->colours) ? (string) $product->colours : null,
+            'leadTime' => filled($product->lead_time) ? (string) $product->lead_time : null,
+            'minimumOrder' => filled($product->minimum_order) ? (string) $product->minimum_order : null,
         ];
     }
 
@@ -175,6 +188,10 @@ class ProductController extends Controller
             'sizes.*.surcharge' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'sizes.*.chest' => ['nullable', 'string', 'max:80'],
             'model_path' => ['nullable', 'string', 'max:255', 'regex:#^/models/[A-Za-z0-9._-]+\.glb$#'],
+            'fabric' => ['nullable', 'string', 'max:120'],
+            'colours' => ['nullable', 'string', 'max:200'],
+            'lead_time' => ['nullable', 'string', 'max:120'],
+            'minimum_order' => ['nullable', 'string', 'max:120'],
         ]);
 
         // The picture is an upload, never a typed address. A new one replaces and removes the old.
@@ -194,6 +211,10 @@ class ProductController extends Controller
             'deposit_rate' => (float) $data['deposit_rate'],
             'available' => (bool) $data['available'],
             'rating' => (float) ($data['rating'] ?? $product?->rating ?? 0),
+            'fabric' => filled($data['fabric'] ?? null) ? trim($data['fabric']) : null,
+            'colours' => filled($data['colours'] ?? null) ? trim($data['colours']) : null,
+            'lead_time' => filled($data['lead_time'] ?? null) ? trim($data['lead_time']) : null,
+            'minimum_order' => filled($data['minimum_order'] ?? null) ? trim($data['minimum_order']) : null,
             'image_path' => $imagePath ?: '',
             'model_path' => $data['model_path'] ?? $product?->model_path,
             'sizes' => array_map(fn (array $size) => [

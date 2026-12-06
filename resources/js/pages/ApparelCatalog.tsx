@@ -85,6 +85,12 @@ function ProductCard({
                 <p className="line-clamp-2 max-w-[40ch] text-muted-foreground">
                     {product.description}
                 </p>
+                <Link
+                    href={`/cuts/${product.id}`}
+                    className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline"
+                >
+                    Details and sizes
+                </Link>
                 <div className="mt-auto flex items-center justify-between gap-3 pt-3">
                     <p className="flex items-baseline gap-1.5">
                         <span className="text-sm text-muted-foreground">

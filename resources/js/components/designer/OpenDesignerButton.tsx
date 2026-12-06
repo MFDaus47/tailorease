@@ -22,7 +22,7 @@ const VARIANTS = {
     primary:
         'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 border border-transparent',
     outline:
-        'bg-card text-foreground border border-border hover:border-indigo-300 hover:bg-indigo-50 hover:underline',
+        'bg-card text-foreground border border-border hover:border-ring hover:bg-muted hover:underline',
 } as const;
 
 export default function OpenDesignerButton({

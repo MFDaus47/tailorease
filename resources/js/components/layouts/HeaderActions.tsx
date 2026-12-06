@@ -8,6 +8,7 @@ import {
     Settings,
     Sun,
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { getInitials } from '@/components/layouts/NewSidebar';
 import {
     DropdownMenu,
@@ -35,6 +36,7 @@ export function HeaderActions() {
         unreadNotifications = 0,
     } = usePage().props as any;
     const user = auth?.user;
+    const userId = user?.id;
     const notifs = notifications as {
         id: string;
         title: string;
@@ -45,6 +47,23 @@ export function HeaderActions() {
     }[];
     const unread = unreadNotifications as number;
     const { appearance, updateAppearance } = useAppearance();
+
+    // Refresh the bell and the tailor's sidebar badges while the tab is visible. Not a websocket: one small partial reload every 30 s.
+    useEffect(() => {
+        if (!userId) {
+            return;
+        }
+
+        const id = window.setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                router.reload({
+                    only: ['notifications', 'unreadNotifications', 'counts'],
+                });
+            }
+        }, 30000);
+
+        return () => window.clearInterval(id);
+    }, [userId]);
 
     return (
         <div className="flex items-center gap-1 md:gap-2">

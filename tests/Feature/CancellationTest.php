@@ -157,3 +157,33 @@ test('a customer with only cancelled orders can delete the account', function ()
 
     expect($customer->fresh()->deletionBlockedReason())->toBeNull();
 });
+
+test('the tailor can mark a refund as paid once, and the customer is told', function () {
+    Notification::fake();
+    $customer = User::factory()->create();
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->forCustomer($customer)->depositPaid()->create();
+    Payment::factory()->create(['order_id' => (string) $order->id, 'amount_sen' => 5000]);
+    cancelOrder($tailor, $order, ['reason' => 'No fabric', 'settlement' => 'refund'])->assertSessionHasNoErrors();
+    expect($order->fresh()->refund_due_sen)->toBe(5000)->and($order->fresh()->refunded_at)->toBeNull();
+
+    $this->actingAs($customer)->post(route('orders.refund-paid', $order))->assertForbidden();
+    $this->actingAs($tailor)->post(route('orders.refund-paid', $order))->assertRedirect();
+
+    expect($order->fresh()->refunded_at)->not->toBeNull()->and($order->fresh()->refunded_by)->toBe((string) $tailor->id);
+    expect(AppNotification::query()->where('user_id', (string) $customer->id)->where('title', 'Refund sent')->count())->toBe(1);
+
+    $stamp = $order->fresh()->refunded_at;
+    $this->actingAs($tailor)->post(route('orders.refund-paid', $order))->assertRedirect();
+    expect($order->fresh()->refunded_at->equalTo($stamp))->toBeTrue()
+        ->and(AppNotification::query()->where('title', 'Refund sent')->count())->toBe(1);
+});
+
+test('a refund cannot be marked paid when none is owed', function () {
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->create(['status' => 'cancelled', 'refund_due_sen' => 0]);
+
+    $this->actingAs($tailor)->post(route('orders.refund-paid', $order))->assertRedirect();
+
+    expect($order->fresh()->refunded_at)->toBeNull();
+});

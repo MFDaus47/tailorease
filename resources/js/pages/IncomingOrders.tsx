@@ -297,7 +297,7 @@ export default function IncomingOrders() {
                                             setRejectTarget(order.id);
                                             setRejectOpen(true);
                                         }}
-                                        className="flex min-h-11 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium"
+                                        className="btn-secondary"
                                     >
                                         <X size={14} /> Reject
                                     </button>

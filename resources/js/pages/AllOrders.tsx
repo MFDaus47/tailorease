@@ -63,7 +63,7 @@ export default function AllOrders() {
                 <button
                     type="button"
                     onClick={() => exportCsv(filters)}
-                    className="flex min-h-11 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium"
+                    className="btn-secondary"
                 >
                     <Download size={14} /> Export CSV
                 </button>

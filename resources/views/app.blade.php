@@ -31,6 +31,13 @@
         </style>
 
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <meta name="description" content="Design custom team wear and order it from a local tailor. Pick a cut, add your artwork, pay a deposit and follow every step.">
+        <meta name="theme-color" content="#ebe4d2" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#0f1c37" media="(prefers-color-scheme: dark)">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="{{ config('app.name', 'Tailor-Ease') }}">
+        <meta property="og:title" content="{{ config('app.name', 'Tailor-Ease') }}">
+        <meta property="og:description" content="Design custom team wear and order it from a local tailor.">
 
         @fonts
 

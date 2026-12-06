@@ -250,6 +250,7 @@ class PaymentController extends Controller
             "{$label} received",
             "Your {$kind} of ".Money::format((int) $payment->amount_sen).' for '.($order->number ?: 'your order').' was received in cash.',
             (string) $order->id,
+            mail: true,
         );
 
         return back()->with('success', "{$label} recorded.");

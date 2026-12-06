@@ -138,7 +138,7 @@ export default function TextEffectsPanel({
                             strokeWidth: parseFloat(e.target.value),
                         })
                     }
-                    className="w-full cursor-pointer accent-indigo-500"
+                    className="w-full cursor-pointer accent-primary"
                 />
             </div>
 
@@ -177,7 +177,7 @@ export default function TextEffectsPanel({
                             shadowBlur: parseInt(e.target.value),
                         })
                     }
-                    className="w-full cursor-pointer accent-indigo-500"
+                    className="w-full cursor-pointer accent-primary"
                 />
             </div>
         </div>

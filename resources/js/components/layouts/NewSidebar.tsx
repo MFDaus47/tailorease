@@ -9,10 +9,10 @@ import {
     Layers,
     Tag,
     BarChart2,
+    CalendarDays,
     Settings,
     CreditCard,
     Users,
-    Printer,
 } from 'lucide-react';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 
@@ -63,9 +63,13 @@ const tailorItems: SidebarItemData[] = [
         icon: <Tag size={17} />,
         label: 'Manage catalog',
     },
+    {
+        path: '/calendar',
+        icon: <CalendarDays size={17} />,
+        label: 'Workload',
+    },
     { path: '/reports', icon: <BarChart2 size={17} />, label: 'Reports' },
     { path: '/users', icon: <Users size={17} />, label: 'Users' },
-    { path: '/print-lab', icon: <Printer size={17} />, label: 'Print lab' },
     {
         path: '/notifications',
         icon: <Bell size={17} />,

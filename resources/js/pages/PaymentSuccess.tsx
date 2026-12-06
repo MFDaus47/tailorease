@@ -60,7 +60,7 @@ export default function PaymentSuccess({
                 </button>
                 <button
                     onClick={() => router.visit('/dashboard')}
-                    className="rounded-lg border border-border px-4 py-2.5 text-sm"
+                    className="btn-secondary"
                 >
                     Dashboard
                 </button>

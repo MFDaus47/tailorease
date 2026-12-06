@@ -43,7 +43,7 @@ export default function Notifications({
                 </div>
                 <button
                     onClick={() => router.post('/notifications/read-all')}
-                    className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4"
+                    className="btn-secondary"
                 >
                     Mark all read
                 </button>
@@ -60,7 +60,7 @@ export default function Notifications({
                         onClick={() =>
                             router.post(`/notifications/${item.id}/read`)
                         }
-                        className={`flex w-full items-start gap-4 px-5 py-4 text-left hover:bg-muted/30 ${!item.read ? 'bg-you-bg/50' : ''}`}
+                        className={`flex w-full items-start gap-4 px-5 py-4 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 ${!item.read ? 'bg-you-bg/50' : ''}`}
                     >
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-foreground">
                             {item.type === 'payment' ? (

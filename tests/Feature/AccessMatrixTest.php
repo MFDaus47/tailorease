@@ -77,6 +77,7 @@ function accessRows(): array
 
     return [
         'home' => ['get', 'home', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
+        'cuts.show' => ['get', 'cuts.show', fn ($w) => ['product' => $w['product']->id], [], 'ok', 'ok', 'ok', 'ok'],
         'dashboard' => ['get', 'dashboard', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'catalog' => ['get', 'catalog', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'my-orders' => ['get', 'my-orders', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
@@ -128,6 +129,7 @@ function accessRows(): array
         'products.store' => ['post', 'products.store', fn () => [], [], 'no', 'no', 'no', 'ok'],
         'products.update' => ['put', 'products.update', fn ($w) => ['product' => $w['product']->id], [], 'no', 'no', 'no', 'ok'],
         'products.availability' => ['post', 'products.availability', fn ($w) => ['product' => $w['product']->id], [], 'no', 'no', 'no', 'ok'],
+        'orders.refund-paid' => ['post', 'orders.refund-paid', $order, [], 'no', 'no', 'no', 'ok'],
         'products.archive' => ['post', 'products.archive', fn ($w) => ['product' => $w['product']->id], [], 'no', 'no', 'no', 'ok'],
         'products.restore' => ['post', 'products.restore', fn ($w) => ['product' => $w['product']->id], [], 'no', 'no', 'no', 'ok'],
         'stickers.store' => ['post', 'stickers.store', fn () => [], [], 'no', 'no', 'no', 'ok'],
@@ -139,6 +141,7 @@ function accessRows(): array
         'users.disable' => ['post', 'users.disable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'users.enable' => ['post', 'users.enable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'users.verification' => ['post', 'users.verification', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
+        'calendar' => ['get', 'calendar', fn () => [], [], 'no', 'no', 'no', 'ok'],
         'tailor.dashboard' => ['get', 'tailor.dashboard', fn () => [], [], 'no', 'no', 'no', 'ok'],
     ];
 }

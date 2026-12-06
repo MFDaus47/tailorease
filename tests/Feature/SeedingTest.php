@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\Sticker;
 use App\Models\User;
@@ -31,6 +32,14 @@ test('seeding locally also creates the demo accounts, and none is a real address
     expect($emails)->toContain('tailor@tailorease.test')->toContain('customer@tailorease.test')
         ->and($emails)->each->toEndWith('.test')
         ->and(User::query()->where('email', 'tailor@tailorease.test')->value('role'))->toBe('tailor');
+});
+
+test('the demo seeder gives the demo customer one order per stage and does not repeat them', function () {
+    Artisan::call('db:seed');
+    Artisan::call('db:seed');
+
+    expect(Order::query()->count())->toBe(8)
+        ->and(Order::query()->pluck('status')->unique()->count())->toBe(8);
 });
 
 test('the demo seeder refuses to run in production', function () {

@@ -61,7 +61,7 @@ export default function Users() {
                         onChange={(e) => change({ search: e.target.value })}
                         aria-label="Search by name or email"
                         placeholder="Search name or email"
-                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm focus:border-indigo-300 focus:outline-none"
+                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm focus:border-ring focus:outline-none"
                     />
                 </div>
                 <select
@@ -137,7 +137,7 @@ export default function Users() {
                                     </td>
                                     <td className="px-5 py-3.5">
                                         <span
-                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.role === 'tailor' ? 'bg-indigo-50 text-primary' : 'bg-slate-100 text-slate-700'}`}
+                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.role === 'tailor' ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-700'}`}
                                         >
                                             {user.role}
                                         </span>
