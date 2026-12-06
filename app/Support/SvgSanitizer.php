@@ -12,9 +12,12 @@ use enshrined\svgSanitize\Sanitizer;
 class SvgSanitizer
 {
     /**
+     * @param  bool  $compact  Keep the file free of indenting. The default pretty-printing puts line
+     *                         breaks inside <text xml:space="preserve">, and every viewer then counts them as
+     *                         letters, which pushes centred lettering sideways. A print layout must be compact.
      * @return string|null The cleaned SVG, or null when the input is not an SVG at all.
      */
-    public static function clean(string $svg): ?string
+    public static function clean(string $svg, bool $compact = false): ?string
     {
         if (! UploadKind::isSvgString($svg)) {
             return null;
@@ -22,7 +25,7 @@ class SvgSanitizer
 
         $sanitizer = new Sanitizer;
         $sanitizer->removeRemoteReferences(true);
-        $sanitizer->minify(false);
+        $sanitizer->minify($compact);
 
         $clean = $sanitizer->sanitize($svg);
 

@@ -351,7 +351,7 @@ class OrderController extends Controller
                 ? $this->storePrivate($this->uploaded($request, 'design_source'))
                 : $existing?->design_source_path;
             $validated['design_print_path'] = $request->hasFile('design_print')
-                ? $this->storePrivate($this->uploaded($request, 'design_print'))
+                ? $this->storePrivate($this->uploaded($request, 'design_print'), compact: true)
                 : $existing?->design_print_path;
             $validated['design_front_path'] = $request->hasFile('design_front')
                 ? $this->storePrivate($this->uploaded($request, 'design_front'))
@@ -475,12 +475,12 @@ class OrderController extends Controller
      * Keeps an upload on the private disk under a server-made name, with the extension of
      * what the file really is, and returns its path on that disk.
      */
-    private function storePrivate(UploadedFile $file): string
+    private function storePrivate(UploadedFile $file, bool $compact = false): string
     {
         $extension = UploadKind::extensionFor($file);
 
         if ($extension === 'svg') {
-            $clean = SvgSanitizer::clean((string) file_get_contents((string) $file->getRealPath()));
+            $clean = SvgSanitizer::clean((string) file_get_contents((string) $file->getRealPath()), $compact);
 
             if ($clean === null) {
                 throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);

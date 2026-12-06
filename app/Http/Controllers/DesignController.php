@@ -46,7 +46,7 @@ class DesignController extends Controller
             'production' => ['nullable', 'array'],
             'preview' => ['required', 'string', 'max:4400000'],
             'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
-            'print_svg' => ['nullable', 'string', 'max:2000000'],
+            'print_svg' => ['nullable', 'string', 'max:12000000'],
             'order_id' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
                 // A design can only be tagged to an order its owner placed.
                 $order = is_string($value) && $value !== '' ? Order::query()->find($value) : null;
@@ -80,7 +80,8 @@ class DesignController extends Controller
             'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
             'preview_layout' => ($data['preview_layout'] ?? null) === 'sheet' ? 'sheet' : ($design?->preview_layout ?: 'full'),
-            'print_path' => $this->storeSvg($data['print_svg'] ?? null) ?? $design?->print_path,
+            // A layout that was not sent is dropped, never kept: an old one would print an older design.
+            'print_path' => $this->storeSvg($data['print_svg'] ?? null),
         ];
 
         if ($design) {
@@ -159,7 +160,7 @@ class DesignController extends Controller
 
     private function storeSvg(mixed $svg): ?string
     {
-        $clean = is_string($svg) ? SvgSanitizer::clean($svg) : null;
+        $clean = is_string($svg) ? SvgSanitizer::clean($svg, compact: true) : null;
 
         if ($clean === null) {
             return null;
