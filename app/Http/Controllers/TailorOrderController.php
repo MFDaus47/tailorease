@@ -10,7 +10,9 @@ use App\Support\OrderCsv;
 use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
+use App\Support\PaymentFormatter;
 use App\Support\Shop;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -40,17 +42,45 @@ class TailorOrderController extends Controller
         ]);
     }
 
+    /**
+     * @param  Builder<Order>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function present(Builder $orders): array
+    {
+        return $orders->get()->map(fn (Order $order) => OrderFormatter::forTailor($order))->values()->all();
+    }
+
+    /** The counter's day: what needs a decision, what is late, what is due, who owes. Each list is bounded. */
     public function dashboard(Request $request): InertiaResponse
     {
-        $recent = Order::with('customer')
-            ->orderByDesc('created_at')
-            ->limit(5)
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forTailor($order))
-            ->all();
+        $today = Shop::today()->toDateString();
+        $day = fn (string $ymd) => Carbon::createFromFormat('Y-m-d', $ymd, 'UTC')->startOfDay();
+        // A new order is listed once, under "needs your decision", not again as late.
+        $active = fn () => Order::with('customer')->whereNotIn('status', [...OrderStatus::FINISHED, 'pending']);
+
+        $payments = Payment::query()->awaitingTailor()->orderBy('created_at')->limit(10)->get();
+        $paymentOrders = Order::with('customer')->whereIn('_id', $payments->pluck('order_id')->all())->get()->keyBy(fn (Order $order) => (string) $order->id);
 
         return Inertia::render('TailorDashboard', [
-            'recent' => $recent,
+            'decide' => $this->present(Order::with('customer')->where('status', 'pending')->orderBy('created_at')->limit(20)),
+            'payments' => $payments
+                ->filter(fn (Payment $payment) => $paymentOrders->has((string) $payment->order_id))
+                ->map(fn (Payment $payment) => [
+                    ...PaymentFormatter::present($payment),
+                    'orderId' => (string) $payment->order_id,
+                    'orderNumber' => (string) $paymentOrders[(string) $payment->order_id]->number,
+                    'customer' => $paymentOrders[(string) $payment->order_id]->customer?->name ?? 'Unknown Customer',
+                ])
+                ->values()
+                ->all(),
+            'paymentsTotal' => Payment::query()->awaitingTailor()->count(),
+            'overdue' => $this->present($active()->where('due_date', '<', $day($today))->orderBy('due_date')->limit(30)),
+            'dueSoon' => $this->present($active()->where('due_date', '>=', $day($today))->where('due_date', '<=', $day(Carbon::parse($today)->addDays(7)->toDateString()))->orderBy('due_date')->limit(30)),
+            'owed' => collect($this->present(Order::with('customer')->where('status', 'ready')->orderBy('due_date')->limit(30)))
+                ->filter(fn (array $order) => $order['owed'] > 0)
+                ->values()
+                ->all(),
             'stats' => $this->dashboardStats(),
         ]);
     }
@@ -98,6 +128,10 @@ class TailorOrderController extends Controller
 
         if (! OrderStatus::canAdvance((string) $order->status, $next)) {
             return $this->refuse('That status change is not allowed.');
+        }
+
+        if ((string) $order->status === 'pending') {
+            return $this->refuse('Use Accept or Reject for a new order.');
         }
 
         // The deposit moves the order when its payment is verified, never by hand.

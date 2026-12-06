@@ -794,6 +794,10 @@ class OrderController extends Controller
             ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
             'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
+            // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
+            'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
+                ? OrderStatus::next($status)
+                : null,
             'canCancel' => ($isTailor || $owns) && OrderStatus::canCancel($status, $isTailor),
             'cancelNeedsSettlement' => $isTailor && OrderStatus::canCancel($status, true) && Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::VERIFIED)->exists(),
         ];

@@ -19,6 +19,9 @@ class OrderFilters
 {
     public const PER_PAGE = 25;
 
+    /** Not a status: every order that is not completed, rejected or cancelled. */
+    public const ACTIVE = 'active';
+
     public function __construct(
         public readonly string $search = '',
         public readonly string $status = '',
@@ -31,7 +34,7 @@ class OrderFilters
     {
         $data = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
-            'status' => ['nullable', 'string', Rule::in(OrderStatus::ALL)],
+            'status' => ['nullable', 'string', Rule::in([...OrderStatus::ALL, self::ACTIVE])],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
             'due_before' => ['nullable', 'date_format:Y-m-d'],
@@ -52,7 +55,9 @@ class OrderFilters
      */
     public function apply(Builder $query): Builder
     {
-        if ($this->status !== '') {
+        if ($this->status === self::ACTIVE) {
+            $query->whereNotIn('status', OrderStatus::FINISHED);
+        } elseif ($this->status !== '') {
             $query->where('status', $this->status);
         }
 

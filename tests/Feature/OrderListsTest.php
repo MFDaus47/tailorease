@@ -109,7 +109,6 @@ test('the tailor dashboard gets counts and the latest orders, not every order', 
     Order::factory()->rejected()->create(['created_at' => '2027-01-04 02:00:00']);
 
     $this->actingAs($this->tailor)->get(route('tailor.dashboard'))->assertInertia(fn ($p) => $p
-        ->has('recent', 5)
         ->where('stats.total', 10)
         ->where('stats.statusCounts.pending', 7)
         ->where('stats.statusCounts.in_production', 2)

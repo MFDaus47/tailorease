@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Order;
+use App\Models\Payment;
 use Illuminate\Support\Carbon;
 use MongoDB\BSON\UTCDateTime;
 
@@ -135,6 +136,16 @@ class OrderFormatter
         ];
     }
 
+    /** Verified payments only; remaining_balance_sen is fixed at pricing time and never drops. */
+    // shortcut: one indexed query per order (max 25 a page), batch it if a list ever goes unpaged and large.
+    private static function verifiedPaidSen(Order $order): int
+    {
+        return (int) Payment::query()
+            ->where('order_id', (string) $order->id)
+            ->where('status', Payment::VERIFIED)
+            ->sum('amount_sen');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -150,6 +161,8 @@ class OrderFormatter
             'total' => Money::toRm((int) $order->total_sen),
             'deposit' => Money::toRm((int) $order->deposit_sen),
             'remaining' => Money::toRm((int) $order->remaining_balance_sen),
+            'paid' => Money::toRm($paid = self::verifiedPaidSen($order)),
+            'owed' => Money::toRm(max(0, (int) $order->total_sen - $paid)),
             'due_date' => $order->due_date?->format('Y-m-d'),
             'date' => Shop::format($order->created_at, 'M d, Y'),
             'createdAt' => Shop::format($order->created_at, 'Y-m-d'),
