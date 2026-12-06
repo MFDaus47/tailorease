@@ -68,8 +68,49 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $orders,
+            'orders' => $this->withModels($orders),
+            // For the garment each order is drawn with, and the "make another" shelf.
+            'products' => ProductController::shelf(),
         ]);
+    }
+
+    /**
+     * Adds modelPath, the 3D model of each order's product, so a page can draw the garment in its own colour.
+     * One query for the whole list.
+     *
+     * @param  array<int, array<string, mixed>>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function withModels(array $orders): array
+    {
+        $ids = array_values(array_unique(array_filter(array_column($orders, 'productId'))));
+        $models = $ids === []
+            ? []
+            : Product::query()->whereIn('_id', $ids)->get()
+                ->mapWithKeys(fn (Product $product) => [(string) $product->id => $product->model_path])
+                ->all();
+
+        return array_map(fn (array $order) => [...$order, 'modelPath' => $models[$order['productId'] ?? ''] ?? null], $orders);
+    }
+
+    /**
+     * The shirt colour and picture kind of each studio design, so the order page can show it on a 3D shirt.
+     *
+     * @param  array<int, array<string, mixed>>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function withDesign(array $orders): array
+    {
+        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
+        $designs = $ids === []
+            ? []
+            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout'])->keyBy(fn (Design $design) => (string) $design->id)->all();
+
+        return array_map(fn (array $order) => [
+            ...$order,
+            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
+            'designSheet' => $design?->preview_layout === 'sheet',
+        ], $orders);
     }
 
     public function create(Request $request): Response
@@ -101,7 +142,7 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('OrderTracking', [
-            'order' => OrderFormatter::forCustomer($order),
+            'order' => $this->withDesign($this->withModels([OrderFormatter::forCustomer($order)]))[0],
             'messages' => $messages,
             'payments' => Payment::query()
                 ->where('order_id', (string) $order->id)
@@ -122,7 +163,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all(),
+            'orders' => $this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all()),
             'pagination' => OrderFilters::pageInfo($orders),
             'filters' => $filters->toArray(),
         ]);

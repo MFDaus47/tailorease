@@ -76,6 +76,7 @@ function accessRows(): array
     $order = fn ($w) => ['order' => $w['order']->id];
 
     return [
+        'home' => ['get', 'home', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
         'dashboard' => ['get', 'dashboard', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'catalog' => ['get', 'catalog', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'my-orders' => ['get', 'my-orders', fn () => [], [], 'no', 'ok', 'ok', 'ok'],

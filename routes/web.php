@@ -18,7 +18,7 @@ use App\Support\Privacy;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', [ProductController::class, 'home'])->name('home');
 Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
 
 // CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).

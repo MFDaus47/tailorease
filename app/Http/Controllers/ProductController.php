@@ -13,17 +13,32 @@ use Inertia\Response;
 
 class ProductController extends Controller
 {
-    public function catalog(): Response
+    /**
+     * The products on sale, as the catalog, the home page and the dashboard show them.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function shelf(): array
     {
-        $products = Product::query()
+        return Product::query()
             ->available()
             ->orderBy('name')
             ->get()
             ->map(fn (Product $product) => self::present($product))
             ->all();
+    }
 
+    public function catalog(): Response
+    {
         return Inertia::render('ApparelCatalog', [
-            'products' => $products,
+            'products' => self::shelf(),
+        ]);
+    }
+
+    public function home(): Response
+    {
+        return Inertia::render('welcome', [
+            'products' => self::shelf(),
         ]);
     }
 

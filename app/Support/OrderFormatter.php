@@ -107,6 +107,8 @@ class OrderFormatter
             'customerEmail' => $customer?->email ?? '',
             'customerPhone' => $customer?->phone ?: null,
             'organisation' => $customer?->organisation ?: null,
+            // Which product's garment the pages draw for this order.
+            'productId' => $order->product_id ? (string) $order->product_id : null,
             'deliveryDate' => $order->due_date?->format('M d, Y'),
         ];
     }

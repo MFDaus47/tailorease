@@ -15,7 +15,7 @@ class ProductSeeder extends Seeder
         $products = [
             [
                 'name' => 'Collarless T-Shirt Short Sleeve',
-                'description' => 'Hand-crafted dress shirt tailored to your exact measurements with premium Egyptian cotton.',
+                'description' => 'A round-neck tee with short sleeves, cut and sewn to order for teams, clubs and events.',
                 'category' => 'Collarless',
                 'image_path' => '/products-images/Collarless-shirt-short-sleeve.jpg',
                 'model_path' => '/models/collarless_short.glb',
@@ -26,7 +26,7 @@ class ProductSeeder extends Seeder
             ],
             [
                 'name' => 'Collared Retro',
-                'description' => 'Single-breasted suit jacket with full canvas construction and hand-stitched lapels.',
+                'description' => 'A retro-style jersey with a fold-over collar, sewn to order in your colours.',
                 'category' => 'Shirts',
                 'image_path' => '/products-images/Collared-retro.jpg',
                 'model_path' => '/models/collared_retro.glb',
@@ -37,7 +37,7 @@ class ProductSeeder extends Seeder
             ],
             [
                 'name' => 'V-Neck NFL',
-                'description' => 'Perfectly fitted trousers with a clean silhouette, available in wool, cotton, and linen.',
+                'description' => 'A V-neck jersey in the football style, made for match days and full team sets.',
                 'category' => 'V-Neck',
                 'image_path' => '/products-images/Vneck-nfl.jpg',
                 'model_path' => '/models/vneck_jersey.glb',
@@ -48,7 +48,7 @@ class ProductSeeder extends Seeder
             ],
             [
                 'name' => 'Collared Polo',
-                'description' => 'Floor-length evening gown with custom embellishments and silhouette design.',
+                'description' => 'A classic polo with a collar and button placket, for clubs, staff and events.',
                 'category' => 'Collared',
                 'image_path' => '/products-images/Collar-polo.jpg',
                 'model_path' => '/models/polo.glb',
@@ -59,7 +59,7 @@ class ProductSeeder extends Seeder
             ],
             [
                 'name' => 'Muslimah',
-                'description' => 'Breathable linen kurta with hand-embroidered collar and cuff detailing.',
+                'description' => 'A long-sleeved, longer-length top, sewn to your sizes.',
                 'category' => 'Muslimah',
                 'image_path' => '/products-images/Muslimah.jpg',
                 'model_path' => '/models/muslimah_long.glb',
@@ -70,7 +70,7 @@ class ProductSeeder extends Seeder
             ],
             [
                 'name' => 'Tailored Blazer',
-                'description' => 'Smart casual blazer with structured shoulders and clean lines for modern professionals.',
+                'description' => 'A structured blazer with clean lines. Not taking orders right now.',
                 'category' => 'Suits',
                 'image_path' => '/products-images/Collared-retro.jpg',
                 'base_price_sen' => 24000,
