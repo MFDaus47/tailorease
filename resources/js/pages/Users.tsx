@@ -38,12 +38,12 @@ export default function Users() {
         serverFilters,
     );
     const button =
-        'rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted';
+        'min-h-11 rounded-md border border-input px-3 text-xs font-medium text-foreground';
 
     return (
         <div className="space-y-5">
             <div>
-                <h1 className="text-xl font-bold text-foreground">Users</h1>
+                <h1 className="page-title">Users</h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                     {pagination.total} accounts. A disabled account cannot sign
                     in; the shop always keeps one tailor who can.
@@ -59,11 +59,13 @@ export default function Users() {
                     <input
                         value={filters.search}
                         onChange={(e) => change({ search: e.target.value })}
-                        placeholder="Search name or email..."
+                        aria-label="Search by name or email"
+                        placeholder="Search name or email"
                         className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm focus:border-indigo-300 focus:outline-none"
                     />
                 </div>
                 <select
+                    aria-label="Role"
                     value={filters.role}
                     onChange={(e) => change({ role: e.target.value })}
                     className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
@@ -73,6 +75,7 @@ export default function Users() {
                     <option value="tailor">Tailors</option>
                 </select>
                 <select
+                    aria-label="Verified or not"
                     value={filters.verified}
                     onChange={(e) => change({ verified: e.target.value })}
                     className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
@@ -83,7 +86,7 @@ export default function Users() {
                 </select>
             </div>
 
-            <Card className="overflow-hidden">
+            <Card className="gap-0 overflow-hidden py-0 pt-[3px]">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
@@ -134,7 +137,7 @@ export default function Users() {
                                     </td>
                                     <td className="px-5 py-3.5">
                                         <span
-                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.role === 'tailor' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-100 text-slate-700'}`}
+                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.role === 'tailor' ? 'bg-indigo-50 text-primary' : 'bg-slate-100 text-slate-700'}`}
                                         >
                                             {user.role}
                                         </span>

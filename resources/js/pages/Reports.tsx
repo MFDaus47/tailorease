@@ -1,15 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
 import {
-    DollarSign,
-    ShoppingCart,
-    CheckCircle,
-    ArrowUpRight,
-    ArrowDownRight,
-    Wallet,
-    Hourglass,
-    Timer,
-} from 'lucide-react';
-import {
     BarChart,
     Bar,
     XAxis,
@@ -19,6 +9,7 @@ import {
     Tooltip,
     ResponsiveContainer,
 } from 'recharts';
+import { formatMytDate } from '@/lib/datetime';
 import { formatRM } from '@/lib/money';
 
 type MonthRow = {
@@ -78,8 +69,6 @@ function presetFrom(today: string, back: number): string {
     return date.toISOString().slice(0, 10);
 }
 
-const PIE_COLORS = ['#4F46E5', '#7C3AED', '#06B6D4', '#22C55E', '#F59E0B'];
-
 function Card({
     children,
     className = '',
@@ -88,64 +77,9 @@ function Card({
     className?: string;
 }) {
     return (
-        <div
-            className={`rounded-xl border border-border bg-card shadow-sm ${className}`}
-        >
+        <div className={`rounded-lg border border-border bg-card ${className}`}>
             {children}
         </div>
-    );
-}
-
-function KpiCard({
-    label,
-    value,
-    delta,
-    icon,
-    color = 'indigo',
-    trend,
-}: {
-    label: string;
-    value: string;
-    delta?: string;
-    icon: React.ReactNode;
-    color?: string;
-    trend?: 'up' | 'down';
-}) {
-    const colors: Record<string, string> = {
-        indigo: 'bg-indigo-50 text-indigo-600',
-        green: 'bg-emerald-50 text-emerald-600',
-        amber: 'bg-amber-50 text-amber-600',
-        violet: 'bg-violet-50 text-violet-600',
-    };
-
-    return (
-        <Card className="p-5">
-            <div className="flex items-start justify-between">
-                <div>
-                    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        {label}
-                    </p>
-                    <p className="mt-1.5 text-2xl leading-tight font-bold text-foreground">
-                        {value}
-                    </p>
-                    {delta && (
-                        <p
-                            className={`mt-1.5 flex items-center gap-1 text-xs font-medium ${trend === 'down' ? 'text-red-600' : 'text-emerald-600'}`}
-                        >
-                            {trend === 'down' ? (
-                                <ArrowDownRight size={11} />
-                            ) : (
-                                <ArrowUpRight size={11} />
-                            )}
-                            {delta}
-                        </p>
-                    )}
-                </div>
-                <div className={`rounded-lg p-2.5 ${colors[color]}`}>
-                    {icon}
-                </div>
-            </div>
-        </Card>
     );
 }
 
@@ -167,10 +101,10 @@ export default function Reports({
             range.from === presetFrom(shop.today, preset.months - 1),
     )?.[0];
     const finished = totals.completed + totals.rejected + totals.cancelled;
-    const completionRate =
-        totals.orders > 0
-            ? ((totals.completed / totals.orders) * 100).toFixed(1)
-            : '0.0';
+    const chartData = months.map((row) => ({
+        ...row,
+        label: `${row.month} ${row.year}`,
+    }));
     const funnelMax = Math.max(1, ...funnel.map((step) => step.count));
     const topValue = Math.max(1, ...products.map((product) => product.value));
 
@@ -178,12 +112,11 @@ export default function Reports({
         <div className="space-y-6">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">
-                        Reports & Analytics
-                    </h1>
+                    <h1 className="page-title">Reports</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        {range.from} to {range.to} · Malaysian time · orders are
-                        counted by the day they were placed
+                        {formatMytDate(range.from)} to {formatMytDate(range.to)}{' '}
+                        · Malaysian time · orders are counted by the day they
+                        were placed
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -200,7 +133,8 @@ export default function Reports({
                                         shop.today,
                                     )
                                 }
-                                className={`rounded-md px-3 py-1.5 transition-all ${active === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                                aria-pressed={active === key}
+                                className={`min-h-11 rounded-md px-3 ${active === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}
                             >
                                 {preset.label}
                             </button>
@@ -216,7 +150,7 @@ export default function Reports({
                                 event.target.value &&
                                 go(event.target.value, range.to)
                             }
-                            className="rounded-lg border border-border bg-card px-2 py-1.5 text-sm text-foreground"
+                            className="min-h-11 rounded-md border border-input bg-[var(--field)] px-2 text-sm text-foreground"
                         />
                     </label>
                     <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -229,61 +163,32 @@ export default function Reports({
                                 event.target.value &&
                                 go(range.from, event.target.value)
                             }
-                            className="rounded-lg border border-border bg-card px-2 py-1.5 text-sm text-foreground"
+                            className="min-h-11 rounded-md border border-input bg-[var(--field)] px-2 text-sm text-foreground"
                         />
                     </label>
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-                <KpiCard
-                    label="Order value"
-                    value={formatRM(totals.orderValue)}
-                    icon={<DollarSign size={18} />}
-                    color="indigo"
-                />
-                <KpiCard
-                    label="Collected"
-                    value={formatRM(totals.collected)}
-                    icon={<Wallet size={18} />}
-                    color="green"
-                />
-                <KpiCard
-                    label="Outstanding"
-                    value={formatRM(totals.outstanding)}
-                    icon={<Hourglass size={18} />}
-                    color="amber"
-                />
-                <KpiCard
-                    label="Orders placed"
-                    value={String(totals.orders)}
-                    icon={<ShoppingCart size={18} />}
-                    color="violet"
-                />
-                <KpiCard
-                    label="Completed"
-                    value={`${completionRate}%`}
-                    delta={
-                        totals.rejected + totals.cancelled > 0
-                            ? `${totals.rejected} rejected, ${totals.cancelled} cancelled`
-                            : undefined
-                    }
-                    trend="down"
-                    icon={<CheckCircle size={18} />}
-                    color="green"
-                />
-                <KpiCard
-                    label="Average lead time"
-                    value={
-                        totals.avgLeadDays === null
-                            ? '—'
-                            : `${totals.avgLeadDays} days`
-                    }
-                    icon={<Timer size={18} />}
-                    color="indigo"
-                />
-            </div>
-            <p className="-mt-3 text-xs text-muted-foreground">
+            <p className="text-lg leading-snug">
+                {formatMytDate(range.from)} to {formatMytDate(range.to)}:{' '}
+                <strong className="font-mono">
+                    {formatRM(totals.orderValue)}
+                </strong>{' '}
+                ordered,{' '}
+                <strong className="font-mono">
+                    {formatRM(totals.collected)}
+                </strong>{' '}
+                collected,{' '}
+                <strong className="font-mono">
+                    {formatRM(totals.outstanding)}
+                </strong>{' '}
+                still owed. {totals.orders} orders placed, {totals.completed}{' '}
+                completed
+                {totals.avgLeadDays === null
+                    ? '.'
+                    : `, average lead time ${totals.avgLeadDays} days.`}
+            </p>
+            <p className="-mt-3 text-sm text-muted-foreground">
                 Order value is orders the tailor accepted, up to completed;
                 pending, rejected and cancelled orders are left out. Collected
                 is verified payments dated in this range. Outstanding is what
@@ -293,39 +198,46 @@ export default function Reports({
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 <Card className="p-5 lg:col-span-2">
-                    <h3 className="mb-4 text-sm font-semibold text-foreground">
-                        Order value and cash collected, by month
-                    </h3>
+                    <h2 className="mb-4 text-base font-semibold text-foreground">
+                        Is cash keeping up with orders?
+                    </h2>
                     <ResponsiveContainer width="100%" height={260}>
                         <BarChart
-                            data={months}
-                            margin={{ top: 0, right: 0, left: -20, bottom: 0 }}
+                            data={chartData}
+                            margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
                             barGap={4}
                         >
                             <CartesianGrid
                                 strokeDasharray="3 3"
-                                stroke="rgba(15,23,42,0.06)"
+                                stroke="var(--border)"
                                 vertical={false}
                             />
                             <XAxis
-                                dataKey="month"
-                                tick={{ fontSize: 11, fill: '#64748B' }}
+                                dataKey="label"
+                                tick={{
+                                    fontSize: 12,
+                                    fill: 'var(--muted-foreground)',
+                                }}
                                 axisLine={false}
                                 tickLine={false}
                             />
                             <YAxis
-                                tick={{ fontSize: 11, fill: '#64748B' }}
+                                tick={{
+                                    fontSize: 12,
+                                    fill: 'var(--muted-foreground)',
+                                }}
                                 axisLine={false}
                                 tickLine={false}
-                                tickFormatter={(v) =>
-                                    `RM${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`
-                                }
+                                tickFormatter={(v) => formatRM(Number(v))}
+                                width={84}
                             />
                             <Tooltip
                                 contentStyle={{
                                     fontSize: 12,
-                                    borderRadius: 8,
-                                    border: '1px solid rgba(15,23,42,0.08)',
+                                    borderRadius: 6,
+                                    border: '1px solid var(--border)',
+                                    background: 'var(--card)',
+                                    color: 'var(--foreground)',
                                 }}
                                 formatter={(value) =>
                                     formatRM(Number(value ?? 0))
@@ -334,26 +246,29 @@ export default function Reports({
                             <Legend wrapperStyle={{ fontSize: 12 }} />
                             <Bar
                                 dataKey="orderValue"
-                                fill="#4F46E5"
+                                fill="var(--primary)"
                                 radius={[4, 4, 0, 0]}
                                 name="Order value"
                             />
                             <Bar
                                 dataKey="collected"
-                                fill="#22C55E"
+                                fill="var(--muted-foreground)"
                                 radius={[4, 4, 0, 0]}
                                 name="Collected"
                             />
                         </BarChart>
                     </ResponsiveContainer>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                        The table below has the same figures.
+                    </p>
                 </Card>
 
                 <Card className="p-5">
-                    <h3 className="mb-1 text-sm font-semibold text-foreground">
-                        Where orders are now
-                    </h3>
+                    <h2 className="mb-1 text-base font-semibold text-foreground">
+                        Where are this period&apos;s orders now?
+                    </h2>
                     <p className="mb-4 text-xs text-muted-foreground">
-                        Orders placed in this range, by status
+                        Orders placed in this range. Grey bars are finished.
                     </p>
                     <div className="space-y-2.5">
                         {funnel.map((step) => (
@@ -363,13 +278,13 @@ export default function Reports({
                                         {STATUS_LABELS[step.status] ??
                                             step.status}
                                     </span>
-                                    <span className="font-semibold text-foreground">
+                                    <span className="font-mono font-semibold text-foreground">
                                         {step.count}
                                     </span>
                                 </div>
                                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                                     <div
-                                        className="h-full rounded-full bg-indigo-500"
+                                        className={`h-full rounded-full ${['completed', 'rejected', 'cancelled'].includes(step.status) ? 'bg-muted-foreground/50' : 'bg-primary'}`}
                                         style={{
                                             width: `${(step.count / funnelMax) * 100}%`,
                                         }}
@@ -382,9 +297,9 @@ export default function Reports({
             </div>
 
             <Card className="p-5">
-                <h3 className="mb-1 text-sm font-semibold text-foreground">
-                    Products
-                </h3>
+                <h2 className="mb-1 text-base font-semibold text-foreground">
+                    Which products bring in the most?
+                </h2>
                 <p className="mb-4 text-xs text-muted-foreground">
                     On accepted orders, by value. Units are shirts.
                 </p>
@@ -394,7 +309,7 @@ export default function Reports({
                     </p>
                 )}
                 <div className="space-y-3">
-                    {products.map((product, i) => (
+                    {products.map((product) => (
                         <div key={product.name}>
                             <div className="mb-1 flex items-center justify-between gap-3">
                                 <span className="text-xs font-medium text-foreground">
@@ -410,11 +325,9 @@ export default function Reports({
                             </div>
                             <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                                 <div
-                                    className="h-full rounded-full"
+                                    className="h-full rounded-full bg-primary"
                                     style={{
                                         width: `${(product.value / topValue) * 100}%`,
-                                        background:
-                                            PIE_COLORS[i % PIE_COLORS.length],
                                     }}
                                 />
                             </div>
@@ -424,9 +337,9 @@ export default function Reports({
             </Card>
 
             <Card className="p-5">
-                <h3 className="mb-4 text-sm font-semibold text-foreground">
-                    Monthly breakdown
-                </h3>
+                <h2 className="mb-4 text-base font-semibold text-foreground">
+                    Month by month
+                </h2>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
@@ -462,22 +375,22 @@ export default function Reports({
                                     <td className="py-3 whitespace-nowrap text-foreground">
                                         {formatRM(row.orderValue)}
                                     </td>
-                                    <td className="py-3 whitespace-nowrap text-emerald-600">
+                                    <td className="py-3 whitespace-nowrap text-done">
                                         {formatRM(row.collected)}
                                     </td>
-                                    <td className="py-3 whitespace-nowrap text-amber-600">
+                                    <td className="py-3 whitespace-nowrap text-you">
                                         {formatRM(row.outstanding)}
                                     </td>
                                     <td className="py-3 text-foreground">
                                         {row.orders}
                                     </td>
-                                    <td className="py-3 text-emerald-600">
+                                    <td className="py-3 text-done">
                                         {row.completed}
                                     </td>
-                                    <td className="py-3 text-red-500">
+                                    <td className="py-3 text-late">
                                         {row.rejected}
                                     </td>
-                                    <td className="py-3 text-zinc-500">
+                                    <td className="py-3 text-muted-foreground">
                                         {row.cancelled}
                                     </td>
                                 </tr>

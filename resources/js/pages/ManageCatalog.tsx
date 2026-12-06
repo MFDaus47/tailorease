@@ -10,6 +10,13 @@ import {
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { Card } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { formatRM } from '@/lib/money';
 import type { ProductSize } from '@/lib/sizes';
 
@@ -240,16 +247,14 @@ export default function ManageCatalog() {
         <div className="space-y-5">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">
-                        Manage Catalog
-                    </h1>
+                    <h1 className="page-title">Catalog</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
                         Add, edit, and manage your apparel offerings.
                     </p>
                 </div>
                 <button
                     onClick={openAdd}
-                    className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-indigo-700"
+                    className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors"
                 >
                     <Plus size={16} /> Add Product
                 </button>
@@ -264,6 +269,7 @@ export default function ManageCatalog() {
                     <input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
+                        aria-label="Search products"
                         placeholder="Search products..."
                         className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
                     />
@@ -306,7 +312,7 @@ export default function ManageCatalog() {
                                 }}
                             />
                             <div
-                                className={`absolute top-2.5 right-2.5 rounded-full px-2 py-1 text-xs font-semibold ${prod.available ? 'bg-emerald-500 text-white' : 'bg-slate-400 text-white'}`}
+                                className={`absolute top-2.5 right-2.5 rounded-full px-2 py-1 text-xs font-semibold ${prod.available ? 'bg-done-bg text-done' : 'bg-muted text-muted-foreground'}`}
                             >
                                 {prod.archived
                                     ? 'Archived'
@@ -340,6 +346,7 @@ export default function ManageCatalog() {
                                     {prod.available ? 'Deactivate' : 'Activate'}
                                 </button>
                                 <button
+                                    aria-label="Edit product"
                                     onClick={() => openEdit(prod)}
                                     className="rounded-lg border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
@@ -349,6 +356,7 @@ export default function ManageCatalog() {
                                     <button
                                         onClick={() => handleRestore(prod.id)}
                                         title="Restore"
+                                        aria-label="Restore product"
                                         className="rounded-lg border border-emerald-200 p-1.5 text-emerald-500 transition-colors hover:bg-emerald-50"
                                     >
                                         <ArchiveRestore size={14} />
@@ -357,6 +365,7 @@ export default function ManageCatalog() {
                                     <button
                                         onClick={() => handleArchive(prod.id)}
                                         title="Archive"
+                                        aria-label="Archive product"
                                         className="rounded-lg border border-red-200 p-1.5 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
                                     >
                                         <Archive size={14} />
@@ -372,7 +381,7 @@ export default function ManageCatalog() {
                 <div className="py-16 text-center">
                     <Package
                         size={40}
-                        className="mx-auto mb-3 text-muted-foreground/30"
+                        className="mx-auto mb-3 text-muted-foreground"
                     />
                     <p className="text-sm font-medium text-muted-foreground">
                         No products found
@@ -380,304 +389,297 @@ export default function ManageCatalog() {
                 </div>
             )}
 
-            {showForm && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center">
-                    <div
-                        className="absolute inset-0 bg-black/30 backdrop-blur-sm"
-                        onClick={handleCloseForm}
-                    />
-                    <div className="relative mx-4 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-card shadow-2xl">
-                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card p-5">
-                            <h3 className="text-base font-semibold text-foreground">
-                                {editProd ? 'Edit Product' : 'Add New Product'}
-                            </h3>
-                            <button
-                                onClick={handleCloseForm}
-                                className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
-                            >
-                                <X size={16} />
-                            </button>
-                        </div>
-                        <form onSubmit={handleSubmit} className="space-y-3 p-5">
-                            {[
-                                {
-                                    label: 'Product Name',
-                                    placeholder: 'e.g. Classic Dress Shirt',
-                                    field: 'name' as const,
-                                    type: 'text',
-                                },
-                                {
-                                    label: 'Category',
-                                    placeholder: 'e.g. Shirts',
-                                    field: 'category' as const,
-                                    type: 'select',
-                                    options: Array.from(
-                                        new Set([
-                                            'Shirts',
-                                            'Collarless',
-                                            'Collared',
-                                            'V-Neck',
-                                            'Muslimah',
-                                            'Suits',
-                                            ...products.map((p) => p.category),
-                                        ]),
-                                    ),
-                                },
-                                {
-                                    label: 'Base Price (RM)',
-                                    placeholder: '0.00',
-                                    field: 'basePrice' as const,
-                                    type: 'number',
-                                },
-                                {
-                                    label: 'Deposit Rate (%)',
-                                    placeholder: '50',
-                                    field: 'depositRate' as const,
-                                    type: 'number',
-                                },
-                            ].map((f) => (
-                                <div key={f.field}>
-                                    <label className="mb-1 block text-xs font-semibold text-foreground">
-                                        {f.label}
-                                    </label>
-                                    {f.type === 'select' ? (
-                                        <select
-                                            value={form[f.field] as string}
-                                            onChange={(e) =>
-                                                updateForm(
-                                                    f.field,
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground transition-all focus:border-indigo-300 focus:outline-none"
-                                        >
-                                            {f.options!.map((opt) => (
-                                                <option key={opt} value={opt}>
-                                                    {opt}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    ) : (
-                                        <input
-                                            type={f.type}
-                                            step={
-                                                f.field === 'basePrice'
-                                                    ? '0.01'
-                                                    : undefined
-                                            }
-                                            min={
-                                                f.type === 'number'
-                                                    ? 0
-                                                    : undefined
-                                            }
-                                            value={
-                                                form[f.field] as string | number
-                                            }
-                                            onChange={(e) =>
-                                                updateForm(
-                                                    f.field,
-                                                    f.type === 'number'
-                                                        ? parseFloat(
-                                                              e.target.value,
-                                                          ) || 0
-                                                        : e.target.value,
-                                                )
-                                            }
-                                            placeholder={f.placeholder}
-                                            className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:outline-none"
-                                        />
-                                    )}
-                                </div>
-                            ))}
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-foreground">
-                                    Description
-                                </label>
-                                <textarea
-                                    value={form.description}
-                                    onChange={(e) =>
-                                        updateForm(
-                                            'description',
-                                            e.target.value,
-                                        )
-                                    }
-                                    placeholder="Product description..."
-                                    rows={3}
-                                    className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:border-indigo-300 focus:outline-none"
-                                />
-                            </div>
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-foreground">
-                                    Sizes and surcharges
-                                </label>
-                                <p className="mb-2 text-xs text-muted-foreground">
-                                    The surcharge is added to the base price for
-                                    each piece of that size. The chest note is
-                                    shown to the customer.
-                                </p>
-                                <div className="space-y-2">
-                                    {form.sizes.map((size, index) => (
-                                        <div
-                                            key={index}
-                                            className="flex items-center gap-2"
-                                        >
-                                            <input
-                                                aria-label="Size code"
-                                                value={size.code}
-                                                maxLength={6}
-                                                onChange={(e) =>
-                                                    updateSize(index, {
-                                                        code: e.target.value.toUpperCase(),
-                                                    })
-                                                }
-                                                placeholder="3XL"
-                                                className="w-16 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
-                                            />
-                                            <input
-                                                aria-label="Surcharge (RM)"
-                                                type="number"
-                                                min={0}
-                                                step="0.01"
-                                                value={size.surcharge}
-                                                onChange={(e) =>
-                                                    updateSize(index, {
-                                                        surcharge:
-                                                            parseFloat(
-                                                                e.target.value,
-                                                            ) || 0,
-                                                    })
-                                                }
-                                                className="w-20 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
-                                            />
-                                            <input
-                                                aria-label="Chest or fit note"
-                                                value={size.chest}
-                                                maxLength={80}
-                                                onChange={(e) =>
-                                                    updateSize(index, {
-                                                        chest: e.target.value,
-                                                    })
-                                                }
-                                                placeholder='e.g. fits 54–56" chest'
-                                                className="min-w-0 flex-1 rounded-lg border border-border bg-muted px-2 py-1.5 text-sm focus:outline-none"
-                                            />
-                                            <button
-                                                type="button"
-                                                disabled={
-                                                    form.sizes.length <= 1
-                                                }
-                                                onClick={() =>
-                                                    setForm((prev) => ({
-                                                        ...prev,
-                                                        sizes: prev.sizes.filter(
-                                                            (_, i) =>
-                                                                i !== index,
-                                                        ),
-                                                    }))
-                                                }
-                                                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
-                                                title="Remove size"
-                                            >
-                                                <X size={14} />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                                <button
-                                    type="button"
-                                    disabled={form.sizes.length >= 12}
-                                    onClick={() =>
-                                        setForm((prev) => ({
-                                            ...prev,
-                                            sizes: [
-                                                ...prev.sizes,
-                                                {
-                                                    code: '',
-                                                    surcharge: 0,
-                                                    chest: '',
-                                                },
-                                            ],
-                                        }))
-                                    }
-                                    className="mt-2 text-xs font-medium text-indigo-600 disabled:opacity-40"
+            <Dialog
+                open={showForm}
+                onOpenChange={(next) => !next && handleCloseForm()}
+            >
+                <DialogContent className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-lg">
+                    <DialogHeader className="border-b border-border p-5">
+                        <DialogTitle>
+                            {editProd ? 'Edit product' : 'Add a product'}
+                        </DialogTitle>
+                        <DialogDescription className="sr-only">
+                            Name, price, deposit, sizes and picture for this
+                            product.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSubmit} className="space-y-3 p-5">
+                        {[
+                            {
+                                label: 'Product Name',
+                                placeholder: 'e.g. Classic Dress Shirt',
+                                field: 'name' as const,
+                                type: 'text',
+                            },
+                            {
+                                label: 'Category',
+                                placeholder: 'e.g. Shirts',
+                                field: 'category' as const,
+                                type: 'select',
+                                options: Array.from(
+                                    new Set([
+                                        'Shirts',
+                                        'Collarless',
+                                        'Collared',
+                                        'V-Neck',
+                                        'Muslimah',
+                                        'Suits',
+                                        ...products.map((p) => p.category),
+                                    ]),
+                                ),
+                            },
+                            {
+                                label: 'Base Price (RM)',
+                                placeholder: '0.00',
+                                field: 'basePrice' as const,
+                                type: 'number',
+                            },
+                            {
+                                label: 'Deposit Rate (%)',
+                                placeholder: '50',
+                                field: 'depositRate' as const,
+                                type: 'number',
+                            },
+                        ].map((f) => (
+                            <div key={f.field}>
+                                <label
+                                    htmlFor={`product-${f.field}`}
+                                    className="mb-1 block text-xs font-semibold text-foreground"
                                 >
-                                    + Add a size
-                                </button>
-                            </div>
-                            <div>
-                                <label className="mb-1 block text-xs font-semibold text-foreground">
-                                    Product Image (JPG, PNG or WebP, up to 4 MB)
+                                    {f.label}
                                 </label>
-                                <input
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    onChange={(event) => {
-                                        const file =
-                                            event.target.files?.[0] ?? null;
-                                        setImageFile(file);
-
-                                        if (file) {
-                                            setImagePreview(
-                                                URL.createObjectURL(file),
-                                            );
+                                {f.type === 'select' ? (
+                                    <select
+                                        id={`product-${f.field}`}
+                                        value={form[f.field] as string}
+                                        onChange={(e) =>
+                                            updateForm(f.field, e.target.value)
                                         }
-                                    }}
-                                    className="mt-2 text-xs text-muted-foreground"
-                                />
-                                {imagePreview && (
-                                    <div className="mt-2 h-24 w-full overflow-hidden rounded-lg border border-border bg-slate-100">
-                                        <img
-                                            src={imagePreview}
-                                            alt="Preview"
-                                            className="h-full w-full object-cover"
-                                            onError={(e) => {
-                                                (
-                                                    e.target as HTMLImageElement
-                                                ).style.display = 'none';
-                                            }}
-                                        />
-                                    </div>
+                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm text-foreground transition-all focus:border-indigo-300 focus:outline-none"
+                                    >
+                                        {f.options!.map((opt) => (
+                                            <option key={opt} value={opt}>
+                                                {opt}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        id={`product-${f.field}`}
+                                        type={f.type}
+                                        step={
+                                            f.field === 'basePrice'
+                                                ? '0.01'
+                                                : undefined
+                                        }
+                                        min={
+                                            f.type === 'number' ? 0 : undefined
+                                        }
+                                        value={form[f.field] as string | number}
+                                        onChange={(e) =>
+                                            updateForm(
+                                                f.field,
+                                                f.type === 'number'
+                                                    ? parseFloat(
+                                                          e.target.value,
+                                                      ) || 0
+                                                    : e.target.value,
+                                            )
+                                        }
+                                        placeholder={f.placeholder}
+                                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:outline-none"
+                                    />
                                 )}
                             </div>
-                            <div className="flex items-center gap-2">
-                                <input
-                                    id="available-toggle"
-                                    type="checkbox"
-                                    checked={form.available}
-                                    onChange={(e) =>
-                                        updateForm(
-                                            'available',
-                                            e.target.checked,
-                                        )
+                        ))}
+                        <div>
+                            <label
+                                htmlFor="product-description"
+                                className="mb-1 block text-xs font-semibold text-foreground"
+                            >
+                                Description
+                            </label>
+                            <textarea
+                                id="product-description"
+                                value={form.description}
+                                onChange={(e) =>
+                                    updateForm('description', e.target.value)
+                                }
+                                placeholder="Product description..."
+                                rows={3}
+                                className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:border-indigo-300 focus:outline-none"
+                            />
+                        </div>
+                        <div>
+                            <label className="mb-1 block text-xs font-semibold text-foreground">
+                                Sizes and surcharges
+                            </label>
+                            <p className="mb-2 text-xs text-muted-foreground">
+                                The surcharge is added to the base price for
+                                each piece of that size. The chest note is shown
+                                to the customer.
+                            </p>
+                            <div className="space-y-2">
+                                {form.sizes.map((size, index) => (
+                                    <div
+                                        key={index}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <input
+                                            aria-label="Size code"
+                                            value={size.code}
+                                            maxLength={6}
+                                            onChange={(e) =>
+                                                updateSize(index, {
+                                                    code: e.target.value.toUpperCase(),
+                                                })
+                                            }
+                                            placeholder="3XL"
+                                            className="w-16 rounded-lg border border-input bg-[var(--field)] px-2 py-1.5 text-sm focus:outline-none"
+                                        />
+                                        <input
+                                            aria-label="Surcharge (RM)"
+                                            type="number"
+                                            min={0}
+                                            step="0.01"
+                                            value={size.surcharge}
+                                            onChange={(e) =>
+                                                updateSize(index, {
+                                                    surcharge:
+                                                        parseFloat(
+                                                            e.target.value,
+                                                        ) || 0,
+                                                })
+                                            }
+                                            className="w-20 rounded-lg border border-input bg-[var(--field)] px-2 py-1.5 text-sm focus:outline-none"
+                                        />
+                                        <input
+                                            aria-label="Chest or fit note"
+                                            value={size.chest}
+                                            maxLength={80}
+                                            onChange={(e) =>
+                                                updateSize(index, {
+                                                    chest: e.target.value,
+                                                })
+                                            }
+                                            placeholder='e.g. fits 54–56" chest'
+                                            className="min-w-0 flex-1 rounded-lg border border-input bg-[var(--field)] px-2 py-1.5 text-sm focus:outline-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={form.sizes.length <= 1}
+                                            onClick={() =>
+                                                setForm((prev) => ({
+                                                    ...prev,
+                                                    sizes: prev.sizes.filter(
+                                                        (_, i) => i !== index,
+                                                    ),
+                                                }))
+                                            }
+                                            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted disabled:opacity-30"
+                                            title="Remove size"
+                                            aria-label="Remove size"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                disabled={form.sizes.length >= 12}
+                                onClick={() =>
+                                    setForm((prev) => ({
+                                        ...prev,
+                                        sizes: [
+                                            ...prev.sizes,
+                                            {
+                                                code: '',
+                                                surcharge: 0,
+                                                chest: '',
+                                            },
+                                        ],
+                                    }))
+                                }
+                                className="mt-2 text-xs font-medium text-primary disabled:opacity-40"
+                            >
+                                + Add a size
+                            </button>
+                        </div>
+                        <div>
+                            <label
+                                htmlFor="product-image"
+                                className="mb-1 block text-xs font-semibold text-foreground"
+                            >
+                                Product Image (JPG, PNG or WebP, up to 4 MB)
+                            </label>
+                            <input
+                                id="product-image"
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                onChange={(event) => {
+                                    const file =
+                                        event.target.files?.[0] ?? null;
+                                    setImageFile(file);
+
+                                    if (file) {
+                                        setImagePreview(
+                                            URL.createObjectURL(file),
+                                        );
                                     }
-                                    className="accent-indigo-600"
-                                />
-                                <label
-                                    htmlFor="available-toggle"
-                                    className="text-xs font-semibold text-foreground"
-                                >
-                                    Available for orders
-                                </label>
-                            </div>
-                            <div className="flex gap-3 pt-2">
-                                <button
-                                    type="button"
-                                    onClick={handleCloseForm}
-                                    className="flex-1 rounded-lg border border-border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    className="flex-1 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-indigo-700"
-                                >
-                                    {editProd ? 'Save Changes' : 'Add Product'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+                                }}
+                                className="mt-2 text-xs text-muted-foreground"
+                            />
+                            {imagePreview && (
+                                <div className="mt-2 h-24 w-full overflow-hidden rounded-lg border border-border bg-slate-100">
+                                    <img
+                                        src={imagePreview}
+                                        alt="Preview"
+                                        className="h-full w-full object-cover"
+                                        onError={(e) => {
+                                            (
+                                                e.target as HTMLImageElement
+                                            ).style.display = 'none';
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <input
+                                id="available-toggle"
+                                type="checkbox"
+                                checked={form.available}
+                                onChange={(e) =>
+                                    updateForm('available', e.target.checked)
+                                }
+                                className="accent-primary"
+                            />
+                            <label
+                                htmlFor="available-toggle"
+                                className="text-xs font-semibold text-foreground"
+                            >
+                                Available for orders
+                            </label>
+                        </div>
+                        <div className="flex gap-3 pt-2">
+                            <button
+                                type="button"
+                                onClick={handleCloseForm}
+                                className="flex-1 rounded-lg border border-border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                className="flex-1 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition-colors"
+                            >
+                                {editProd ? 'Save Changes' : 'Add Product'}
+                            </button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <Card className="space-y-4 p-5">
                 <div>
@@ -701,8 +703,9 @@ export default function ManageCatalog() {
                                 name: event.target.value,
                             })
                         }
+                        aria-label="Name"
                         placeholder="Name"
-                        className="rounded-lg border border-border bg-muted px-3 py-2 text-sm"
+                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm"
                         required
                     />
                     <input
@@ -713,8 +716,9 @@ export default function ManageCatalog() {
                                 category: event.target.value,
                             })
                         }
+                        aria-label="Category"
                         placeholder="Category"
-                        className="rounded-lg border border-border bg-muted px-3 py-2 text-sm"
+                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm"
                         required
                     />
                     <input
@@ -725,8 +729,9 @@ export default function ManageCatalog() {
                                 tags: event.target.value,
                             })
                         }
+                        aria-label="Tags, comma separated"
                         placeholder="Tags, comma separated"
-                        className="rounded-lg border border-border bg-muted px-3 py-2 text-sm md:col-span-2"
+                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm md:col-span-2"
                     />
                     <textarea
                         value={stickerForm.svg}
@@ -736,8 +741,9 @@ export default function ManageCatalog() {
                                 svg: event.target.value,
                             })
                         }
+                        aria-label="Paste SVG markup"
                         placeholder="Paste SVG markup"
-                        className="min-h-24 rounded-lg border border-border bg-muted px-3 py-2 text-sm md:col-span-2"
+                        className="min-h-24 rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm md:col-span-2"
                         required
                     />
                     <button
@@ -773,7 +779,7 @@ export default function ManageCatalog() {
                                         `/stickers/${sticker.id}/active`,
                                     )
                                 }
-                                className="text-xs text-indigo-600"
+                                className="text-xs text-primary"
                             >
                                 {sticker.active ? 'Hide' : 'Show'}
                             </button>

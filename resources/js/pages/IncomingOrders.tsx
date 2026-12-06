@@ -1,9 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
-import { Calendar, Check, Eye, Inbox, X } from 'lucide-react';
+import { Check, Eye, Inbox, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
+import { DueBadge } from '@/components/orders/order-ui';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
 import { Card } from '@/components/ui/card';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
@@ -14,6 +15,7 @@ import {
     orderNumber,
     orderTitle,
 } from '@/lib/order-label';
+import { ai } from '@/routes/orders';
 
 type OrderItem = {
     product_name: string;
@@ -37,7 +39,7 @@ type Order = {
     total: number;
     deposit: number;
     date: string;
-    deliveryDate: string;
+    due_date: string | null;
     notes: string | null;
     hasDesign: boolean;
     designPreview?: string | null;
@@ -50,60 +52,14 @@ type Order = {
     items?: OrderItem[];
 };
 
-function urgencyMeta(
-    dateStr: string | null,
-): { label: string; color: string; bg: string; border: string } | null {
-    if (!dateStr) {
-        return null;
-    }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const due = new Date(dateStr);
-    due.setHours(0, 0, 0, 0);
-    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
-
-    if (days < 0) {
-        return {
-            label: 'Overdue',
-            color: 'text-red-700',
-            bg: 'bg-red-50',
-            border: 'border-red-300',
-        };
-    }
-
-    if (days <= 7) {
-        return {
-            label: `${days}d left`,
-            color: 'text-red-600',
-            bg: 'bg-red-50',
-            border: 'border-red-200',
-        };
-    }
-
-    if (days <= 14) {
-        return {
-            label: `${days}d left`,
-            color: 'text-amber-700',
-            bg: 'bg-amber-50',
-            border: 'border-amber-200',
-        };
-    }
-
-    return {
-        label: `${days}d left`,
-        color: 'text-emerald-700',
-        bg: 'bg-emerald-50',
-        border: 'border-emerald-200',
-    };
-}
-
 export default function IncomingOrders() {
     const { orders: pageOrders = [] } = usePage<{ orders: Order[] }>().props;
     const [orders, setOrders] = useState<Order[]>(pageOrders);
     const [search, setSearch] = useState('');
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectTarget, setRejectTarget] = useState('');
+    const [fees, setFees] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState('');
     const root = useRef<HTMLDivElement>(null);
     const visible = useMemo(
         () => orders.filter((order) => matchesOrderQuery(order, search)),
@@ -128,11 +84,15 @@ export default function IncomingOrders() {
         { scope: root },
     );
 
-    const accept = (id: string) => {
+    const accept = (order: Order) => {
+        const id = order.id;
+        const fee = fees[id]?.trim();
+        setBusy(id);
         router.post(
             `/incoming/${encodeURIComponent(id)}/accept`,
-            {},
+            order.fulfilment === 'delivery' && fee ? { delivery_fee: fee } : {},
             {
+                onFinish: () => setBusy(''),
                 onSuccess: () =>
                     setOrders((current) =>
                         current.filter((order) => order.id !== id),
@@ -165,26 +125,29 @@ export default function IncomingOrders() {
         <div ref={root} className="space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">
-                        Incoming Orders
-                    </h1>
+                    <h1 className="page-title">New orders</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                        Review the order, then accept or reject it here.
+                        Check the sizes and artwork, then accept or reject. The
+                        customer is told either way.
                     </p>
                 </div>
-                <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search number or name"
-                    className="w-full max-w-xs rounded-lg border border-border bg-card px-3 py-2 text-sm focus:outline-none"
-                />
+                <label className="w-full max-w-xs text-xs text-muted-foreground">
+                    Search
+                    <input
+                        type="search"
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="Order number, name or customer"
+                        className="mt-1 min-h-11 w-full rounded-md border border-input bg-[var(--field)] px-3 text-sm text-foreground"
+                    />
+                </label>
             </div>
 
             {visible.length === 0 ? (
                 <Card className="py-16 text-center">
                     <Inbox
                         size={32}
-                        className="mx-auto mb-3 text-muted-foreground/40"
+                        className="mx-auto mb-3 text-muted-foreground"
                     />
                     <p className="text-sm font-medium text-muted-foreground">
                         {orders.length === 0
@@ -195,7 +158,6 @@ export default function IncomingOrders() {
             ) : (
                 <div className="space-y-4">
                     {visible.map((order) => {
-                        const urgency = urgencyMeta(order.deliveryDate);
                         const items = order.items?.length
                             ? order.items
                             : [
@@ -214,7 +176,7 @@ export default function IncomingOrders() {
                             >
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
-                                        <p className="text-sm font-semibold text-indigo-600">
+                                        <p className="font-mono text-xs text-muted-foreground">
                                             {orderNumber(order)}
                                         </p>
                                         <h2 className="mt-1 text-base font-semibold text-foreground">
@@ -237,24 +199,15 @@ export default function IncomingOrders() {
                                     </div>
                                 </div>
 
-                                <div
-                                    className={`mt-3 flex items-center gap-3 rounded-lg border px-3 py-2 ${urgency ? `${urgency.border} ${urgency.bg}` : 'border-border'}`}
-                                >
-                                    <Calendar
-                                        size={16}
-                                        className={
-                                            urgency
-                                                ? urgency.color
-                                                : 'text-muted-foreground'
-                                        }
+                                <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                                    <span className="text-muted-foreground">
+                                        Needed by
+                                    </span>
+                                    <DueBadge
+                                        due={order.due_date}
+                                        status="pending"
                                     />
-                                    <p
-                                        className={`text-sm font-medium ${urgency ? urgency.color : 'text-foreground'}`}
-                                    >
-                                        Due {order.deliveryDate || 'not set'}
-                                        {urgency ? ` · ${urgency.label}` : ''}
-                                    </p>
-                                </div>
+                                </p>
 
                                 <div className="mt-3 space-y-2">
                                     {items.map((item, index) => {
@@ -298,34 +251,53 @@ export default function IncomingOrders() {
                                         <DesignPreview
                                             src={order.designPreview}
                                             label={`${orderNumber(order)} design`}
-                                            groups={designFileGroups(order)}
+                                            groups={designFileGroups(
+                                                order,
+                                                ai.url(order.id),
+                                            )}
                                         />
                                     </div>
                                 )}
 
                                 <div className="mt-4 flex flex-wrap items-center gap-3">
+                                    {order.fulfilment === 'delivery' && (
+                                        <label className="text-xs text-muted-foreground">
+                                            Delivery fee (RM)
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                inputMode="decimal"
+                                                value={fees[order.id] ?? ''}
+                                                onChange={(event) =>
+                                                    setFees((current) => ({
+                                                        ...current,
+                                                        [order.id]:
+                                                            event.target.value,
+                                                    }))
+                                                }
+                                                className="mt-1 block min-h-11 w-28 rounded-md border border-input bg-[var(--field)] px-3 text-sm text-foreground"
+                                            />
+                                        </label>
+                                    )}
                                     <button
-                                        onClick={() =>
-                                            order.fulfilment === 'delivery'
-                                                ? // A delivery fee can be added when accepting, and that is done on the order page.
-                                                  router.visit(
-                                                      `/order-tracking/${order.id}`,
-                                                  )
-                                                : accept(order.id)
-                                        }
-                                        className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white"
+                                        type="button"
+                                        disabled={busy === order.id}
+                                        onClick={() => accept(order)}
+                                        className="flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
                                     >
                                         <Check size={14} />{' '}
-                                        {order.fulfilment === 'delivery'
-                                            ? 'Review & accept (delivery)'
+                                        {busy === order.id
+                                            ? 'Accepting…'
                                             : 'Accept'}
                                     </button>
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setRejectTarget(order.id);
                                             setRejectOpen(true);
                                         }}
-                                        className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-600"
+                                        className="flex min-h-11 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium"
                                     >
                                         <X size={14} /> Reject
                                     </button>
@@ -335,7 +307,7 @@ export default function IncomingOrders() {
                                                 `/order-tracking/${encodeURIComponent(order.id)}`,
                                             )
                                         }
-                                        className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                        className="ml-auto flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground underline"
                                     >
                                         <Eye size={13} /> View details
                                     </button>

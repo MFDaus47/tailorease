@@ -95,7 +95,7 @@ export default function PrintLab() {
     return (
         <div className="space-y-5">
             <div>
-                <h1 className="text-xl font-bold text-foreground">Print lab</h1>
+                <h1 className="page-title">Print lab</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
                     The shirt is white. Orange is the front, blue is the back,
                     yellow is the left sleeve, purple is the right sleeve, green

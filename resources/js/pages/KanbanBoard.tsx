@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Archive, ChevronRight, Image } from 'lucide-react';
 import { useState } from 'react';
+import { DueBadge } from '@/components/orders/order-ui';
 import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
@@ -20,6 +21,8 @@ type Order = {
     product: string;
     size: string;
     total: number;
+    owed: number;
+    due_date: string | null;
     status: OrderStatus;
     hasDesign: boolean;
 };
@@ -89,9 +92,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
     return (
         <div className="space-y-5">
             <div>
-                <h1 className="text-xl font-bold text-foreground">
-                    Production Board
-                </h1>
+                <h1 className="page-title">Production Board</h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                     Move an order only to the next stage. Completed orders leave
                     this board.
@@ -105,11 +106,11 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
 
                     return (
                         <div key={column.key} className="min-w-0">
-                            <div className="flex items-center justify-between rounded-t-lg border border-border bg-muted px-3 py-2.5">
-                                <span className="text-xs font-bold text-foreground">
+                            <div className="flex items-center justify-between rounded-t-lg border border-band bg-band px-3 py-2.5 text-band-foreground">
+                                <span className="text-sm font-bold">
                                     {column.label}
                                 </span>
-                                <span className="rounded-full bg-card px-1.5 py-0.5 text-xs font-semibold">
+                                <span className="rounded-full bg-band-foreground px-2 py-0.5 text-xs font-bold text-band">
                                     {columnOrders.length}
                                 </span>
                             </div>
@@ -126,7 +127,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                         `/order-tracking/${order.id}`,
                                                     )
                                                 }
-                                                className="min-w-0 text-left text-xs font-bold break-words text-indigo-600"
+                                                className="min-h-11 min-w-0 text-left text-sm font-bold break-words text-foreground underline"
                                             >
                                                 {orderTitle(order)}
                                             </button>
@@ -149,6 +150,17 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                 {order.size}
                                             </span>
                                         </div>
+                                        <div className="mt-2 flex items-center justify-between text-xs">
+                                            <DueBadge
+                                                due={order.due_date}
+                                                status={order.status}
+                                            />
+                                            {order.owed > 0 && (
+                                                <span className="font-mono">
+                                                    Owes {formatRM(order.owed)}
+                                                </span>
+                                            )}
+                                        </div>
                                         {column.key === 'accepted' && (
                                             <p className="mt-2 text-[11px] text-muted-foreground">
                                                 Moves on when the deposit is
@@ -169,7 +181,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                     }
                                                     placeholder="Reason to complete anyway"
                                                     maxLength={255}
-                                                    className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs focus:outline-none"
+                                                    className="w-full rounded-md border border-input bg-[var(--field)] px-2 py-1.5 text-xs focus:outline-none"
                                                 />
                                             </div>
                                         )}
@@ -183,7 +195,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                             | 'completed',
                                                     )
                                                 }
-                                                className="mt-2 flex w-full items-center justify-center gap-1 rounded-md border border-dashed border-border py-1.5 text-xs text-muted-foreground hover:border-indigo-300 hover:text-indigo-600"
+                                                className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-input text-xs font-medium"
                                             >
                                                 {column.action}{' '}
                                                 <ChevronRight size={11} />
@@ -195,7 +207,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                     <div className="flex flex-col items-center justify-center py-8 text-center">
                                         <Archive
                                             size={14}
-                                            className="mb-2 text-muted-foreground/50"
+                                            className="mb-2 text-muted-foreground"
                                         />
                                         <p className="text-xs text-muted-foreground">
                                             No orders
