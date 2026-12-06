@@ -1,4 +1,4 @@
-import { router, usePage, usePoll } from '@inertiajs/react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
 import {
     Check,
     CheckCircle,
@@ -13,11 +13,13 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { OrderStage } from '@/components/atelier/OrderStage';
 import CancelOrderDialog from '@/components/orders/CancelOrderDialog';
 import type { Settlement } from '@/components/orders/CancelOrderDialog';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
+import { DueBadge, StatusPill } from '@/components/orders/order-ui';
 import PaymentsCard from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
@@ -26,6 +28,13 @@ import { formatMyt } from '@/lib/datetime';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { formatRM } from '@/lib/money';
 import { activeSizes, orderNumber, orderTitle } from '@/lib/order-label';
+import {
+    STATUS_LABEL,
+    WHO_CLASS,
+    threadIndex,
+    waitingOn,
+} from '@/lib/order-status';
+import { ai } from '@/routes/orders';
 
 type OrderStatus =
     | 'pending'
@@ -67,6 +76,8 @@ type Order = {
     number?: string | null;
     name?: string | null;
     product: string;
+    productId?: string | null;
+    modelPath?: string | null;
     customer?: string;
     quantity: number;
     size: string;
@@ -90,9 +101,13 @@ type Order = {
     hasDesign: boolean;
     items?: OrderItem[] | null;
     remaining?: number | null;
+    owed?: number | null;
+    paid?: number | null;
     remaining_balance?: number | null;
     due_date?: string | null;
     designPreview?: string | null;
+    designColor?: string | null;
+    designSheet?: boolean;
     designPrint?: string | null;
     designFront?: string | null;
     designBack?: string | null;
@@ -112,66 +127,7 @@ type Viewer = {
     documentTitle: 'Quotation' | 'Invoice';
     canCancel: boolean;
     cancelNeedsSettlement: boolean;
-};
-
-const STATUS_CONFIG: Record<
-    OrderStatus,
-    { label: string; color: string; bg: string; dot: string }
-> = {
-    pending: {
-        label: 'Pending Review',
-        color: 'text-amber-700',
-        bg: 'bg-amber-50 border border-amber-200',
-        dot: 'bg-amber-500',
-    },
-    accepted: {
-        label: 'Accepted',
-        color: 'text-blue-700',
-        bg: 'bg-blue-50 border border-blue-200',
-        dot: 'bg-blue-500',
-    },
-    deposit_paid: {
-        label: 'Deposit Paid',
-        color: 'text-indigo-700',
-        bg: 'bg-indigo-50 border border-indigo-200',
-        dot: 'bg-indigo-500',
-    },
-    in_production: {
-        label: 'In Production',
-        color: 'text-violet-700',
-        bg: 'bg-violet-50 border border-violet-200',
-        dot: 'bg-violet-500',
-    },
-    quality_check: {
-        label: 'Quality Check',
-        color: 'text-cyan-700',
-        bg: 'bg-cyan-50 border border-cyan-200',
-        dot: 'bg-cyan-500',
-    },
-    ready: {
-        label: 'Ready for Collection',
-        color: 'text-emerald-700',
-        bg: 'bg-emerald-50 border border-emerald-200',
-        dot: 'bg-emerald-500',
-    },
-    completed: {
-        label: 'Completed',
-        color: 'text-slate-700',
-        bg: 'bg-slate-100 border border-slate-200',
-        dot: 'bg-slate-500',
-    },
-    rejected: {
-        label: 'Rejected',
-        color: 'text-red-700',
-        bg: 'bg-red-50 border border-red-200',
-        dot: 'bg-red-500',
-    },
-    cancelled: {
-        label: 'Cancelled',
-        color: 'text-zinc-600',
-        bg: 'bg-zinc-100 border border-zinc-300',
-        dot: 'bg-zinc-400',
-    },
+    advanceTo: OrderStatus | null;
 };
 
 const DEPOSIT_RECORDED: OrderStatus[] = [
@@ -246,6 +202,10 @@ function getOrderItems(order: Order): OrderItem[] {
 }
 
 function getRemainingBalance(order: Order) {
+    if (typeof order.owed === 'number') {
+        return order.owed;
+    }
+
     if (typeof order.remaining === 'number') {
         return order.remaining;
     }
@@ -255,19 +215,6 @@ function getRemainingBalance(order: Order) {
     }
 
     return order.total - order.deposit;
-}
-
-function StatusBadge({ status }: { status: OrderStatus }) {
-    const cfg = STATUS_CONFIG[status];
-
-    return (
-        <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${cfg.color} ${cfg.bg}`}
-        >
-            <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
-            {cfg.label}
-        </span>
-    );
 }
 
 export default function OrderTracking() {
@@ -290,6 +237,8 @@ export default function OrderTracking() {
     const [deliveryFee, setDeliveryFee] = useState('');
     const [cancelError, setCancelError] = useState<string | null>(null);
     const [deciding, setDeciding] = useState(false);
+    const [reason, setReason] = useState('');
+    const [needReason, setNeedReason] = useState(false);
     const pageRef = useRef<HTMLDivElement>(null);
     const threadRef = useRef<HTMLDivElement>(null);
 
@@ -311,7 +260,11 @@ export default function OrderTracking() {
         { scope: pageRef },
     );
 
-    usePoll(4000, { only: ['messages'] }, { keepAlive: false });
+    usePoll(
+        4000,
+        { only: ['messages', 'order', 'payments', 'viewer'] },
+        { keepAlive: false },
+    );
 
     useEffect(() => {
         if (threadRef.current) {
@@ -324,12 +277,13 @@ export default function OrderTracking() {
             <div className="space-y-5">
                 <button
                     onClick={() => router.visit('/my-orders')}
-                    className="flex items-center gap-2 text-sm font-medium text-indigo-600"
+                    className="flex items-center gap-2 text-sm font-medium text-primary"
                 >
                     <ChevronLeft size={16} /> Back to orders
                 </button>
                 <div className="rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
-                    No order data was provided.
+                    This order could not be found. Go back to your orders and
+                    pick it from the list.
                 </div>
             </div>
         );
@@ -376,6 +330,27 @@ export default function OrderTracking() {
                 onSuccess: () => setNewMsg(''),
                 onError: () => setSendError('The message could not be sent.'),
                 onFinish: () => setSending(false),
+            },
+        );
+    };
+
+    // Tailor: move the job one step. Completing it before it is paid in full needs a reason.
+    const advance = () => {
+        setDeciding(true);
+        router.post(
+            `/all-orders/${encodeURIComponent(order.id)}/status`,
+            {
+                status: viewer.advanceTo,
+                ...(reason.trim() ? { override_reason: reason.trim() } : {}),
+            },
+            {
+                preserveScroll: true,
+                onError: (errors) => {
+                    if (errors.override_reason) {
+                        setNeedReason(true);
+                    }
+                },
+                onFinish: () => setDeciding(false),
             },
         );
     };
@@ -444,244 +419,355 @@ export default function OrderTracking() {
     };
 
     const items = getOrderItems(order);
+    const waiting = waitingOn(order.status, viewer.role);
 
     return (
         <div ref={pageRef} className="space-y-5">
-            <div className="flex flex-wrap items-center gap-3">
-                <button
-                    onClick={goBack}
-                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
-                >
-                    <ChevronLeft size={18} />
-                </button>
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <h1 className="text-xl font-bold text-foreground">
+            <header className="space-y-4">
+                <div className="flex items-start gap-2">
+                    <button
+                        type="button"
+                        onClick={goBack}
+                        aria-label="Back"
+                        className="flex size-11 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                    >
+                        <ChevronLeft size={20} aria-hidden />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                        <p className="font-mono text-xs text-muted-foreground">
+                            {reference} · placed {order.date}
+                            {viewer.role === 'tailor' && order.customer
+                                ? ` · ${order.customer}`
+                                : ''}
+                        </p>
+                        <h1 className="font-display text-2xl leading-tight font-bold">
                             {title}
                         </h1>
-                        <StatusBadge status={order.status} />
                     </div>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                        {reference} · Placed {order.date} · Expected{' '}
-                        {order.due_date ?? order.deliveryDate}
-                        {viewer.role === 'tailor' && order.customer
-                            ? ` · ${order.customer}`
-                            : ''}
-                    </p>
+                    <StatusPill status={order.status} role={viewer.role} />
                 </div>
-                {viewer.canPayBalance && (
-                    <button
-                        onClick={() =>
-                            router.visit(`/orders/${order.id}/checkout`)
-                        }
-                        className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white"
+
+                {viewer.role === 'customer' ? (
+                    <OrderStage
+                        order={{
+                            ...order,
+                            owed: order.owed ?? 0,
+                            paid: order.paid ?? 0,
+                        }}
+                        reachedAt={reachedAt}
+                    />
+                ) : (
+                    <div
+                        className={`flex flex-col gap-3 rounded-md p-4 sm:flex-row sm:items-center sm:justify-between ${WHO_CLASS[waiting.who]}`}
                     >
-                        <CreditCard size={15} /> Pay Balance
-                    </button>
+                        <div>
+                            <p className="text-xs font-semibold tracking-wider uppercase">
+                                {waiting.who === 'you'
+                                    ? 'Your move'
+                                    : waiting.who === 'other'
+                                      ? 'Waiting'
+                                      : 'Finished'}
+                            </p>
+                            <p className="font-display text-xl font-semibold">
+                                {waiting.text}
+                                {viewer.canPayDeposit &&
+                                    ` · ${formatRM(Math.max(0, order.deposit - (order.paid ?? 0)))}`}
+                                {viewer.canPayBalance &&
+                                    ` · ${formatRM(order.owed ?? 0)}`}
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {(viewer.canPayDeposit || viewer.canPayBalance) && (
+                                <Link
+                                    href={`/orders/${order.id}/checkout`}
+                                    className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                                >
+                                    <CreditCard size={15} aria-hidden />
+                                    {viewer.canPayDeposit
+                                        ? 'Pay the deposit'
+                                        : 'Pay the balance'}
+                                </Link>
+                            )}
+                            {viewer.canDecide &&
+                                order.fulfilment === 'delivery' && (
+                                    <label className="flex items-center gap-2 text-sm">
+                                        Delivery fee RM
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={deliveryFee}
+                                            onChange={(e) =>
+                                                setDeliveryFee(e.target.value)
+                                            }
+                                            placeholder="0.00"
+                                            className="min-h-11 w-24 rounded-md border border-input bg-card px-2 text-sm text-foreground"
+                                        />
+                                    </label>
+                                )}
+                            {viewer.canDecide && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={accept}
+                                        disabled={deciding}
+                                        className="min-h-11 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                                    >
+                                        Accept
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setRejectOpen(true)}
+                                        disabled={deciding}
+                                        className="min-h-11 rounded-md border border-current bg-card px-5 text-sm font-semibold text-foreground disabled:opacity-50"
+                                    >
+                                        Reject
+                                    </button>
+                                </>
+                            )}
+                            {viewer.advanceTo && (
+                                <>
+                                    {needReason && (
+                                        <input
+                                            value={reason}
+                                            onChange={(e) =>
+                                                setReason(e.target.value)
+                                            }
+                                            aria-label="Why complete it before it is paid in full"
+                                            placeholder="Why complete it unpaid?"
+                                            className="min-h-11 w-56 rounded-md border border-input bg-card px-3 text-sm text-foreground"
+                                        />
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={advance}
+                                        disabled={deciding}
+                                        className="min-h-11 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+                                    >
+                                        Move to {STATUS_LABEL[viewer.advanceTo]}
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
                 )}
-                {viewer.canPayDeposit && (
-                    <button
-                        onClick={() =>
-                            router.visit(`/orders/${order.id}/checkout`)
-                        }
-                        className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-md border border-border bg-card p-4 sm:grid-cols-4">
+                    <div>
+                        <dt className="text-xs text-muted-foreground">Total</dt>
+                        <dd className="font-mono text-lg">
+                            {formatRM(order.total)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted-foreground">
+                            Paid so far
+                        </dt>
+                        <dd className="font-mono text-lg">
+                            {formatRM(order.paid ?? 0)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted-foreground">
+                            Still to pay
+                        </dt>
+                        <dd className="font-mono text-lg">
+                            {order.status === 'cancelled' ||
+                            order.status === 'rejected'
+                                ? '—'
+                                : formatRM(order.owed ?? 0)}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-xs text-muted-foreground">Due</dt>
+                        <dd>
+                            <DueBadge
+                                due={order.due_date}
+                                status={order.status}
+                            />
+                        </dd>
+                    </div>
+                </dl>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <a
+                        href={`/orders/${order.id}/invoice.pdf`}
+                        className="inline-flex min-h-11 items-center rounded-md border border-input px-4 text-sm font-medium hover:bg-muted"
                     >
-                        <CreditCard size={15} /> Pay Deposit
-                    </button>
-                )}
-                {viewer.canRecordCash && (
-                    <button
-                        onClick={recordCash}
-                        className="flex items-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-foreground"
-                    >
-                        <CreditCard size={15} /> Record cash received
-                    </button>
-                )}
-                <a
-                    href={`/orders/${order.id}/invoice.pdf`}
-                    className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted"
-                >
-                    Download {viewer.documentTitle.toLowerCase()} (PDF)
-                </a>
-                {viewer.canCancel && (
-                    <button
-                        onClick={() => setCancelOpen(true)}
-                        disabled={deciding}
-                        className="rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50"
-                    >
-                        Cancel order
-                    </button>
-                )}
-                {viewer.canDecide && order.fulfilment === 'delivery' && (
-                    <label className="flex items-center gap-2 text-sm text-muted-foreground">
-                        Delivery fee RM
-                        <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={deliveryFee}
-                            onChange={(e) => setDeliveryFee(e.target.value)}
-                            placeholder="0.00"
-                            className="w-24 rounded-lg border border-border bg-muted px-2 py-2 text-sm focus:outline-none"
-                        />
-                    </label>
-                )}
-                {viewer.canDecide && (
-                    <>
+                        Download {viewer.documentTitle.toLowerCase()} (PDF)
+                    </a>
+                    {viewer.canRecordCash && (
                         <button
-                            onClick={accept}
-                            disabled={deciding}
-                            className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                            type="button"
+                            onClick={recordCash}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium hover:bg-muted"
                         >
-                            Accept
+                            <CreditCard size={15} aria-hidden /> Record cash
+                            received
                         </button>
+                    )}
+                    {viewer.canCancel && (
                         <button
-                            onClick={() => setRejectOpen(true)}
+                            type="button"
+                            onClick={() => setCancelOpen(true)}
                             disabled={deciding}
-                            className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-600 disabled:opacity-50"
+                            className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md border border-destructive/40 px-4 text-sm font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
                         >
-                            Reject
+                            <XCircle size={15} aria-hidden />
+                            Cancel order
                         </button>
-                    </>
-                )}
-            </div>
+                    )}
+                </div>
+            </header>
 
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
                 <div className="space-y-4 lg:col-span-2">
-                    <Card className="p-5">
-                        <h3 className="mb-5 text-sm font-semibold text-foreground">
-                            Order Progress
-                        </h3>
-                        {order.status === 'cancelled' ? (
-                            <div className="flex items-start gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4">
-                                <XCircle
-                                    size={20}
-                                    className="mt-0.5 text-zinc-500"
-                                />
-                                <div>
-                                    <p className="text-sm font-semibold text-zinc-700">
-                                        Order cancelled
-                                        {order.cancelledBy
-                                            ? ` by the ${order.cancelledBy === 'tailor' ? 'shop' : 'customer'}`
-                                            : ''}
-                                    </p>
-                                    {order.cancellationReason && (
-                                        <p className="mt-0.5 text-xs text-zinc-500">
-                                            Reason: {order.cancellationReason}
-                                        </p>
-                                    )}
-                                    {Number(order.refundDue ?? 0) > 0 && (
-                                        <p className="mt-0.5 text-xs text-zinc-500">
-                                            Refund due:{' '}
-                                            {formatRM(Number(order.refundDue))}
-                                        </p>
-                                    )}
-                                    {Number(order.forfeited ?? 0) > 0 && (
-                                        <p className="mt-0.5 text-xs text-zinc-500">
-                                            Payment kept by the shop:{' '}
-                                            {formatRM(Number(order.forfeited))}
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        ) : order.status === 'rejected' ? (
-                            <div className="flex flex-col gap-3 rounded-lg border border-red-100 bg-red-50 p-4">
-                                <div className="flex items-center gap-3">
+                    {/* The customer's panel above already shows the thread with times, unless the order is off it. */}
+                    {(viewer.role !== 'customer' ||
+                        threadIndex(order.status) < 0) && (
+                        <Card className="p-5">
+                            <h3 className="mb-5 text-sm font-semibold text-foreground">
+                                Order Progress
+                            </h3>
+                            {order.status === 'cancelled' ? (
+                                <div className="flex items-start gap-3 rounded-lg border border-border bg-muted p-4">
                                     <XCircle
                                         size={20}
-                                        className="text-red-500"
+                                        className="mt-0.5 text-muted-foreground"
                                     />
                                     <div>
-                                        <p className="text-sm font-semibold text-red-700">
-                                            Order Rejected
+                                        <p className="text-sm font-semibold text-foreground">
+                                            Order cancelled
+                                            {order.cancelledBy
+                                                ? ` by the ${order.cancelledBy === 'tailor' ? 'shop' : 'customer'}`
+                                                : ''}
                                         </p>
-                                        <p className="mt-0.5 text-xs text-red-500">
-                                            {order.rejectionReason
-                                                ? `Reason: ${order.rejectionReason}`
-                                                : 'Review the notes and resubmit if this is your order.'}
-                                        </p>
-                                        {rejectedAt && (
-                                            <p className="mt-0.5 text-[11px] text-red-400">
-                                                {rejectedAt}
+                                        {order.cancellationReason && (
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Reason:{' '}
+                                                {order.cancellationReason}
+                                            </p>
+                                        )}
+                                        {Number(order.refundDue ?? 0) > 0 && (
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Refund due:{' '}
+                                                {formatRM(
+                                                    Number(order.refundDue),
+                                                )}
+                                            </p>
+                                        )}
+                                        {Number(order.forfeited ?? 0) > 0 && (
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Payment kept by the shop:{' '}
+                                                {formatRM(
+                                                    Number(order.forfeited),
+                                                )}
                                             </p>
                                         )}
                                     </div>
                                 </div>
-                                {viewer.canEdit && (
-                                    <button
-                                        onClick={() =>
-                                            router.visit(
-                                                `/orders/${order.id}/edit`,
-                                            )
-                                        }
-                                        className="self-start rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white"
-                                    >
-                                        Edit & Resubmit
-                                    </button>
-                                )}
-                            </div>
-                        ) : (
-                            <div className="relative">
-                                <div className="absolute top-4 bottom-4 left-4 w-0.5 bg-border" />
-                                <div className="space-y-4">
-                                    {TIMELINE_STEPS.map((step, idx) => {
-                                        const done = idx < currentStepIdx;
-                                        const active = idx === currentStepIdx;
-
-                                        return (
-                                            <div
-                                                key={step.key}
-                                                data-step
-                                                className="relative flex items-center gap-4"
-                                            >
-                                                <div
-                                                    className={`z-10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border-2 ${
-                                                        done
-                                                            ? 'border-indigo-600 bg-indigo-600 text-white'
-                                                            : active
-                                                              ? 'border-indigo-500 bg-white text-indigo-600'
-                                                              : 'border-border bg-white text-muted-foreground'
-                                                    }`}
-                                                >
-                                                    {done ? (
-                                                        <Check size={14} />
-                                                    ) : (
-                                                        step.icon
-                                                    )}
-                                                </div>
-                                                <div className="flex-1">
-                                                    <p
-                                                        className={`text-sm font-medium ${active ? 'text-indigo-600' : done ? 'text-foreground' : 'text-muted-foreground'}`}
-                                                    >
-                                                        {step.label}
-                                                    </p>
-                                                    {reachedAt[step.key] && (
-                                                        <p className="text-[11px] text-muted-foreground">
-                                                            {
-                                                                reachedAt[
-                                                                    step.key
-                                                                ]
-                                                            }
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
+                            ) : order.status === 'rejected' ? (
+                                <div className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4">
+                                    <div className="flex items-center gap-3">
+                                        <XCircle
+                                            size={20}
+                                            className="text-destructive"
+                                        />
+                                        <div>
+                                            <p className="text-sm font-semibold text-destructive">
+                                                Order Rejected
+                                            </p>
+                                            <p className="mt-0.5 text-xs text-destructive">
+                                                {order.rejectionReason
+                                                    ? `Reason: ${order.rejectionReason}`
+                                                    : 'Review the notes and resubmit if this is your order.'}
+                                            </p>
+                                            {rejectedAt && (
+                                                <p className="mt-0.5 text-[11px] text-destructive/70">
+                                                    {rejectedAt}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {viewer.canEdit && (
+                                        <button
+                                            onClick={() =>
+                                                router.visit(
+                                                    `/orders/${order.id}/edit`,
+                                                )
+                                            }
+                                            className="min-h-11 self-start rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+                                        >
+                                            Edit & Resubmit
+                                        </button>
+                                    )}
                                 </div>
-                            </div>
-                        )}
-                        {viewer.canEdit && order.status === 'pending' && (
-                            <button
-                                onClick={() =>
-                                    router.visit(`/orders/${order.id}/edit`)
-                                }
-                                className="mt-4 text-sm font-medium text-indigo-600"
-                            >
-                                Edit order
-                            </button>
-                        )}
-                    </Card>
+                            ) : (
+                                <div className="relative">
+                                    <div className="absolute top-4 bottom-4 left-4 w-0.5 bg-border" />
+                                    <div className="space-y-4">
+                                        {TIMELINE_STEPS.map((step, idx) => {
+                                            const done = idx < currentStepIdx;
+                                            const active =
+                                                idx === currentStepIdx;
+
+                                            return (
+                                                <div
+                                                    key={step.key}
+                                                    data-step
+                                                    className="relative flex items-center gap-4"
+                                                >
+                                                    <div
+                                                        className={`z-10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border-2 ${
+                                                            done
+                                                                ? 'border-primary bg-primary text-primary-foreground'
+                                                                : active
+                                                                  ? 'border-indigo-500 bg-card text-primary'
+                                                                  : 'border-border bg-card text-muted-foreground'
+                                                        }`}
+                                                    >
+                                                        {done ? (
+                                                            <Check size={14} />
+                                                        ) : (
+                                                            step.icon
+                                                        )}
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <p
+                                                            className={`text-sm font-medium ${active ? 'text-primary' : done ? 'text-foreground' : 'text-muted-foreground'}`}
+                                                        >
+                                                            {step.label}
+                                                        </p>
+                                                        {reachedAt[
+                                                            step.key
+                                                        ] && (
+                                                            <p className="text-[11px] text-muted-foreground">
+                                                                {
+                                                                    reachedAt[
+                                                                        step.key
+                                                                    ]
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                            {viewer.canEdit && order.status === 'pending' && (
+                                <button
+                                    onClick={() =>
+                                        router.visit(`/orders/${order.id}/edit`)
+                                    }
+                                    className="mt-4 text-sm font-medium text-primary"
+                                >
+                                    Edit order
+                                </button>
+                            )}
+                        </Card>
+                    )}
 
                     <PaymentsCard
                         payments={payments}
@@ -701,10 +787,9 @@ export default function OrderTracking() {
                                     >
                                         <span className="font-medium text-foreground">
                                             {entry.from
-                                                ? `${STATUS_CONFIG[entry.from]?.label ?? entry.from} → `
+                                                ? `${STATUS_LABEL[entry.from] ?? entry.from} → `
                                                 : ''}
-                                            {STATUS_CONFIG[entry.to]?.label ??
-                                                entry.to}
+                                            {STATUS_LABEL[entry.to] ?? entry.to}
                                             <span className="ml-1.5 font-normal text-muted-foreground">
                                                 by {entry.by_role}
                                             </span>
@@ -725,10 +810,7 @@ export default function OrderTracking() {
 
                     <Card className="flex h-[380px] flex-col">
                         <div className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
-                            <MessageSquare
-                                size={16}
-                                className="text-indigo-500"
-                            />
+                            <MessageSquare size={16} className="text-primary" />
                             <h3 className="text-sm font-semibold text-foreground">
                                 Conversation
                             </h3>
@@ -741,7 +823,7 @@ export default function OrderTracking() {
                                 <div className="flex h-full flex-col items-center justify-center text-center">
                                     <MessageSquare
                                         size={28}
-                                        className="mb-2 text-muted-foreground/40"
+                                        className="mb-2 text-muted-foreground"
                                     />
                                     <p className="text-sm text-muted-foreground">
                                         No messages yet.
@@ -794,7 +876,7 @@ export default function OrderTracking() {
                                         event.key === 'Enter' && sendMsg()
                                     }
                                     placeholder="Type a message..."
-                                    className="flex-1 rounded-lg border border-border bg-muted px-3.5 py-2 text-sm focus:outline-none"
+                                    className="flex-1 rounded-lg border border-input bg-[var(--field)] px-3.5 py-2 text-sm focus:outline-none"
                                 />
                                 <button
                                     onClick={sendMsg}
@@ -805,7 +887,7 @@ export default function OrderTracking() {
                                 </button>
                             </div>
                             {sendError && (
-                                <p className="mt-2 text-xs text-red-700">
+                                <p className="mt-2 text-xs text-destructive">
                                     {sendError}
                                 </p>
                             )}
@@ -831,7 +913,7 @@ export default function OrderTracking() {
                                             <p className="text-sm font-medium text-foreground">
                                                 {item.product_name}
                                             </p>
-                                            <span className="text-xs font-semibold text-indigo-700">
+                                            <span className="text-xs font-semibold text-primary">
                                                 {item.total_quantity}×
                                             </span>
                                         </div>
@@ -850,7 +932,7 @@ export default function OrderTracking() {
                                                         <span className="text-muted-foreground">
                                                             {size}
                                                         </span>
-                                                        <span className="text-indigo-600">
+                                                        <span className="text-primary">
                                                             ×{qty}
                                                         </span>
                                                     </span>
@@ -940,7 +1022,7 @@ export default function OrderTracking() {
                             <div className="my-1 h-px bg-border" />
                             <div className="flex justify-between">
                                 <span className="font-medium text-muted-foreground">
-                                    Remaining Balance
+                                    Still to pay
                                 </span>
                                 <span className="font-semibold text-foreground">
                                     {formatRM(getRemainingBalance(order))}
@@ -956,8 +1038,18 @@ export default function OrderTracking() {
                             </h3>
                             <DesignPreview
                                 src={order.designPreview}
+                                mockup={{
+                                    color: order.designColor ?? '#ffffff',
+                                    sheet: order.designSheet ?? false,
+                                    modelPath: order.modelPath,
+                                }}
                                 label={`${reference} design`}
-                                groups={designFileGroups(order)}
+                                groups={designFileGroups(
+                                    order,
+                                    viewer.role === 'tailor'
+                                        ? ai.url(order.id)
+                                        : null,
+                                )}
                             />
                         </Card>
                     )}

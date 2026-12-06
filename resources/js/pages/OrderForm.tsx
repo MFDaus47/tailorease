@@ -9,8 +9,6 @@ import {
     Calendar,
     ArrowRight,
     Info,
-    ChevronDown,
-    ChevronRight,
     Plus,
     Trash2,
     X,
@@ -21,6 +19,7 @@ import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
 import type { PrintLayout } from '@/components/apparel/ShirtModel';
 import ShirtViewer from '@/components/apparel/ShirtViewer';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { composeDesignerPreview } from '@/lib/designer-atlas';
 import { loadGarmentTemplate } from '@/lib/garment-template';
 import { estimateOrder, formatRM } from '@/lib/money';
@@ -33,6 +32,8 @@ import {
     takeFiles,
     writeDraft,
 } from '@/lib/order-draft';
+import { dueInfo } from '@/lib/order-status';
+import type { PartColors } from '@/lib/part-colors';
 import { composeSheetPreview } from '@/lib/print-sheet';
 import { emptyDesign } from '@/lib/production-doc';
 import { exportProductionFiles } from '@/lib/production-export';
@@ -119,9 +120,9 @@ function SizeStepper({
                 onClick={() => onChange(Math.max(0, value - 1))}
                 disabled={value === 0}
                 aria-label={`One fewer ${label}`}
-                className={`flex h-7 w-7 items-center justify-center rounded-md border text-sm font-semibold transition-all select-none ${
+                className={`flex h-11 w-11 items-center justify-center rounded-md border text-base font-semibold transition-all select-none ${
                     value === 0
-                        ? 'cursor-not-allowed border-border text-muted-foreground/40'
+                        ? 'cursor-not-allowed border-border text-muted-foreground'
                         : 'border-border text-foreground hover:bg-muted active:scale-95'
                 }`}
             >
@@ -145,13 +146,13 @@ function SizeStepper({
                         ),
                     );
                 }}
-                className={`h-7 w-12 rounded-md border border-transparent bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-indigo-400 focus:bg-card focus:ring-2 focus:ring-indigo-100 focus:outline-none ${active ? 'text-indigo-600' : 'text-foreground'}`}
+                className={`h-11 w-14 rounded-md border border-input bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-indigo-400 focus:bg-card focus:ring-2 focus:ring-indigo-100 focus:outline-none ${active ? 'text-primary' : 'text-foreground'}`}
             />
             <button
                 type="button"
                 onClick={() => onChange(Math.min(MAX_PER_SIZE, value + 1))}
                 aria-label={`One more ${label}`}
-                className="flex h-7 w-7 items-center justify-center rounded-md border border-border text-sm font-semibold text-foreground transition-all select-none hover:bg-muted active:scale-95"
+                className="flex h-11 w-11 items-center justify-center rounded-md border border-border text-base font-semibold text-foreground transition-all select-none hover:bg-muted active:scale-95"
             >
                 +
             </button>
@@ -175,30 +176,12 @@ function Card({
     );
 }
 
-const MONTHS = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-];
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+function addDays(ymd: string, days: number): string {
+    const [year, month, day] = ymd.split('-').map(Number);
 
-// Due dates are calendar days, not instants. Building them from local parts keeps the day
-// the customer clicked: going through toISOString()/new Date('YYYY-MM-DD') shifts it by the
-// UTC offset, so someone in Malaysia who picked the 20th would send the 19th.
-function toIsoDate(date: Date): string {
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${date.getFullYear()}-${month}-${day}`;
+    return new Date(Date.UTC(year, month - 1, day + days))
+        .toISOString()
+        .slice(0, 10);
 }
 
 function fromIsoDate(value: string): Date {
@@ -220,280 +203,6 @@ function formatDueDate(value: string, long = true): string {
             : { month: 'short', day: 'numeric', year: 'numeric' },
     );
 }
-
-function urgencyMeta(
-    dateStr: string | null,
-): { label: string; color: string; bg: string; border: string } | null {
-    if (!dateStr) {
-        return null;
-    }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const due = fromIsoDate(dateStr);
-    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
-
-    if (days < 0) {
-        return {
-            label: 'Overdue',
-            color: 'text-red-700',
-            bg: 'bg-red-50',
-            border: 'border-red-300',
-        };
-    }
-
-    if (days <= 7) {
-        return {
-            label: `${days}d left`,
-            color: 'text-red-600',
-            bg: 'bg-red-50',
-            border: 'border-red-200',
-        };
-    }
-
-    if (days <= 14) {
-        return {
-            label: `${days}d left`,
-            color: 'text-amber-700',
-            bg: 'bg-amber-50',
-            border: 'border-amber-200',
-        };
-    }
-
-    return {
-        label: `${days}d left`,
-        color: 'text-emerald-700',
-        bg: 'bg-emerald-50',
-        border: 'border-emerald-200',
-    };
-}
-
-function CalendarPicker({
-    value,
-    onChange,
-    label = 'Expected Due Date',
-    todayIso,
-    minDaysFromNow,
-    maxDaysFromNow,
-}: {
-    value: string | null;
-    onChange: (iso: string) => void;
-    label?: string;
-    // The shop's today (Malaysia), from the server, so the browser's clock and timezone do not matter.
-    todayIso: string;
-    minDaysFromNow: number;
-    maxDaysFromNow: number;
-}) {
-    const [open, setOpen] = useState(false);
-    const today = fromIsoDate(todayIso);
-    const minDate = new Date(today);
-    minDate.setDate(today.getDate() + minDaysFromNow);
-    const maxDate = new Date(today);
-    maxDate.setDate(today.getDate() + maxDaysFromNow);
-    const initView = value ? fromIsoDate(value) : new Date(minDate);
-    const [viewYear, setViewYear] = useState(initView.getFullYear());
-    const [viewMonth, setViewMonth] = useState(initView.getMonth());
-    const triggerRef = useRef<HTMLButtonElement>(null);
-    const popoverRef = useRef<HTMLDivElement>(null);
-    const [style, setStyle] = useState<React.CSSProperties>({});
-
-    const openPicker = () => {
-        if (!triggerRef.current) {
-            return;
-        }
-
-        const r = triggerRef.current.getBoundingClientRect();
-        const spaceBelow = window.innerHeight - r.bottom;
-        const popH = 320;
-        const top = spaceBelow >= popH + 8 ? r.bottom + 6 : r.top - popH - 6;
-        const left = Math.min(r.left, window.innerWidth - 280 - 8);
-        setStyle({ position: 'fixed', top, left, zIndex: 9999, width: 272 });
-        setOpen(true);
-    };
-
-    useEffect(() => {
-        const handler = (e: MouseEvent) => {
-            if (
-                popoverRef.current &&
-                !popoverRef.current.contains(e.target as Node) &&
-                triggerRef.current &&
-                !triggerRef.current.contains(e.target as Node)
-            ) {
-                setOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handler);
-
-        return () => document.removeEventListener('mousedown', handler);
-    }, []);
-
-    const prevMonth = () => {
-        if (viewMonth === 0) {
-            setViewMonth(11);
-            setViewYear((y) => y - 1);
-        } else {
-            setViewMonth((m) => m - 1);
-        }
-    };
-    const nextMonth = () => {
-        if (viewMonth === 11) {
-            setViewMonth(0);
-            setViewYear((y) => y + 1);
-        } else {
-            setViewMonth((m) => m + 1);
-        }
-    };
-
-    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const cells: (number | null)[] = [
-        ...Array(firstDay).fill(null),
-        ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-    ];
-
-    while (cells.length % 7 !== 0) {
-        cells.push(null);
-    }
-
-    const selectedDate = value ? fromIsoDate(value) : null;
-    const isSelected = (d: number) =>
-        selectedDate?.getFullYear() === viewYear &&
-        selectedDate?.getMonth() === viewMonth &&
-        selectedDate?.getDate() === d;
-    const isDisabled = (d: number) =>
-        new Date(viewYear, viewMonth, d) < minDate ||
-        new Date(viewYear, viewMonth, d) > maxDate;
-    const isToday = (d: number) => {
-        return (
-            today.getFullYear() === viewYear &&
-            today.getMonth() === viewMonth &&
-            today.getDate() === d
-        );
-    };
-    const select = (d: number) => {
-        onChange(toIsoDate(new Date(viewYear, viewMonth, d)));
-        setOpen(false);
-    };
-    const displayValue = value ? formatDueDate(value) : null;
-    const urgency = urgencyMeta(value);
-
-    return (
-        <div>
-            <label className="mb-1.5 block text-xs font-semibold text-foreground">
-                {label}
-            </label>
-            <button
-                ref={triggerRef}
-                type="button"
-                onClick={() => (open ? setOpen(false) : openPicker())}
-                className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-2.5 text-sm transition-all ${open ? 'border-indigo-400 ring-2 ring-indigo-100' : 'border-border hover:border-indigo-300'} bg-card`}
-            >
-                <span
-                    className={`flex items-center gap-2.5 ${displayValue ? 'text-foreground' : 'text-muted-foreground'}`}
-                >
-                    <Calendar
-                        size={15}
-                        className={
-                            displayValue
-                                ? 'text-indigo-500'
-                                : 'text-muted-foreground'
-                        }
-                    />
-                    {displayValue || 'Select a date...'}
-                </span>
-                {urgency && (
-                    <span
-                        className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${urgency.color} ${urgency.bg} ${urgency.border}`}
-                    >
-                        {urgency.label}
-                    </span>
-                )}
-                {!urgency && (
-                    <ChevronDown size={14} className="text-muted-foreground" />
-                )}
-            </button>
-            {open && (
-                <div
-                    ref={popoverRef}
-                    style={style}
-                    className="overflow-hidden rounded-xl border border-border bg-card shadow-2xl select-none"
-                >
-                    <div className="flex items-center justify-between border-b border-border bg-muted/30 px-4 py-3">
-                        <button
-                            onClick={prevMonth}
-                            className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <ChevronLeft size={15} />
-                        </button>
-                        <span className="text-sm font-bold text-foreground">
-                            {MONTHS[viewMonth]} {viewYear}
-                        </span>
-                        <button
-                            onClick={nextMonth}
-                            className="rounded-lg p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                            <ChevronRight size={15} />
-                        </button>
-                    </div>
-                    <div className="grid grid-cols-7 px-3 pt-2 pb-1">
-                        {WEEKDAYS.map((d) => (
-                            <div
-                                key={d}
-                                className="py-1 text-center text-xs font-semibold text-muted-foreground"
-                            >
-                                {d}
-                            </div>
-                        ))}
-                    </div>
-                    <div className="grid grid-cols-7 gap-y-0.5 px-3 pb-3">
-                        {cells.map((d, i) => {
-                            if (!d) {
-                                return <div key={i} />;
-                            }
-
-                            const disabled = isDisabled(d);
-                            const selected = isSelected(d);
-                            const tod = isToday(d);
-
-                            return (
-                                <button
-                                    key={i}
-                                    disabled={disabled}
-                                    onClick={() => select(d)}
-                                    className={`h-8 w-full rounded-lg text-xs font-medium transition-all ${
-                                        selected
-                                            ? 'bg-indigo-600 font-bold text-white shadow-sm'
-                                            : disabled
-                                              ? 'cursor-not-allowed text-muted-foreground/30'
-                                              : tod
-                                                ? 'border border-indigo-300 font-bold text-indigo-600 hover:bg-indigo-50'
-                                                : 'text-foreground hover:bg-muted'
-                                    }`}
-                                >
-                                    {d}
-                                </button>
-                            );
-                        })}
-                    </div>
-                    <div className="border-t border-border bg-muted/20 px-4 py-2.5">
-                        <p className="text-xs text-muted-foreground">
-                            Earliest available:{' '}
-                            <span className="font-semibold text-foreground">
-                                {minDate.toLocaleDateString('en-MY', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    year: 'numeric',
-                                })}
-                            </span>
-                        </p>
-                    </div>
-                </div>
-            )}
-        </div>
-    );
-}
-
-// ─── Product Picker Modal ─────────────────────────────────────────────────────
 
 function ProductPickerModal({
     products,
@@ -543,8 +252,9 @@ function ProductPickerModal({
                     <input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search products..."
-                        className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                        aria-label="Search products"
+                        placeholder="Search products"
+                        className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
                         autoFocus
                     />
                 </div>
@@ -589,7 +299,7 @@ function ProductPickerModal({
                                     </p>
                                 </div>
                                 {alreadyAdded ? (
-                                    <span className="flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-indigo-600">
+                                    <span className="flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-primary">
                                         Added
                                     </span>
                                 ) : (
@@ -703,12 +413,12 @@ function OrderItemCard({
                             </div>
                             <div className="hidden min-w-0 flex-1 px-4 sm:block">
                                 <p
-                                    className={`text-xs font-medium transition-colors ${active ? 'text-indigo-700' : 'text-muted-foreground'}`}
+                                    className={`text-xs font-medium transition-colors ${active ? 'text-primary' : 'text-muted-foreground'}`}
                                 >
                                     {chest ?? `Size ${size}`}
                                 </p>
                                 {active && (
-                                    <p className="mt-0.5 text-xs font-medium text-indigo-500">
+                                    <p className="mt-0.5 text-xs font-medium text-primary">
                                         {formatRM(unit)} × {qty} ={' '}
                                         {formatRM(lineTotal)}
                                     </p>
@@ -723,13 +433,9 @@ function OrderItemCard({
                                     active={active}
                                     label={`${product.name} size ${size}`}
                                 />
-                                {active ? (
-                                    <span className="w-16 text-right text-xs font-semibold text-indigo-600 tabular-nums">
-                                        {formatRM(lineTotal)}
-                                    </span>
-                                ) : (
-                                    <span className="w-14" />
-                                )}
+                                <span className="w-20 shrink-0 text-right text-xs font-semibold whitespace-nowrap text-primary tabular-nums">
+                                    {active ? formatRM(lineTotal) : ''}
+                                </span>
                             </div>
                         </div>
                     );
@@ -741,7 +447,7 @@ function OrderItemCard({
                 className={`flex items-center justify-between border-t-2 px-5 py-3 transition-colors ${totalQty > 0 ? 'border-indigo-200 bg-indigo-50' : 'border-border bg-muted/20'}`}
             >
                 <div
-                    className={`flex items-center gap-2 text-sm font-bold ${totalQty > 0 ? 'text-indigo-700' : 'text-muted-foreground'}`}
+                    className={`flex items-center gap-2 text-sm font-bold ${totalQty > 0 ? 'text-primary' : 'text-muted-foreground'}`}
                 >
                     <Layers size={14} />{' '}
                     {totalQty > 0 ? `${totalQty} pcs` : 'No sizes selected'}
@@ -751,12 +457,12 @@ function OrderItemCard({
                         {activeLines.map((s) => (
                             <span
                                 key={s}
-                                className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700"
+                                className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-primary"
                             >
                                 {s}: {sizes[s]}
                             </span>
                         ))}
-                        <span className="ml-2 text-sm font-bold text-indigo-700 tabular-nums">
+                        <span className="ml-2 text-sm font-bold text-primary tabular-nums">
                             {formatRM(
                                 subtotalSen(
                                     product.basePrice,
@@ -869,10 +575,15 @@ type StudioDesign = {
     preview: string;
     previewLayout?: string;
     shirtColor?: string;
+    partColors?: PartColors | null;
     elements?: DesignElement[];
 };
 
-const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
+// The server's limits (StoreOrderRequest): pictures 15 MB, vector files 50 MB.
+const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+const VECTOR_MAX_BYTES = 50 * 1024 * 1024;
+const VECTOR_EXT = /\.(pdf|ai|eps|svg)$/i;
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 function baseName(path: string): string {
     return decodeURIComponent(path.split('?')[0].split('/').pop() || path);
@@ -957,6 +668,8 @@ export default function OrderForm({
     const [collarUrl, setCollarUrl] = useState<string | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
+    const isMobile = useIsMobile();
+    const [showPreview, setShowPreview] = useState(false);
     const [submitErrors, setSubmitErrors] = useState<string[]>([]);
     const [fileProgress, setFileProgress] = useState<{
         label: string;
@@ -980,7 +693,19 @@ export default function OrderForm({
         setMapSleeves(false);
         setCollarUrl(null);
 
-        return composeSheetPreview(pages.length > 1 ? pages : url, onPlace)
+        // The product's pattern says where each piece's cut line belongs on the 3D shirt.
+        const pattern = modelPath
+            ? loadGarmentTemplate(modelPath).catch(() => null)
+            : Promise.resolve(null);
+
+        return pattern
+            .then((template) =>
+                composeSheetPreview(
+                    pages.length > 1 ? pages : url,
+                    onPlace,
+                    template,
+                ),
+            )
             .then((atlas) => {
                 if (token !== previewToken.current || !atlas) {
                     return;
@@ -1050,6 +775,41 @@ export default function OrderForm({
     });
     const modelPath = orderItems[0]?.product?.modelPath || null;
 
+    // Leaving (a link, Back, a reload) loses the form. The designer hand-off saves a draft first, so it is let through.
+    const leaveOk = useRef(false);
+    const dirty =
+        !processing &&
+        (orderItems.some((item) => sumSizes(item.sizes) > 0) ||
+            orderName.trim() !== '' ||
+            notes.trim() !== '');
+
+    useEffect(() => {
+        if (!dirty) {
+            return;
+        }
+
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', warn);
+        const off = router.on('before', (event) => {
+            if (event.detail.visit.method !== 'get' || leaveOk.current) {
+                return;
+            }
+
+            if (
+                !window.confirm(
+                    'Leave this page? Your order has not been sent and what you entered will be lost.',
+                )
+            ) {
+                event.preventDefault();
+            }
+        });
+
+        return () => {
+            window.removeEventListener('beforeunload', warn);
+            off();
+        };
+    }, [dirty]);
+
     // Paint a studio design from its elements so the collar panel and the sleeves are on the shirt too.
     useEffect(() => {
         if (
@@ -1069,6 +829,9 @@ export default function OrderForm({
                     template,
                     studio.elements as DesignElement[],
                     studio.shirtColor || '#ffffff',
+                    1024,
+                    'image/jpeg',
+                    studio.partColors,
                 ),
             )
             .then((preview) => {
@@ -1122,9 +885,19 @@ export default function OrderForm({
             return;
         }
 
-        if (f.size > MAX_UPLOAD_BYTES) {
+        const isVector = VECTOR_EXT.test(f.name);
+
+        if (!isVector && !IMAGE_TYPES.includes(f.type)) {
             setFileError(
-                `${f.name} is larger than 300MB. Export a smaller file or send the shop a link in the notes.`,
+                `${f.name} is not a type the shop can print from. Use PNG, JPG, WebP, AI, PDF, EPS or SVG. A phone photo saved as HEIC needs exporting as JPG first.`,
+            );
+
+            return;
+        }
+
+        if (f.size > (isVector ? VECTOR_MAX_BYTES : IMAGE_MAX_BYTES)) {
+            setFileError(
+                `${f.name} is too big. Pictures can be up to 15 MB and AI, PDF, EPS or SVG files up to 50 MB. Export a smaller file.`,
             );
 
             return;
@@ -1315,6 +1088,7 @@ export default function OrderForm({
 
     // The designer is another page. Keep the form, and any uploaded file, so Back or Save returns to it intact.
     const stashForDesigner = async () => {
+        leaveOk.current = true;
         const upload = vectorFile ?? designFile;
 
         writeDraft(scope, {
@@ -1549,7 +1323,7 @@ export default function OrderForm({
     if (!initialProduct) {
         return (
             <div className="space-y-4">
-                <h1 className="text-xl font-bold text-foreground">New Order</h1>
+                <h1 className="page-title">New Order</h1>
                 <p className="text-sm text-muted-foreground">
                     No products are available to order yet.
                 </p>
@@ -1564,7 +1338,7 @@ export default function OrderForm({
     }
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-5 pb-24 lg:pb-0">
             {showPicker && (
                 <ProductPickerModal
                     products={products}
@@ -1585,7 +1359,7 @@ export default function OrderForm({
                     <ChevronLeft size={18} />
                 </button>
                 <div>
-                    <h1 className="text-xl font-bold text-foreground">
+                    <h1 className="page-title">
                         {orderToEdit ? 'Edit Order' : 'Bulk Order'}
                     </h1>
                     <p className="text-sm text-muted-foreground">
@@ -1598,20 +1372,44 @@ export default function OrderForm({
             {notice && (
                 <div
                     role="status"
-                    className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800"
+                    className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-primary"
                 >
                     <Info
                         size={15}
-                        className="mt-0.5 flex-shrink-0 text-indigo-500"
+                        className="mt-0.5 flex-shrink-0 text-primary"
                     />
                     <p className="flex-1">{notice}</p>
                     <button
                         type="button"
                         onClick={() => setNotice(null)}
                         aria-label="Dismiss"
-                        className="rounded p-0.5 text-indigo-500 hover:bg-indigo-100"
+                        className="rounded p-0.5 text-primary hover:bg-indigo-100"
                     >
                         <X size={14} />
+                    </button>
+                </div>
+            )}
+
+            {totalQty > 0 && (
+                <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] lg:hidden">
+                    <div className="min-w-0">
+                        <p className="font-mono text-xs text-muted-foreground">
+                            {totalQty} pcs · deposit {formatRM(deposit)}
+                        </p>
+                        <p className="font-mono text-lg leading-tight font-medium">
+                            {formatRM(subtotal)}
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            document
+                                .getElementById('order-summary')
+                                ?.scrollIntoView({ behavior: 'smooth' })
+                        }
+                        className="min-h-11 flex-shrink-0 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                    >
+                        Review and send
                     </button>
                 </div>
             )}
@@ -1635,8 +1433,9 @@ export default function OrderForm({
                             onChange={(e) =>
                                 setOrderName(e.target.value.slice(0, 80))
                             }
+                            aria-label="Order name"
                             placeholder="Friday team jerseys"
-                            className="w-full rounded-lg border border-border bg-muted px-3 py-2.5 text-sm focus:border-indigo-300 focus:outline-none"
+                            className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:border-indigo-300 focus:outline-none"
                         />
                     </Card>
 
@@ -1655,7 +1454,7 @@ export default function OrderForm({
                     {/* Add Another Product */}
                     <button
                         onClick={() => setShowPicker(true)}
-                        className="group flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-indigo-300 py-3.5 text-sm font-semibold text-indigo-600 transition-all hover:border-indigo-400 hover:bg-indigo-50"
+                        className="group flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-indigo-300 py-3.5 text-sm font-semibold text-primary transition-all hover:border-indigo-400 hover:bg-indigo-50"
                     >
                         <div className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 transition-colors group-hover:bg-indigo-200">
                             <Plus size={13} />
@@ -1672,8 +1471,9 @@ export default function OrderForm({
                                     <span className="text-red-500">*</span>
                                 </h3>
                                 <p className="mt-0.5 text-xs text-muted-foreground">
-                                    When do you need your order ready for
-                                    collection?
+                                    When do you need it? This is the date you
+                                    will collect it, or the day it should be
+                                    delivered.
                                 </p>
                             </div>
                             {dueDate && (
@@ -1686,19 +1486,34 @@ export default function OrderForm({
                             )}
                         </div>
                         <div className="mt-3">
-                            <CalendarPicker
-                                value={dueDate}
-                                onChange={setDueDate}
-                                label=""
-                                todayIso={shop.today}
-                                minDaysFromNow={shop.minLeadDays}
-                                maxDaysFromNow={shop.maxLeadDays}
+                            <label htmlFor="due-date" className="sr-only">
+                                Due date
+                            </label>
+                            <input
+                                id="due-date"
+                                type="date"
+                                value={dueDate ?? ''}
+                                min={addDays(shop.today, shop.minLeadDays)}
+                                max={addDays(shop.today, shop.maxLeadDays)}
+                                onChange={(e) =>
+                                    setDueDate(e.target.value || null)
+                                }
+                                className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-base sm:w-64"
                             />
+                            <p className="mt-2 text-xs text-muted-foreground">
+                                The earliest date is{' '}
+                                {formatDueDate(
+                                    addDays(shop.today, shop.minLeadDays),
+                                    false,
+                                )}
+                                . The shop needs at least {shop.minLeadDays}{' '}
+                                days.
+                            </p>
                         </div>
                         {!dueDate && (
                             <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-600">
-                                <AlertTriangle size={12} /> A due date is
-                                required to proceed.
+                                <AlertTriangle size={12} /> Choose a date to
+                                send the order.
                             </p>
                         )}
                     </Card>
@@ -1707,13 +1522,18 @@ export default function OrderForm({
                         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                             The shop needs a phone number to reach you about
                             your order.{' '}
-                            <a
-                                href="/settings/profile"
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    await stashForDesigner();
+                                    router.visit('/settings/profile');
+                                }}
                                 className="font-semibold underline"
                             >
                                 Add it to your profile
-                            </a>
-                            , then come back.
+                            </button>
+                            . Your order is saved while you do. Use Back to
+                            return.
                         </div>
                     )}
 
@@ -1752,8 +1572,9 @@ export default function OrderForm({
                                     }
                                     rows={3}
                                     maxLength={500}
+                                    aria-label="Delivery address"
                                     placeholder="Delivery address"
-                                    className="mt-3 w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm focus:outline-none"
+                                    className="mt-3 w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:outline-none"
                                 />
                                 <p className="mt-1 text-xs text-muted-foreground">
                                     The shop may add a delivery fee when it
@@ -1779,7 +1600,7 @@ export default function OrderForm({
 
                         {studio ? (
                             <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:flex-row sm:items-center">
-                                <div className="h-24 w-[72px] flex-shrink-0 overflow-hidden rounded-lg border border-border bg-white">
+                                <div className="h-24 w-[72px] flex-shrink-0 overflow-hidden rounded-lg border border-border bg-card">
                                     <img
                                         src={studio.preview}
                                         alt="Front of your studio design"
@@ -1858,7 +1679,7 @@ export default function OrderForm({
                                             // Picking the same file again after removing it must still fire.
                                             e.target.value = '';
                                         }}
-                                        accept="image/*,.pdf,.ai,.eps,.svg"
+                                        accept="image/png,image/jpeg,image/webp,.pdf,.ai,.eps,.svg"
                                     />
                                     {fileName ? (
                                         <div>
@@ -1866,7 +1687,7 @@ export default function OrderForm({
                                                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100">
                                                     <FileText
                                                         size={16}
-                                                        className="text-indigo-600"
+                                                        className="text-primary"
                                                     />
                                                 </div>
                                                 <div className="text-left">
@@ -1914,11 +1735,11 @@ export default function OrderForm({
                                             </p>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 or{' '}
-                                                <span className="font-medium text-indigo-600">
+                                                <span className="font-medium text-primary">
                                                     click to browse
                                                 </span>{' '}
-                                                · PNG, JPG, AI, PDF, EPS, SVG up
-                                                to 300MB
+                                                · PNG, JPG or WebP up to 15 MB;
+                                                AI, PDF, EPS or SVG up to 50 MB
                                             </p>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 A picture is enough. The print
@@ -1999,7 +1820,7 @@ export default function OrderForm({
                                 type="button"
                                 aria-pressed={trimColor === '#ffffff'}
                                 onClick={() => setTrimColor('#ffffff')}
-                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#ffffff' ? 'border-indigo-600 bg-white text-foreground' : 'border-border bg-muted text-foreground'}`}
+                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#ffffff' ? 'border-indigo-600 bg-card text-foreground' : 'border-border bg-muted text-foreground'}`}
                             >
                                 White
                             </button>
@@ -2012,15 +1833,29 @@ export default function OrderForm({
                                 Black
                             </button>
                         </div>
-                        <ShirtViewer
-                            color={color}
-                            trimColor={trimColor}
-                            designUrl={designUrl}
-                            modelPath={modelPath}
-                            layout={shirtLayout}
-                            mapSleeves={mapSleeves}
-                            collarUrl={collarUrl}
-                        />
+                        {isMobile && (
+                            <button
+                                type="button"
+                                aria-expanded={showPreview}
+                                onClick={() => setShowPreview((v) => !v)}
+                                className="min-h-11 w-full rounded-md border border-input px-4 text-sm font-semibold"
+                            >
+                                {showPreview
+                                    ? 'Hide the shirt preview'
+                                    : 'Preview on the shirt'}
+                            </button>
+                        )}
+                        {(!isMobile || showPreview) && (
+                            <ShirtViewer
+                                color={color}
+                                trimColor={trimColor}
+                                designUrl={designUrl}
+                                modelPath={modelPath}
+                                layout={shirtLayout}
+                                mapSleeves={mapSleeves}
+                                collarUrl={collarUrl}
+                            />
+                        )}
                     </Card>
 
                     {/* Special Instructions */}
@@ -2038,87 +1873,81 @@ export default function OrderForm({
                         <textarea
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
+                            aria-label="Notes for the tailor"
                             placeholder="e.g. Print on left chest only, Pantone 286 C for the logo, 100% cotton preferred..."
                             rows={4}
-                            className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2.5 text-sm transition-all placeholder:text-muted-foreground focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
+                            className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm transition-all placeholder:text-muted-foreground focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 focus:outline-none"
                         />
                     </Card>
                 </div>
 
                 {/* ── Right: Order Summary ── */}
                 <div className="space-y-4">
-                    <Card className="sticky top-4 p-4">
-                        <h3 className="mb-4 text-sm font-bold text-foreground">
-                            Order Summary
-                        </h3>
+                    <div id="order-summary" className="scroll-mt-4">
+                        <Card className="sticky top-24 p-4">
+                            <h3 className="mb-4 text-sm font-bold text-foreground">
+                                Order Summary
+                            </h3>
 
-                        {/* Per-product breakdown */}
-                        {totalQty > 0 ? (
-                            <div className="mb-4 space-y-3">
-                                {orderItems.map((item) => {
-                                    const qty = sumSizes(item.sizes);
+                            {/* Per-product breakdown */}
+                            {totalQty > 0 ? (
+                                <div className="mb-4 space-y-3">
+                                    {orderItems.map((item) => {
+                                        const qty = sumSizes(item.sizes);
 
-                                    if (qty === 0) {
-                                        return null;
-                                    }
+                                        if (qty === 0) {
+                                            return null;
+                                        }
 
-                                    const itemSubtotal =
-                                        subtotalSen(
-                                            item.product.basePrice,
+                                        const itemSubtotal =
+                                            subtotalSen(
+                                                item.product.basePrice,
+                                                item.product.sizes,
+                                                item.sizes,
+                                            ) / 100;
+                                        const activeSizes = sizeCodes(
                                             item.product.sizes,
-                                            item.sizes,
-                                        ) / 100;
-                                    const activeSizes = sizeCodes(
-                                        item.product.sizes,
-                                    ).filter((s) => item.sizes[s] > 0);
+                                        ).filter((s) => item.sizes[s] > 0);
 
-                                    return (
-                                        <div
-                                            key={item.uid}
-                                            className="overflow-hidden rounded-lg border border-border/60"
-                                        >
-                                            <div className="flex items-center gap-2 border-b border-border/60 bg-muted/30 px-3 py-2">
-                                                <Package
-                                                    size={11}
-                                                    className="text-indigo-500"
-                                                />
-                                                <span className="truncate text-xs font-bold text-foreground">
-                                                    {item.product.name}
-                                                </span>
-                                                <span className="ml-auto text-xs font-bold text-indigo-600 tabular-nums">
-                                                    {formatRM(itemSubtotal)}
-                                                </span>
-                                            </div>
-                                            <div className="space-y-0.5 px-3 py-2">
-                                                {activeSizes.map((s) => (
-                                                    <div
-                                                        key={s}
-                                                        className="flex items-center justify-between py-0.5 text-xs"
-                                                    >
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="flex h-6 w-6 items-center justify-center rounded bg-indigo-600 text-[10px] font-bold text-white">
-                                                                {s}
-                                                            </span>
-                                                            <span className="font-medium text-foreground">
-                                                                {item.sizes[s]}{' '}
-                                                                pcs
-                                                            </span>
-                                                        </div>
-                                                        <span className="text-[10px] text-muted-foreground/60">
-                                                            {formatRM(
-                                                                unitPriceFor(
-                                                                    item.product
-                                                                        .basePrice,
-                                                                    item.product
-                                                                        .sizes,
-                                                                    s,
-                                                                ),
-                                                            )}{' '}
-                                                            each
-                                                        </span>
-                                                        <span className="font-bold text-indigo-600 tabular-nums">
-                                                            {formatRM(
-                                                                item.sizes[s] *
+                                        return (
+                                            <div
+                                                key={item.uid}
+                                                className="overflow-hidden rounded-lg border border-border/60"
+                                            >
+                                                <div className="flex items-center gap-2 border-b border-border/60 bg-muted/30 px-3 py-2">
+                                                    <Package
+                                                        size={11}
+                                                        className="text-primary"
+                                                    />
+                                                    <span className="truncate text-xs font-bold text-foreground">
+                                                        {item.product.name}
+                                                    </span>
+                                                    <span className="ml-auto text-xs font-bold text-primary tabular-nums">
+                                                        {formatRM(itemSubtotal)}
+                                                    </span>
+                                                </div>
+                                                <div className="space-y-0.5 px-3 py-2">
+                                                    {activeSizes.map((s) => (
+                                                        <div
+                                                            key={s}
+                                                            className="flex items-center justify-between py-0.5 text-xs"
+                                                        >
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="flex h-6 w-6 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
+                                                                    {s}
+                                                                </span>
+                                                                <span className="font-medium text-foreground">
+                                                                    {
+                                                                        item
+                                                                            .sizes[
+                                                                            s
+                                                                        ]
+                                                                    }{' '}
+                                                                    pcs
+                                                                </span>
+                                                            </div>
+                                                            <span className="text-[10px] text-muted-foreground">
+                                                                {formatRM(
                                                                     unitPriceFor(
                                                                         item
                                                                             .product
@@ -2128,209 +1957,234 @@ export default function OrderForm({
                                                                             .sizes,
                                                                         s,
                                                                     ),
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                ))}
+                                                                )}{' '}
+                                                                each
+                                                            </span>
+                                                            <span className="font-bold text-primary tabular-nums">
+                                                                {formatRM(
+                                                                    item.sizes[
+                                                                        s
+                                                                    ] *
+                                                                        unitPriceFor(
+                                                                            item
+                                                                                .product
+                                                                                .basePrice,
+                                                                            item
+                                                                                .product
+                                                                                .sizes,
+                                                                            s,
+                                                                        ),
+                                                                )}
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="mb-4 flex flex-col items-center rounded-lg bg-muted/50 py-5 text-center">
+                                    <Layers
+                                        size={22}
+                                        className="mb-1.5 text-muted-foreground"
+                                    />
+                                    <p className="text-xs font-medium text-muted-foreground">
+                                        No sizes selected yet
+                                    </p>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Add quantities to the size breakdowns.
+                                    </p>
+                                </div>
+                            )}
+
+                            {/* Totals */}
+                            <div className="space-y-2.5 border-t border-border pt-3 text-sm">
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">
+                                        Products
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                        {orderItems.length} type
+                                        {orderItems.length > 1 ? 's' : ''}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">
+                                        Total pieces
+                                    </span>
+                                    <span
+                                        className={`font-bold tabular-nums ${totalQty > 0 ? 'text-primary' : 'text-muted-foreground'}`}
+                                    >
+                                        {totalQty} pcs
+                                    </span>
+                                </div>
+                                <div className="flex justify-between gap-3">
+                                    <span className="text-muted-foreground">
+                                        Artwork
+                                    </span>
+                                    <span
+                                        className={`truncate text-right font-medium ${artworkLabel ? 'text-foreground' : 'text-muted-foreground'}`}
+                                        title={artworkLabel ?? undefined}
+                                    >
+                                        {artworkLabel ?? 'None'}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between border-t border-border pt-2.5">
+                                    <span className="font-semibold text-foreground">
+                                        Total
+                                    </span>
+                                    <span className="text-base font-bold text-foreground tabular-nums">
+                                        {formatRM(subtotal)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {totalQty > 0 && (
+                                <div className="mt-3 overflow-hidden rounded-xl border border-indigo-200">
+                                    <div className="bg-primary px-4 py-3">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-primary-foreground">
+                                                Deposit to pay
+                                            </span>
+                                            <span className="text-lg font-black text-primary-foreground tabular-nums">
+                                                {formatRM(deposit)}
+                                            </span>
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className="mb-4 flex flex-col items-center rounded-lg bg-muted/50 py-5 text-center">
-                                <Layers
-                                    size={22}
-                                    className="mb-1.5 text-muted-foreground/40"
-                                />
-                                <p className="text-xs font-medium text-muted-foreground">
-                                    No sizes selected yet
-                                </p>
-                                <p className="mt-0.5 text-xs text-muted-foreground/70">
-                                    Add quantities to the size breakdowns.
-                                </p>
-                            </div>
-                        )}
-
-                        {/* Totals */}
-                        <div className="space-y-2.5 border-t border-border pt-3 text-sm">
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">
-                                    Products
-                                </span>
-                                <span className="font-medium text-foreground">
-                                    {orderItems.length} type
-                                    {orderItems.length > 1 ? 's' : ''}
-                                </span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">
-                                    Total pieces
-                                </span>
-                                <span
-                                    className={`font-bold tabular-nums ${totalQty > 0 ? 'text-indigo-600' : 'text-muted-foreground'}`}
-                                >
-                                    {totalQty} pcs
-                                </span>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <span className="text-muted-foreground">
-                                    Artwork
-                                </span>
-                                <span
-                                    className={`truncate text-right font-medium ${artworkLabel ? 'text-foreground' : 'text-muted-foreground'}`}
-                                    title={artworkLabel ?? undefined}
-                                >
-                                    {artworkLabel ?? 'None'}
-                                </span>
-                            </div>
-                            <div className="flex justify-between border-t border-border pt-2.5">
-                                <span className="font-semibold text-foreground">
-                                    Estimated subtotal
-                                </span>
-                                <span className="text-base font-bold text-foreground tabular-nums">
-                                    {formatRM(subtotal)}
-                                </span>
-                            </div>
-                        </div>
-
-                        {totalQty > 0 && (
-                            <div className="mt-3 overflow-hidden rounded-xl border border-indigo-200">
-                                <div className="bg-indigo-600 px-4 py-3">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-xs font-bold text-indigo-100">
-                                            Estimated deposit
+                                        <p className="mt-0.5 text-xs text-primary-foreground/85">
+                                            {depositPercent}% of the total, paid
+                                            after the shop accepts
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center justify-between bg-indigo-50 px-4 py-2.5">
+                                        <span className="text-xs font-medium text-primary">
+                                            Balance when it is ready
                                         </span>
-                                        <span className="text-lg font-black text-white tabular-nums">
-                                            {formatRM(deposit)}
+                                        <span className="text-sm font-bold text-primary tabular-nums">
+                                            {formatRM(remaining)}
                                         </span>
                                     </div>
-                                    <p className="mt-0.5 text-xs text-indigo-300">
-                                        about {depositPercent}% of the estimate
-                                        · paid after acceptance
+                                </div>
+                            )}
+
+                            {/* Due date in summary */}
+                            {dueDate ? (
+                                <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-3">
+                                    <Calendar
+                                        size={15}
+                                        className="flex-shrink-0 text-primary"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-xs text-muted-foreground">
+                                            Expected due date
+                                        </p>
+                                        <p className="mt-0.5 text-xs font-bold text-foreground">
+                                            {formatDueDate(dueDate)}
+                                        </p>
+                                    </div>
+                                    {(() => {
+                                        const u = dueInfo(
+                                            dueDate,
+                                            'pending',
+                                            shop.today,
+                                        );
+
+                                        return u ? (
+                                            <span className="flex-shrink-0 rounded-sm bg-secondary px-2 py-0.5 text-xs font-semibold text-foreground">
+                                                {u.label}
+                                            </span>
+                                        ) : null;
+                                    })()}
+                                </div>
+                            ) : (
+                                <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3.5 py-3">
+                                    <Calendar
+                                        size={14}
+                                        className="flex-shrink-0 text-amber-500"
+                                    />
+                                    <p className="text-xs font-medium text-amber-700">
+                                        No due date selected
                                     </p>
                                 </div>
-                                <div className="flex items-center justify-between bg-indigo-50 px-4 py-2.5">
-                                    <span className="text-xs font-medium text-indigo-600">
-                                        Balance on collection
-                                    </span>
-                                    <span className="text-sm font-bold text-indigo-700 tabular-nums">
-                                        {formatRM(remaining)}
-                                    </span>
-                                </div>
-                            </div>
-                        )}
+                            )}
 
-                        {/* Due date in summary */}
-                        {dueDate ? (
-                            <div className="mt-3 flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3.5 py-3">
-                                <Calendar
-                                    size={15}
-                                    className="flex-shrink-0 text-indigo-500"
-                                />
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-xs text-muted-foreground">
-                                        Expected due date
+                            {submitErrors.length > 0 && (
+                                <div
+                                    role="alert"
+                                    className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
+                                >
+                                    <p className="font-semibold">
+                                        The order was not sent.
                                     </p>
-                                    <p className="mt-0.5 text-xs font-bold text-foreground">
-                                        {formatDueDate(dueDate)}
-                                    </p>
+                                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                                        {submitErrors.map((message, index) => (
+                                            <li key={index}>{message}</li>
+                                        ))}
+                                    </ul>
                                 </div>
-                                {(() => {
-                                    const u = urgencyMeta(dueDate);
+                            )}
 
-                                    return u ? (
-                                        <span
-                                            className={`flex-shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${u.color} ${u.bg} ${u.border}`}
-                                        >
-                                            {u.label}
-                                        </span>
-                                    ) : null;
-                                })()}
-                            </div>
-                        ) : (
-                            <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3.5 py-3">
-                                <Calendar
-                                    size={14}
-                                    className="flex-shrink-0 text-amber-500"
-                                />
-                                <p className="text-xs font-medium text-amber-700">
-                                    No due date selected
-                                </p>
-                            </div>
-                        )}
-
-                        {submitErrors.length > 0 && (
-                            <div
-                                role="alert"
-                                className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
+                            <button
+                                type="button"
+                                onClick={submitOrder}
+                                disabled={
+                                    !canCheckout ||
+                                    processing ||
+                                    fileProgress !== null
+                                }
+                                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:shadow-none"
                             >
-                                <p className="font-semibold">
-                                    The order was not sent.
-                                </p>
-                                <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                                    {submitErrors.map((message, index) => (
-                                        <li key={index}>{message}</li>
-                                    ))}
-                                </ul>
-                            </div>
-                        )}
-
-                        <button
-                            type="button"
-                            onClick={submitOrder}
-                            disabled={
-                                !canCheckout ||
-                                processing ||
-                                fileProgress !== null
-                            }
-                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                            {processing
-                                ? submitPercent !== null
-                                    ? `Submitting ${submitPercent}%`
-                                    : 'Submitting...'
-                                : orderToEdit
-                                  ? 'Resubmit Order Request'
-                                  : 'Submit Order Request'}{' '}
-                            <ArrowRight size={15} />
-                        </button>
-                        {processing && (
-                            <UploadMeter
-                                label="Sending the order"
-                                percent={submitPercent}
-                            />
-                        )}
-                        {!canCheckout ? (
-                            <p className="mt-1.5 text-center text-xs text-muted-foreground">
-                                {totalQty === 0
-                                    ? 'Add quantities to continue'
-                                    : !dueDate
-                                      ? 'Select a due date to continue'
-                                      : 'All products need at least one size'}
-                            </p>
-                        ) : (
-                            fileProgress !== null && (
+                                {processing
+                                    ? submitPercent !== null
+                                        ? `Submitting ${submitPercent}%`
+                                        : 'Submitting...'
+                                    : orderToEdit
+                                      ? 'Send order again'
+                                      : 'Send order to the shop'}{' '}
+                                <ArrowRight size={15} />
+                            </button>
+                            {processing && (
+                                <UploadMeter
+                                    label="Sending the order"
+                                    percent={submitPercent}
+                                />
+                            )}
+                            {!canCheckout ? (
                                 <p className="mt-1.5 text-center text-xs text-muted-foreground">
-                                    Preparing your file. You can send the order
-                                    in a moment.
+                                    {totalQty === 0
+                                        ? 'Enter how many of each size to continue'
+                                        : !dueDate
+                                          ? 'Choose a due date to continue'
+                                          : needsPhone
+                                            ? 'Add your phone number to continue'
+                                            : fulfilment === 'delivery' &&
+                                                deliveryAddress.trim() === ''
+                                              ? 'Enter the delivery address to continue'
+                                              : 'Every product needs at least one piece. Remove any you do not want.'}
                                 </p>
-                            )
-                        )}
-                        <button
-                            type="button"
-                            onClick={goToCatalog}
-                            className="mt-2 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                            Back to Catalog
-                        </button>
-                    </Card>
+                            ) : (
+                                fileProgress !== null && (
+                                    <p className="mt-1.5 text-center text-xs text-muted-foreground">
+                                        Preparing your file. You can send the
+                                        order in a moment.
+                                    </p>
+                                )
+                            )}
+                            <button
+                                type="button"
+                                onClick={goToCatalog}
+                                className="mt-2 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                            >
+                                Back to Catalog
+                            </button>
+                        </Card>
+                    </div>
 
                     <Card className="p-4">
                         <div className="flex items-start gap-3">
                             <Info
                                 size={16}
-                                className="mt-0.5 flex-shrink-0 text-indigo-500"
+                                className="mt-0.5 flex-shrink-0 text-primary"
                             />
                             <div>
                                 <p className="text-xs font-semibold text-foreground">

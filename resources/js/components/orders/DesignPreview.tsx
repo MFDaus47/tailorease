@@ -1,5 +1,6 @@
-import { Download } from 'lucide-react';
+import { Box, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
+import ShirtViewer from '@/components/apparel/ShirtViewer';
 import {
     Dialog,
     DialogContent,
@@ -9,6 +10,13 @@ import {
 } from '@/components/ui/dialog';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { fileNameFromPath, isImagePreview } from '@/lib/order-label';
+
+export type Mockup = {
+    color: string;
+    /** True for a design made in the studio, whose picture is a print sheet rather than one flat image. */
+    sheet: boolean;
+    modelPath?: string | null;
+};
 
 type DesignFileLink = {
     href: string;
@@ -29,7 +37,11 @@ type DesignFiles = {
     designPanels?: Array<{ id: string; label: string; path: string }> | null;
 };
 
-export function designFileGroups(order: DesignFiles): DesignFileGroup[] {
+/** `aiHref` is the tailor's .ai download; leave it out for customers. */
+export function designFileGroups(
+    order: DesignFiles,
+    aiHref?: string | null,
+): DesignFileGroup[] {
     const panels = order.designPanels ?? [];
     const layoutHref = order.designLayout || order.designPrint || null;
     const layoutFiles = [
@@ -51,6 +63,13 @@ export function designFileGroups(order: DesignFiles): DesignFileGroup[] {
             index,
     );
     const groups: DesignFileGroup[] = [];
+
+    if (aiHref && layoutHref) {
+        groups.push({
+            title: 'Print file',
+            files: [{ href: aiHref, label: 'Download .ai (Illustrator)' }],
+        });
+    }
 
     if (order.designVector) {
         groups.push({
@@ -76,13 +95,17 @@ export default function DesignPreview({
     label = 'Design',
     files = [],
     groups = [],
+    mockup,
 }: {
     src?: string | null;
     label?: string;
     files?: DesignFileLink[];
     groups?: DesignFileGroup[];
+    /** When given, the link under the picture shows the design on a 3D shirt. */
+    mockup?: Mockup;
 }) {
     const [open, setOpen] = useState(false);
+    const [show3d, setShow3d] = useState(false);
     const frame = useRef<HTMLDivElement>(null);
     const image = isImagePreview(src);
     const sections =
@@ -125,7 +148,7 @@ export default function DesignPreview({
                     <img
                         src={src}
                         alt={label}
-                        className="max-h-40 w-full rounded border border-border bg-white object-contain"
+                        className="max-h-40 w-full rounded border border-border bg-card object-contain"
                     />
                 </button>
             ) : (
@@ -138,14 +161,24 @@ export default function DesignPreview({
                     </p>
                 </div>
             )}
-            <a
-                href={src}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
-            >
-                <Download size={13} /> Open file
-            </a>
+            {mockup ? (
+                <button
+                    type="button"
+                    onClick={() => setShow3d(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                    <Box size={13} /> View 3D mockup
+                </button>
+            ) : (
+                <a
+                    href={src}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                    <Download size={13} /> Open preview picture
+                </a>
+            )}
             {sections.map((group) => (
                 <div key={group.title} className="space-y-1">
                     <p className="text-xs font-medium text-foreground">
@@ -158,13 +191,35 @@ export default function DesignPreview({
                             download
                             target="_blank"
                             rel="noreferrer"
-                            className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700"
+                            className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                         >
                             <Download size={13} /> {file.label}
                         </a>
                     ))}
                 </div>
             ))}
+            {mockup && (
+                <Dialog open={show3d} onOpenChange={setShow3d}>
+                    <DialogContent className="sm:max-w-3xl">
+                        <DialogHeader>
+                            <DialogTitle>3D mockup</DialogTitle>
+                            <DialogDescription>
+                                {label}. Drag to turn it. Collar and trim are
+                                shown plain white.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {show3d && (
+                            <ShirtViewer
+                                color={mockup.color}
+                                designUrl={src}
+                                modelPath={mockup.modelPath}
+                                layout={mockup.sheet ? 'sheet' : 'full'}
+                                mapSleeves={mockup.sheet}
+                            />
+                        )}
+                    </DialogContent>
+                </Dialog>
+            )}
             {image && (
                 <Dialog open={open} onOpenChange={setOpen}>
                     <DialogContent className="sm:max-w-4xl">
@@ -174,7 +229,7 @@ export default function DesignPreview({
                         </DialogHeader>
                         <div
                             ref={frame}
-                            className="overflow-hidden rounded border border-border bg-white"
+                            className="overflow-hidden rounded border border-border bg-card"
                         >
                             <img
                                 src={src}
@@ -187,7 +242,7 @@ export default function DesignPreview({
                             download
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600"
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
                         >
                             <Download size={14} /> Download
                         </a>
