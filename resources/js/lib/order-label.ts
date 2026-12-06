@@ -52,7 +52,10 @@ export function isImagePreview(path?: string | null): boolean {
 
     const clean = path.split('?')[0]?.split('#')[0]?.toLowerCase() ?? '';
 
-    return /\.(png|jpe?g|gif|webp|svg)$/.test(clean);
+    // Files kept privately are served from /files/preview or /files/raster, with no extension.
+    return /(\.(png|jpe?g|gif|webp|svg)|\/files\/(preview|raster))$/.test(
+        clean,
+    );
 }
 
 export function fileNameFromPath(path?: string | null): string {

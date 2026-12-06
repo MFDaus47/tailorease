@@ -1,4 +1,4 @@
-import { usePage, router } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard,
     ShoppingBag,
@@ -10,41 +10,28 @@ import {
     Tag,
     BarChart2,
     Settings,
-    Scissors,
     CreditCard,
     Users,
+    Printer,
 } from 'lucide-react';
-import type { View } from '@/types';
+import { ButtonMark } from '@/components/atelier/ButtonMark';
 
 type SidebarItemData = {
-    view: View;
+    path: string;
     icon: React.ReactNode;
     label: string;
-    badge?: number;
-    path?: string;
+    count?: 'incoming' | 'payments';
 };
 
 const customerItems: SidebarItemData[] = [
     {
-        view: 'dashboard' as View,
         path: '/dashboard',
         icon: <LayoutDashboard size={17} />,
-        label: 'Dashboard',
+        label: 'Your orders',
     },
+    { path: '/catalog', icon: <ShoppingBag size={17} />, label: 'Catalog' },
+    { path: '/my-orders', icon: <Package size={17} />, label: 'My orders' },
     {
-        view: 'catalog' as View,
-        path: '/catalog',
-        icon: <ShoppingBag size={17} />,
-        label: 'Apparel Catalog',
-    },
-    {
-        view: 'my-orders' as View,
-        path: '/my-orders',
-        icon: <Package size={17} />,
-        label: 'My Orders',
-    },
-    {
-        view: 'notifications' as View,
         path: '/notifications',
         icon: <Bell size={17} />,
         label: 'Notifications',
@@ -53,55 +40,33 @@ const customerItems: SidebarItemData[] = [
 
 const tailorItems: SidebarItemData[] = [
     {
-        view: 'tailor-dashboard' as View,
         path: '/tailor/dashboard',
         icon: <LayoutDashboard size={17} />,
-        label: 'Dashboard',
+        label: 'Today',
     },
     {
-        view: 'incoming' as View,
         path: '/incoming',
         icon: <Inbox size={17} />,
-        label: 'Incoming Orders',
+        label: 'New orders',
+        count: 'incoming',
     },
     {
-        view: 'all-orders' as View,
-        path: '/all-orders',
-        icon: <List size={17} />,
-        label: 'All Orders',
-    },
-    {
-        view: 'kanban' as View,
-        path: '/kanban',
-        icon: <Layers size={17} />,
-        label: 'Production Board',
-    },
-    {
-        view: 'payments' as View,
         path: '/payments',
         icon: <CreditCard size={17} />,
-        label: 'Payments to Verify',
+        label: 'Payments to verify',
+        count: 'payments',
     },
+    { path: '/kanban', icon: <Layers size={17} />, label: 'Production board' },
+    { path: '/all-orders', icon: <List size={17} />, label: 'All orders' },
     {
-        view: 'manage-catalog' as View,
         path: '/manage-catalog',
         icon: <Tag size={17} />,
-        label: 'Manage Catalog',
+        label: 'Manage catalog',
     },
+    { path: '/reports', icon: <BarChart2 size={17} />, label: 'Reports' },
+    { path: '/users', icon: <Users size={17} />, label: 'Users' },
+    { path: '/print-lab', icon: <Printer size={17} />, label: 'Print lab' },
     {
-        view: 'reports' as View,
-        path: '/reports',
-        icon: <BarChart2 size={17} />,
-        label: 'Reports',
-    },
-    {
-        view: 'users' as View,
-        path: '/users',
-        icon: <Users size={17} />,
-        label: 'Users',
-    },
-    {
-        view: 'notifications' as View,
         path: '/notifications',
         icon: <Bell size={17} />,
         label: 'Notifications',
@@ -116,136 +81,128 @@ type SidebarProps = {
 };
 
 export default function Sidebar({ user }: SidebarProps) {
-    const { url } = usePage();
+    const { url, props } = usePage();
+    const counts = (props as any).counts as {
+        incoming: number;
+        payments: number;
+    } | null;
 
     if (!user) {
         return null;
     }
 
-    const isActive = (_view: View, path?: string) => {
-        const current = url.split('?')[0];
-        const target = path ?? '';
+    const current = url.split('?')[0];
+    const isActive = (path: string) =>
+        current === path || current.startsWith(`${path}/`);
 
-        if (target === '/dashboard') {
-            return current === '/dashboard';
-        }
-
-        return current === target || current.startsWith(`${target}/`);
-    };
-
-    const role = user?.role ?? 'customer';
-
+    const role = user.role ?? 'customer';
     const items = role === 'customer' ? customerItems : tailorItems;
 
     return (
-        <aside
-            className="flex h-screen w-60 flex-shrink-0 flex-col"
-            style={{ background: '#1E1B4B' }}
-        >
-            <div
-                className="border-b px-5 py-5"
-                style={{ borderColor: 'rgba(99,102,241,0.2)' }}
-            >
+        <aside className="flex h-full w-full flex-shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-screen md:w-60">
+            <div className="border-b border-sidebar-border px-5 py-5">
                 <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-                        <Scissors size={16} className="text-white" />
-                    </div>
+                    <ButtonMark className="size-8 flex-none" />
                     <div>
-                        <span className="text-sm font-bold tracking-tight text-white">
+                        <span className="font-display text-xl leading-none font-bold">
                             Tailor-Ease
                         </span>
-                        <p
-                            className="text-xs text-indigo-300"
-                            style={{ fontSize: '10px', marginTop: '-1px' }}
-                        >
-                            {role === 'customer'
-                                ? 'Customer Portal'
-                                : 'Tailor Dashboard'}
+                        <p className="mt-1 text-xs text-sidebar-muted">
+                            {role === 'customer' ? 'Customer' : 'Shop counter'}
                         </p>
                     </div>
                 </div>
             </div>
-            <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
+            <nav
+                aria-label="Main"
+                className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4"
+            >
                 {items.map((item) => (
                     <SidebarItem
-                        key={item.view}
+                        key={item.path}
                         item={item}
-                        active={isActive(item.view, item.path)}
-                        onClick={() =>
-                            router.visit(item.path ?? `/${item.view}`)
-                        }
+                        active={isActive(item.path)}
+                        badge={item.count ? counts?.[item.count] : undefined}
                     />
                 ))}
             </nav>
 
-            <SidebarFooter user={user} />
+            <SidebarFooter user={user} active={isActive('/settings')} />
         </aside>
     );
 }
 
-type SidebarItemProps = {
+function SidebarItem({
+    item,
+    active,
+    badge,
+}: {
     item: SidebarItemData;
     active: boolean;
-    onClick: () => void;
-};
-
-function SidebarItem({ item, active, onClick }: SidebarItemProps) {
+    badge?: number;
+}) {
     return (
-        <button
-            onClick={onClick}
-            className={`group flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-150 ${
+        <Link
+            href={item.path}
+            aria-current={active ? 'page' : undefined}
+            className={`group flex min-h-11 w-full items-center justify-between rounded-full px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-sidebar-ring ${
                 active
-                    ? 'bg-indigo-500/25 text-white'
-                    : 'text-indigo-200 hover:bg-indigo-500/15 hover:text-white'
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-[inset_3px_0_0_var(--sidebar-primary)]'
+                    : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground'
             }`}
         >
             <span className="flex items-center gap-3">
                 <span
                     className={
-                        active
-                            ? 'text-indigo-300'
-                            : 'text-indigo-400 group-hover:text-indigo-300'
+                        active ? 'text-sidebar-primary' : 'text-sidebar-muted'
                     }
+                    aria-hidden
                 >
                     {item.icon}
                 </span>
                 {item.label}
             </span>
-            {item.badge && (
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-500 text-xs font-semibold text-white">
-                    {item.badge}
+            {badge ? (
+                <span
+                    className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-primary px-1.5 font-mono text-xs font-bold text-sidebar-primary-foreground"
+                    aria-label={`${badge} waiting`}
+                >
+                    {badge}
                 </span>
-            )}
-        </button>
+            ) : null}
+        </Link>
     );
 }
 
-function SidebarFooter({ user }: { user: { name: string; role: string } }) {
+function SidebarFooter({
+    user,
+    active,
+}: {
+    user: { name: string; role: string };
+    active: boolean;
+}) {
     return (
-        <div
-            className="border-t px-3 py-4"
-            style={{ borderColor: 'rgba(99,102,241,0.2)' }}
-        >
-            <div className="group flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-indigo-500/10">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white">
+        <div className="border-t border-sidebar-border px-3 py-4">
+            <Link
+                href="/settings/profile"
+                aria-current={active ? 'page' : undefined}
+                className="group flex min-h-11 items-center gap-3 rounded-md px-2 py-2 hover:bg-sidebar-accent/60 focus-visible:outline-sidebar-ring"
+            >
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sidebar-accent text-xs font-semibold text-sidebar-accent-foreground">
                     {getInitials(user.name)}
                 </div>
                 <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-white">
-                        {user.name}
-                    </p>
-                    <p
-                        className="truncate text-xs text-indigo-400"
-                        style={{ fontSize: '10px' }}
-                    >
-                        {user.role}
+                    <p className="truncate text-sm font-medium">{user.name}</p>
+                    <p className="truncate text-xs text-sidebar-muted capitalize">
+                        {user.role} · Settings
                     </p>
                 </div>
                 <Settings
                     size={14}
-                    className="flex-shrink-0 text-indigo-400 group-hover:text-indigo-200"
+                    aria-hidden
+                    className="flex-shrink-0 text-sidebar-muted"
                 />
-            </div>
+            </Link>
         </div>
     );
 }

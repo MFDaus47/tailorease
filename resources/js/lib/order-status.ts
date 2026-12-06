@@ -1,0 +1,189 @@
+/** One place for what an order status means to each person: its label, who it is waiting on, and how late it is. */
+
+export type OrderStatus =
+    | 'pending'
+    | 'accepted'
+    | 'deposit_paid'
+    | 'in_production'
+    | 'quality_check'
+    | 'ready'
+    | 'completed'
+    | 'rejected'
+    | 'cancelled';
+
+export type Role = 'customer' | 'tailor';
+
+/** you = the viewer must act, other = waiting on the other side, done = nothing left to do. */
+export type Who = 'you' | 'other' | 'done';
+
+export const STATUS_LABEL: Record<OrderStatus, string> = {
+    pending: 'New',
+    accepted: 'Accepted',
+    deposit_paid: 'Deposit paid',
+    in_production: 'In production',
+    quality_check: 'Quality check',
+    ready: 'Ready',
+    completed: 'Completed',
+    rejected: 'Rejected',
+    cancelled: 'Cancelled',
+};
+
+/** The board and the dashboard list active work in this order. */
+export const FLOW: OrderStatus[] = [
+    'pending',
+    'accepted',
+    'deposit_paid',
+    'in_production',
+    'quality_check',
+    'ready',
+    'completed',
+];
+
+/** The seven stops of a normal order, in the words a customer sees, with a short form for tight rows. */
+export const THREAD: { status: OrderStatus; label: string; short: string }[] = [
+    { status: 'pending', label: 'Sent', short: 'Sent' },
+    { status: 'accepted', label: 'Accepted', short: 'Accepted' },
+    { status: 'deposit_paid', label: 'Deposit in', short: 'Deposit' },
+    { status: 'in_production', label: 'Being sewn', short: 'Sewing' },
+    { status: 'quality_check', label: 'Quality check', short: 'Checking' },
+    { status: 'ready', label: 'Ready to collect', short: 'Ready' },
+    { status: 'completed', label: 'Collected', short: 'Collected' },
+];
+
+/** Where an order sits on THREAD, or -1 for rejected, cancelled or an unknown status. */
+export function threadIndex(status: string): number {
+    return THREAD.findIndex((stop) => stop.status === status);
+}
+
+/** How much of the garment is made at each stage (0 to 1), for the 3D build view on the tracking page. */
+const MADE: Partial<Record<OrderStatus, number>> = {
+    accepted: 0.04,
+    deposit_paid: 0.15,
+    in_production: 0.58,
+    quality_check: 0.9,
+    ready: 1,
+    completed: 1,
+};
+
+export function madeFraction(status: string): number {
+    return MADE[status as OrderStatus] ?? 0;
+}
+
+const CUSTOMER: Record<OrderStatus, [Who, string]> = {
+    pending: ['other', 'Waiting for the shop to review'],
+    accepted: ['you', 'Pay the deposit'],
+    deposit_paid: ['other', 'Waiting for the shop to start'],
+    in_production: ['other', 'Being made'],
+    quality_check: ['other', 'Being checked'],
+    ready: ['you', 'Collect it and pay the balance'],
+    completed: ['done', 'Collected'],
+    rejected: ['you', 'Edit and send it again'],
+    cancelled: ['done', 'Cancelled'],
+};
+
+const TAILOR: Record<OrderStatus, [Who, string]> = {
+    pending: ['you', 'Accept or reject'],
+    accepted: ['other', 'Waiting for the customer’s deposit'],
+    deposit_paid: ['you', 'Start production'],
+    in_production: ['you', 'Finish and send to quality check'],
+    quality_check: ['you', 'Check it and mark ready'],
+    ready: ['other', 'Waiting for the customer to collect'],
+    completed: ['done', 'Collected'],
+    rejected: ['other', 'Waiting for the customer to resubmit'],
+    cancelled: ['done', 'Cancelled'],
+};
+
+export function waitingOn(status: OrderStatus, role: Role) {
+    const [who, text] = (role === 'tailor' ? TAILOR : CUSTOMER)[status] ?? [
+        'done',
+        STATUS_LABEL[status] ?? String(status),
+    ];
+
+    return { who, text };
+}
+
+export const WHO_CLASS: Record<Who | 'late', string> = {
+    you: 'bg-you-bg text-you',
+    other: 'bg-shop-bg text-shop',
+    done: 'bg-done-bg text-done',
+    late: 'bg-late-bg text-late',
+};
+
+const FINISHED: OrderStatus[] = ['completed', 'rejected', 'cancelled'];
+
+export function isFinished(status: string): boolean {
+    return FINISHED.includes(status as OrderStatus);
+}
+
+const DAY = 86_400_000;
+
+function dayNumber(ymd: string): number {
+    const [y, m, d] = ymd.slice(0, 10).split('-').map(Number);
+
+    return Date.UTC(y, m - 1, d) / DAY;
+}
+
+/** Whole days from `today` to `due`, both plain Y-m-d days in the shop's calendar. Negative is late. */
+export function daysUntil(due: string, today: string): number {
+    return Math.round(dayNumber(due) - dayNumber(today));
+}
+
+export type Due = {
+    days: number;
+    label: string;
+    tone: 'late' | 'soon' | 'ok';
+};
+
+/** How late or close an order is. Finished orders and orders without a date have no urgency. */
+export function dueInfo(
+    due: string | null | undefined,
+    status: string,
+    today: string,
+): Due | null {
+    if (!due || isFinished(status)) {
+        return null;
+    }
+
+    const days = daysUntil(due, today);
+
+    if (days < 0) {
+        return {
+            days,
+            tone: 'late',
+            label: days === -1 ? '1 day late' : `${-days} days late`,
+        };
+    }
+
+    if (days === 0) {
+        return { days, tone: 'late', label: 'Due today' };
+    }
+
+    return {
+        days,
+        tone: days <= 7 ? 'soon' : 'ok',
+        label: days === 1 ? 'Due tomorrow' : `${days} days left`,
+    };
+}
+
+/** What the customer has to pay right now: the deposit once the shop accepts, the balance once it is ready. */
+export function payNow(order: {
+    status: string;
+    deposit: number;
+    paid: number;
+    owed: number;
+}): number {
+    if (order.status === 'accepted') {
+        return Math.max(0, order.deposit - order.paid);
+    }
+
+    return order.status === 'ready' ? order.owed : 0;
+}
+
+/** Who an order is waiting on, in words for a chip. */
+export function waitingChip(status: OrderStatus, who: Who): string {
+    return who === 'you'
+        ? 'Waiting on you'
+        : who === 'other'
+          ? 'Waiting on the shop'
+          : STATUS_LABEL[status];
+}
