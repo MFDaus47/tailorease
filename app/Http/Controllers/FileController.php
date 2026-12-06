@@ -4,9 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Design;
 use App\Models\Order;
+use App\Support\AiExport;
 use App\Support\StoredFile;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -51,6 +56,47 @@ class FileController extends Controller
         }
 
         return $this->send($path);
+    }
+
+    /**
+     * The file the shop prints from, an Illustrator-compatible .ai built from the stored layout.
+     * It is made when asked for, so nothing extra is kept on disk.
+     */
+    public function ai(Order $order, AiExport $ai): Response|RedirectResponse
+    {
+        Gate::authorize('view', $order);
+
+        $path = $order->design_layout_svg_path ?: $order->design_print_path;
+
+        abort_unless(
+            is_string($path) && $path !== '' && ! StoredFile::isLegacy($path) && StoredFile::disk()->exists($path),
+            404,
+        );
+
+        $info = [(string) $order->number];
+
+        foreach ((array) $order->items as $item) {
+            $sizes = collect((array) ($item['sizes'] ?? []))
+                ->filter(fn ($quantity) => (int) $quantity > 0)
+                ->map(fn ($quantity, $size) => $size.'×'.(int) $quantity)
+                ->implode(', ');
+            $info[] = trim(($item['product_name'] ?? '').' '.$sizes);
+        }
+
+        try {
+            $bytes = $ai->build((string) StoredFile::disk()->get($path), $info);
+        } catch (\RuntimeException $e) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return back();
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/octet-stream',
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $order->number.'-print.ai'),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function design(Request $request, Design $design, string $key): StreamedResponse

@@ -60,6 +60,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('tailor')->group(function () {
         Route::inertia('print-lab', 'PrintLab')->name('print-lab');
+        Route::get('orders/{order}/print.ai', [FileController::class, 'ai'])->middleware('throttle:20,1')->name('orders.ai');
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
         Route::post('incoming/{order}/accept', [TailorOrderController::class, 'accept'])->name('incoming.accept');
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');
