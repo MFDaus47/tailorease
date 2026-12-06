@@ -10,13 +10,11 @@ export default function PaymentFailed({
 }) {
     return (
         <div className="max-w-lg space-y-4 py-8">
-            <h1 className="text-xl font-bold text-foreground">
-                Payment was not recorded
-            </h1>
+            <h1 className="page-title">Payment was not recorded</h1>
             <p className="text-sm text-muted-foreground">
                 {message ||
-                    'The order is not in a status that accepts this payment.'}{' '}
-                Nothing was sent to a payment gateway.
+                    'The order is not at a stage that takes this payment.'}{' '}
+                Nothing was recorded, so you have not been charged by us.
             </p>
             <p className="text-sm text-foreground">
                 Order {orderNumber(order)}

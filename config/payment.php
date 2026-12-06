@@ -24,4 +24,13 @@ return [
 
     'receipt_max_kb' => 5120,
 
+    // CHIP Collect (chip-in.asia), paid online and confirmed by CHIP. Off until both keys are set.
+    'chip' => [
+        'brand_id' => env('CHIP_BRAND_ID'),
+        'secret_key' => env('CHIP_SECRET_KEY'),
+        'base_url' => env('CHIP_BASE_URL', 'https://gate.chip-in.asia/api/v1'),
+        // How long a customer has to finish paying before CHIP expires the purchase.
+        'expires_minutes' => 30,
+    ],
+
 ];

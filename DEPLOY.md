@@ -46,6 +46,18 @@ $C exec web tar -xzf /tmp/files.tar.gz -C /app/storage/app
 ```
 Then open the site, sign in, and check that the orders, payments and a design file are there.
 
+## Online payments (CHIP)
+
+Customers can pay a deposit or balance online through CHIP (FPX, card, DuitNow QR, e-wallets). It is off until you add keys, and bank transfer, DuitNow and cash keep working either way.
+
+1. Register a merchant account at chip-in.asia and open the portal (portal.chip-in.asia). Approval can take a few days.
+2. Under Developers, copy the **brand ID** and a **secret key**. Test and live keys are separate: a test key makes test purchases only and moves no money.
+3. Put them in `.env` as `CHIP_BRAND_ID` and `CHIP_SECRET_KEY`, then restart the app and queue containers.
+4. Make one test payment with a test key (test card 4444 3333 2222 1111, any future expiry, CVC 123). The order should move to deposit paid by itself within seconds.
+5. Swap in the live key when you are happy. Nothing to register on CHIP's side: each purchase carries its own callback address, which is `APP_URL/chip/callback`, so `APP_URL` must be the real `https://` address.
+
+If a callback is ever missed, the scheduler's `chip:sync` (every 5 minutes) finds the payment anyway.
+
 ## Before you tell customers about the address
 - Fill in the `SHOP_*` and `PAYMENT_*` values: they are printed on invoices and shown on the privacy notice.
 - Set `CSP_ENFORCE=true` after browsing the tailor pages, Print Lab and checkout with the console open.

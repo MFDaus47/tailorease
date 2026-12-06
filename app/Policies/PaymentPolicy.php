@@ -21,9 +21,9 @@ class PaymentPolicy
         return $order && (string) $order->customer_id === (string) $user->id ? Response::allow() : Response::denyAsNotFound();
     }
 
-    /** Verify or reject a submitted payment. */
+    /** Verify or reject a submitted payment. CHIP confirms its own, so a tailor cannot. */
     public function verify(User $user, Payment $payment): Response
     {
-        return $user->isTailor() ? Response::allow() : Response::deny();
+        return $user->isTailor() && $payment->method !== 'chip' ? Response::allow() : Response::deny();
     }
 }

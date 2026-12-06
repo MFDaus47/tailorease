@@ -24,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'tailor' => EnsureUserIsTailor::class,
         ]);
 
+        $middleware->validateCsrfTokens(except: ['chip/callback']);
+
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [

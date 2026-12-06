@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ChipCallbackController;
 use App\Http\Controllers\DesignController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FileController;
@@ -20,6 +21,9 @@ use Inertia\Inertia;
 Route::inertia('/', 'welcome')->name('home');
 Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
 
+// CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
+Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [OrderController::class, 'dashboard'])->name('dashboard');
     Route::get('catalog', [ProductController::class, 'catalog'])->name('catalog');
@@ -36,6 +40,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{order}/cancel', OrderCancellationController::class)->middleware('throttle:orders')->name('orders.cancel');
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->middleware('throttle:payments')->name('orders.payments.store');
+    Route::post('orders/{order}/payments/chip', [PaymentController::class, 'chip'])->middleware('throttle:payments')->name('orders.payments.chip');
+    Route::get('orders/{order}/payments/chip-return', [PaymentController::class, 'chipReturn'])->middleware('throttle:payments')->name('orders.payments.chip-return');
+    Route::post('orders/{order}/payments/chip-cancel', [PaymentController::class, 'chipCancel'])->middleware('throttle:payments')->name('orders.payments.chip-cancel');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
     Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\PaymentFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Support\Carbon;
 use MongoDB\Laravel\Eloquent\Model;
@@ -10,7 +11,7 @@ use MongoDB\Laravel\Eloquent\Model;
 /**
  * Money a customer says they paid. It counts only once a tailor has verified it.
  *
- * status: pending (waiting for the tailor), verified, or rejected.
+ * status: pending (waiting for the tailor, or for CHIP when method is chip), verified, or rejected.
  * active_key: "{order}:{kind}" while the payment is pending or verified, null once
  * rejected. A unique index on it means an order can hold one live payment per kind,
  * even when two requests arrive at once.
@@ -29,6 +30,8 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $receipt_number
  * @property string|null $note
  * @property string|null $active_key
+ * @property string|null $chip_purchase_id
+ * @property string|null $chip_checkout_url
  * @property Carbon|null $created_at
  */
 class Payment extends Model
@@ -54,12 +57,25 @@ class Payment extends Model
         'verified_by',
         'verified_at',
         'note',
+        'chip_purchase_id',
+        'chip_checkout_url',
     ];
 
     protected $casts = [
         'amount_sen' => 'integer',
         'verified_at' => 'datetime',
     ];
+
+    /**
+     * Payments a tailor has to check. A CHIP payment is confirmed by CHIP, so it never waits for one.
+     *
+     * @param  Builder<Payment>  $query
+     * @return Builder<Payment>
+     */
+    public function scopeAwaitingTailor(Builder $query): Builder
+    {
+        return $query->where('status', self::PENDING)->where('method', '!=', 'chip');
+    }
 
     protected static function booted(): void
     {

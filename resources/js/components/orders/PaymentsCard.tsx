@@ -26,6 +26,7 @@ export const METHOD_LABELS: Record<string, string> = {
     bank_transfer: 'Bank transfer',
     duitnow: 'DuitNow',
     cash: 'Cash',
+    chip: 'Online (CHIP)',
     legacy: 'Recorded before verification',
 };
 
@@ -35,15 +36,17 @@ const STATUS_LABELS: Record<
 > = {
     pending: {
         label: 'Waiting for the tailor',
-        className: 'border-amber-200 bg-amber-50 text-amber-700',
+        className:
+            'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
     },
     verified: {
         label: 'Verified',
-        className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        className:
+            'border-emerald-600/40 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300',
     },
     rejected: {
         label: 'Not accepted',
-        className: 'border-red-200 bg-red-50 text-red-700',
+        className: 'border-destructive/40 bg-destructive/10 text-destructive',
     },
 };
 
@@ -112,7 +115,14 @@ export default function PaymentsCard({
             </h3>
             <ul className="space-y-3">
                 {payments.map((payment) => {
-                    const status = STATUS_LABELS[payment.status];
+                    const status =
+                        payment.method === 'chip' &&
+                        payment.status === 'pending'
+                            ? {
+                                  ...STATUS_LABELS.pending,
+                                  label: 'Waiting for online payment',
+                              }
+                            : STATUS_LABELS[payment.status];
 
                     return (
                         <li
@@ -126,7 +136,7 @@ export default function PaymentsCard({
                                             `/order-tracking/${payment.orderId}`,
                                         )
                                     }
-                                    className="mb-1 text-xs font-semibold text-indigo-600"
+                                    className="mb-1 text-xs font-semibold text-primary"
                                 >
                                     {payment.orderNumber} · {payment.customer}
                                 </button>
@@ -152,7 +162,7 @@ export default function PaymentsCard({
                                     : ''}
                             </p>
                             {payment.status === 'rejected' && payment.note && (
-                                <p className="mt-1 text-xs text-red-700">
+                                <p className="mt-1 text-xs text-destructive">
                                     Reason: {payment.note}
                                 </p>
                             )}
@@ -161,7 +171,7 @@ export default function PaymentsCard({
                                     href={`/payments/${payment.id}/receipt`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
+                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-primary"
                                 >
                                     <FileText size={13} /> View proof of payment
                                 </a>
@@ -169,7 +179,7 @@ export default function PaymentsCard({
                             {payment.status === 'verified' && (
                                 <a
                                     href={`/payments/${payment.id}/receipt.pdf`}
-                                    className="mt-2 ml-4 inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600"
+                                    className="mt-2 ml-4 inline-flex items-center gap-1.5 text-xs font-medium text-primary"
                                 >
                                     <FileText size={13} /> Download receipt
                                     (PDF)
@@ -178,6 +188,7 @@ export default function PaymentsCard({
 
                             {canVerify &&
                                 payment.status === 'pending' &&
+                                payment.method !== 'chip' &&
                                 (rejecting === payment.id ? (
                                     <div className="mt-3 space-y-2">
                                         <input
@@ -187,10 +198,10 @@ export default function PaymentsCard({
                                             }
                                             placeholder="Why is it not accepted?"
                                             maxLength={255}
-                                            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none"
+                                            className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm focus:outline-none"
                                         />
                                         {error && (
-                                            <p className="text-xs text-red-700">
+                                            <p className="text-xs text-destructive">
                                                 {error}
                                             </p>
                                         )}
@@ -198,7 +209,7 @@ export default function PaymentsCard({
                                             <button
                                                 onClick={() => reject(payment)}
                                                 disabled={busy === payment.id}
-                                                className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                                className="min-h-11 rounded-md border border-input px-3 text-xs font-semibold disabled:opacity-50"
                                             >
                                                 Reject payment
                                             </button>
@@ -215,7 +226,7 @@ export default function PaymentsCard({
                                         <button
                                             onClick={() => verify(payment)}
                                             disabled={busy === payment.id}
-                                            className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                                            className="flex min-h-11 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50"
                                         >
                                             <Check size={13} /> Money received,
                                             verify
@@ -224,7 +235,7 @@ export default function PaymentsCard({
                                             onClick={() =>
                                                 setRejecting(payment.id)
                                             }
-                                            className="flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600"
+                                            className="flex min-h-11 items-center gap-1.5 rounded-lg border border-destructive/40 px-3 text-xs font-semibold text-destructive"
                                         >
                                             <X size={13} /> Reject
                                         </button>

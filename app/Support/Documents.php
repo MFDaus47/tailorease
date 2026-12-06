@@ -15,6 +15,7 @@ class Documents
         'bank_transfer' => 'Bank transfer',
         'duitnow' => 'DuitNow',
         'cash' => 'Cash',
+        'chip' => 'Online (CHIP)',
         'legacy' => 'Earlier payment',
     ];
 

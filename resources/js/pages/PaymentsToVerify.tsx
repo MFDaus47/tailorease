@@ -9,9 +9,7 @@ export default function PaymentsToVerify({
     return (
         <div className="mx-auto max-w-3xl space-y-5">
             <div>
-                <h1 className="text-xl font-bold text-foreground">
-                    Payments to verify
-                </h1>
+                <h1 className="page-title">Payments to verify</h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                     Check the money arrived in the shop account, then verify.
                     Oldest first.

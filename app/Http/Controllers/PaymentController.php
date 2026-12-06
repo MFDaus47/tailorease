@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Support\ChipPayments;
 use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFormatter;
@@ -17,6 +18,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use MongoDB\BSON\UTCDateTime;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -38,7 +40,100 @@ class PaymentController extends Controller
             'methods' => config('payment.methods'),
             'instructions' => config('payment.instructions'),
             'pending' => $pending ? PaymentFormatter::present($pending) : null,
+            'chipEnabled' => ChipPayments::enabled(),
+            // Where to send a customer who left CHIP's page before paying.
+            'chipUrl' => $pending?->method === 'chip' ? $pending->chip_checkout_url : null,
         ]);
+    }
+
+    /** Starts an online payment: saves it as pending, then sends the customer to CHIP to pay. */
+    public function chip(Request $request, Order $order): RedirectResponse|SymfonyResponse
+    {
+        $order = $this->customerOrder($request, $order);
+        $kind = $this->kindFor($order);
+
+        if (! ChipPayments::enabled() || ! $kind) {
+            return $this->redirectFailed($order, 'Online payment is not available for this order right now.');
+        }
+
+        if ($problem = $this->problem($order, $kind)) {
+            return $this->redirectFailed($order, $problem);
+        }
+
+        try {
+            $payment = Payment::create([
+                'order_id' => (string) $order->id,
+                'kind' => $kind,
+                'method' => 'chip',
+                'amount_sen' => $this->amountFor($order, $kind),
+                'status' => Payment::PENDING,
+                'submitted_by' => (string) $request->user()->id,
+            ]);
+        } catch (\Throwable $e) {
+            if (! str_contains($e->getMessage(), 'E11000')) {
+                throw $e;
+            }
+
+            return $this->redirectFailed($order, 'A payment for this is already waiting or has been verified.');
+        }
+
+        try {
+            ChipPayments::start($payment, $order);
+        } catch (\Throwable $e) {
+            $payment->delete();
+            Log::error('chip.start_failed', ['order_id' => (string) $order->id, 'error' => $e->getMessage()]);
+
+            return $this->redirectFailed($order, 'We could not reach CHIP. Please try again, or pay another way.');
+        }
+
+        return Inertia::location((string) $payment->chip_checkout_url);
+    }
+
+    /** Where CHIP sends the customer back. Asks CHIP, then shows how the payment ended up. */
+    public function chipReturn(Request $request, Order $order): RedirectResponse
+    {
+        $order = $this->customerOrder($request, $order);
+        $payment = Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->orderByDesc('created_at')->first();
+
+        if (! $payment) {
+            return redirect()->route('orders.checkout', $order);
+        }
+
+        if ($payment->status === Payment::PENDING) {
+            ChipPayments::sync($payment);
+            $payment->refresh();
+        }
+
+        if ($payment->status === Payment::VERIFIED) {
+            return redirect()->route('orders.payment-success', $order)
+                ->with('payment', ['kind' => $payment->kind, 'amount' => Money::toRm((int) $payment->amount_sen)]);
+        }
+
+        if ($payment->status === Payment::REJECTED) {
+            return $this->redirectFailed($order, 'The online payment was not completed.');
+        }
+
+        Inertia::flash('toast', ['type' => 'info', 'message' => 'CHIP has not confirmed your payment yet. Check again in a moment.']);
+
+        return redirect()->route('orders.checkout', $order);
+    }
+
+    /** Lets a customer drop an unfinished online payment so they can pay another way. */
+    public function chipCancel(Request $request, Order $order): RedirectResponse
+    {
+        $order = $this->customerOrder($request, $order);
+        $payment = Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->where('status', Payment::PENDING)->first();
+
+        if ($payment) {
+            // One last look: they may have paid just now.
+            ChipPayments::sync($payment);
+
+            if ($payment->fresh()?->status === Payment::PENDING) {
+                ChipPayments::reject($payment, 'Cancelled by the customer.');
+            }
+        }
+
+        return redirect()->route('orders.checkout', $order);
     }
 
     public function store(Request $request, Order $order): RedirectResponse
@@ -165,7 +260,7 @@ class PaymentController extends Controller
      */
     public function index(): Response
     {
-        $payments = Payment::query()->where('status', Payment::PENDING)->orderBy('created_at')->get();
+        $payments = Payment::query()->awaitingTailor()->orderBy('created_at')->get();
         $orders = Order::with('customer')->whereIn('_id', $payments->pluck('order_id')->all())->get()->keyBy(fn (Order $order) => (string) $order->id);
 
         return Inertia::render('PaymentsToVerify', [
