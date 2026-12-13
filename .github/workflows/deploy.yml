@@ -33,19 +33,24 @@ jobs:
           printf 'Host deploy\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
             "$DEPLOY_HOST" "${{ secrets.DEPLOY_USER }}" > ~/.ssh/config
 
-      # Tracked files only, so .env.production and the Docker volumes on the server are never touched.
+      # Code only. The server keeps its own docker-compose.yml and .env (it differs from the repo's dev
+      # compose: port 8001 behind Caddy, `npm run build`), so they are never uploaded.
       - name: Upload code
-        run: git archive --format=tar HEAD | ssh deploy "mkdir -p '$DEPLOY_PATH' && tar -xf - -C '$DEPLOY_PATH'"
-
-      - name: Build and restart
         run: |
-          ssh deploy "cd '$DEPLOY_PATH' && docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build --remove-orphans && docker image prune -f"
+          git archive --format=tar HEAD -- . ':(exclude)docker-compose.yml' ':(exclude)docker-compose.prod.yml' \
+            | ssh deploy "mkdir -p '$DEPLOY_PATH' && tar -xf - -C '$DEPLOY_PATH'"
+
+      # The code is bind-mounted into the app container, so a restart re-runs composer install,
+      # migrate and npm run build on the new files. The site is down for a few minutes while it builds.
+      - name: Restart the app
+        run: |
+          ssh deploy "cd '$DEPLOY_PATH' && docker compose up -d --build && docker compose restart app && docker image prune -f"
 
       - name: Check the site is up
         run: |
-          for i in $(seq 1 30); do
+          for i in $(seq 1 60); do
             curl -fsS "$SITE_URL/up" && exit 0
             sleep 10
           done
-          echo "::error::$SITE_URL/up did not answer 200 within 5 minutes"
+          echo "::error::$SITE_URL/up did not answer 200 within 10 minutes"
           exit 1

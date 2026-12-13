@@ -29,9 +29,11 @@ To try the whole stack on your own computer, set `SERVER_NAME=localhost` and `AP
 `git pull`, then the same `up -d --build` command. Migrations run before the new web server starts.
 
 ### Automatic deploys (GitHub Actions)
-`.github/workflows/deploy.yml` deploys every push to `main` (or a manual run) to `/srv/apps/mfdaus` on the server:
-it uploads the tracked files over SSH, runs the `up -d --build` command, then waits for `/up` to answer 200.
-`.env.production` stays on the server and is never overwritten. Add these as repository secrets (GitHub, Settings, Secrets and variables, Actions):
+`.github/workflows/deploy.yml` deploys every push to `main` (or a manual run) to `/srv/apps/mfdaus` on the server. That server does not
+use `docker-compose.prod.yml`: it runs its own `docker-compose.yml` (Caddy on the host proxies to port 8001) with the code bind-mounted.
+The workflow uploads the tracked files over SSH except the compose files, restarts the `app` container (which re-runs `composer install`,
+`migrate` and `npm run build`), then waits for `/up` to answer 200. `.env` and the server's compose file are never overwritten.
+Add these as repository secrets (GitHub, Settings, Secrets and variables, Actions):
 - `DEPLOY_USER`: the SSH user on the server (must be able to run `docker`).
 - `DEPLOY_SSH_KEY`: a private key made only for this (`ssh-keygen -t ed25519 -f deploy_key -N ""`); put `deploy_key.pub` in that user's `~/.ssh/authorized_keys`.
 - `DEPLOY_KNOWN_HOSTS`: the output of `ssh-keyscan -t ed25519 72.60.208.141`, checked against the server's real fingerprint.
