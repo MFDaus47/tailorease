@@ -52,3 +52,11 @@ test('the tailor saves the display fields from Manage catalog, and they never ch
         'sizes' => [['code' => 'M']], 'fabric' => str_repeat('x', 121),
     ])->assertSessionHasErrors('fabric');
 });
+
+test('the help pages are public, and an unknown one is a 404', function (string $page) {
+    $this->get(route('help', $page))->assertOk()->assertInertia(fn ($p) => $p->component('Info')->where('page', $page));
+})->with(['faq', 'terms', 'refunds', 'size-guide', 'visit']);
+
+test('an unknown help page is a 404', function () {
+    $this->get('/help/secrets')->assertNotFound();
+});

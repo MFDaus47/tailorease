@@ -6,6 +6,7 @@ import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { Garment3D } from '@/components/atelier/Garment3D';
 import { ProductTile } from '@/components/atelier/ProductTile';
 import type { TileProduct } from '@/components/atelier/ProductTile';
+import { INFO_LINKS } from '@/content/shop';
 import { garmentFor } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 import { cn } from '@/lib/utils';
@@ -528,12 +529,23 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                 </div>
                 <footer className="border-line/40 mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-dashed px-4 py-6 text-sm text-muted-foreground md:px-8">
                     <Brand />
-                    <Link
-                        href="/privacy"
-                        className="inline-flex min-h-11 items-center underline underline-offset-4"
-                    >
-                        Privacy notice / Notis privasi
-                    </Link>
+                    <nav className="flex flex-wrap gap-x-4" aria-label="Help">
+                        {INFO_LINKS.map(([slug, label]) => (
+                            <Link
+                                key={slug}
+                                href={`/help/${slug}`}
+                                className="inline-flex min-h-11 items-center underline underline-offset-4"
+                            >
+                                {label}
+                            </Link>
+                        ))}
+                        <Link
+                            href="/privacy"
+                            className="inline-flex min-h-11 items-center underline underline-offset-4"
+                        >
+                            Privacy notice / Notis privasi
+                        </Link>
+                    </nav>
                 </footer>
             </section>
         </>

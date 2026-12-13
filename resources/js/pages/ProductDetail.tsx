@@ -1,4 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { productPicture } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 
@@ -21,6 +22,7 @@ type Product = {
 const TBC = 'To be confirmed';
 
 export default function ProductDetail({ product }: { product: Product }) {
+    const [qty, setQty] = useState<Record<string, number>>({});
     const { auth, name } = usePage<{
         auth: { user: unknown };
         name: string;
@@ -32,6 +34,18 @@ export default function ProductDetail({ product }: { product: Product }) {
         ['Usual lead time', product.leadTime],
         ['Minimum order', product.minimumOrder],
     ];
+
+    // Whole sen, like the server, so the estimate matches the real quote to the sen.
+    const totalSen = product.sizes.reduce(
+        (sum, size) =>
+            sum +
+            (qty[size.code] ?? 0) *
+                (Math.round(product.basePrice * 100) +
+                    Math.round(size.surcharge * 100)),
+        0,
+    );
+    const pieces = Object.values(qty).reduce((a, b) => a + b, 0);
+    const depositSen = Math.round(totalSen * product.depositRate);
 
     return (
         <>
@@ -130,6 +144,75 @@ export default function ProductDetail({ product }: { product: Product }) {
                                     </li>
                                 ))}
                             </ul>
+                        </section>
+
+                        <section className="rounded-2xl border border-border bg-card p-4">
+                            <h2 className="text-sm font-bold">
+                                Quick price estimate
+                            </h2>
+                            <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                {product.sizes.map((size) => (
+                                    <label
+                                        key={size.code}
+                                        className="text-xs font-semibold"
+                                    >
+                                        {size.code}
+                                        <input
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            max={999}
+                                            value={qty[size.code] ?? ''}
+                                            placeholder="0"
+                                            onChange={(e) =>
+                                                setQty({
+                                                    ...qty,
+                                                    [size.code]: Math.min(
+                                                        999,
+                                                        Math.max(
+                                                            0,
+                                                            Math.floor(
+                                                                Number(
+                                                                    e.target
+                                                                        .value,
+                                                                ) || 0,
+                                                            ),
+                                                        ),
+                                                    ),
+                                                })
+                                            }
+                                            className="mt-1 h-11 w-full rounded-md border border-border bg-background px-2 text-sm focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
+                                        />
+                                    </label>
+                                ))}
+                            </div>
+                            <p className="mt-3 text-sm" aria-live="polite">
+                                {pieces > 0 ? (
+                                    <>
+                                        <span className="font-bold">
+                                            {formatRM(totalSen / 100)}
+                                        </span>{' '}
+                                        for {pieces} piece
+                                        {pieces === 1 ? '' : 's'}. Deposit{' '}
+                                        {formatRM(depositSen / 100)}.
+                                    </>
+                                ) : (
+                                    <span className="text-muted-foreground">
+                                        Type how many of each size to see a
+                                        rough total.
+                                    </span>
+                                )}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Only an estimate. The shop confirms the final
+                                price when it accepts your order.{' '}
+                                <Link
+                                    href="/help/size-guide"
+                                    className="underline"
+                                >
+                                    Size guide
+                                </Link>
+                            </p>
                         </section>
 
                         <Link

@@ -16,6 +16,7 @@ createInertiaApp({
             case name === 'error':
             case name === 'privacy':
             case name === 'ProductDetail':
+            case name === 'Info':
             case name === 'DesignerPage':
                 return null;
             case name.startsWith('auth/'):

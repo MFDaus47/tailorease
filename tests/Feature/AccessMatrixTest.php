@@ -77,6 +77,7 @@ function accessRows(): array
 
     return [
         'home' => ['get', 'home', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
+        'help' => ['get', 'help', fn () => ['page' => 'faq'], [], 'ok', 'ok', 'ok', 'ok'],
         'cuts.show' => ['get', 'cuts.show', fn ($w) => ['product' => $w['product']->id], [], 'ok', 'ok', 'ok', 'ok'],
         'dashboard' => ['get', 'dashboard', fn () => [], [], 'no', 'ok', 'ok', 'ok'],
         'catalog' => ['get', 'catalog', fn () => [], [], 'no', 'ok', 'ok', 'ok'],

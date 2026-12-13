@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/', [ProductController::class, 'home'])->name('home');
-Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
 Route::get('cuts/{product}', [ProductController::class, 'show'])->name('cuts.show');
+Route::get('help/{page}', fn (string $page) => Inertia::render('Info', ['page' => $page]))->whereIn('page', ['faq', 'terms', 'refunds', 'size-guide', 'visit'])->name('help');
+Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
 
 // CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
 Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
