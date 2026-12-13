@@ -14,8 +14,7 @@ export function Pagination({
         return null;
     }
 
-    const button =
-        'flex items-center gap-1 min-h-11 rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-70';
+    const button = 'btn-secondary';
 
     return (
         <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground">

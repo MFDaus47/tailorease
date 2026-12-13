@@ -85,7 +85,7 @@ export default function OpenDesignerButton({
             type="button"
             onClick={handleOpenDesigner}
             disabled={disabled || opening}
-            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]}`}
+            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANTS[variant]}`}
         >
             {opening ? (
                 <Loader2

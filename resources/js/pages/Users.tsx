@@ -37,8 +37,7 @@ export default function Users() {
         '/users',
         serverFilters,
     );
-    const button =
-        'min-h-11 rounded-md border border-input px-3 text-xs font-medium text-foreground';
+    const button = 'btn-secondary';
 
     return (
         <div className="space-y-5">

@@ -146,7 +146,7 @@ function SizeStepper({
                         ),
                     );
                 }}
-                className={`h-11 w-14 rounded-md border border-input bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-indigo-400 focus:bg-card focus:ring-2 focus:ring-ring/20 focus:outline-none ${active ? 'text-primary' : 'text-foreground'}`}
+                className={`h-11 w-14 rounded-md border border-input bg-transparent text-center text-sm font-bold tabular-nums transition-colors hover:border-border focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/20 focus:outline-none ${active ? 'text-primary' : 'text-foreground'}`}
             />
             <button
                 type="button"
@@ -280,7 +280,7 @@ function ProductPickerModal({
                                 disabled={alreadyAdded}
                                 className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-all ${
                                     alreadyAdded
-                                        ? 'cursor-not-allowed border-indigo-200 bg-indigo-50/50 opacity-60'
+                                        ? 'cursor-not-allowed border-border bg-muted/60 opacity-60'
                                         : 'border-border hover:border-ring hover:bg-muted/30 active:scale-[0.99]'
                                 }`}
                             >
@@ -299,7 +299,7 @@ function ProductPickerModal({
                                     </p>
                                 </div>
                                 {alreadyAdded ? (
-                                    <span className="flex-shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-medium text-primary">
+                                    <span className="flex-shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-primary">
                                         Added
                                     </span>
                                 ) : (
@@ -340,7 +340,7 @@ function OrderItemCard({
         <Card className="overflow-hidden">
             {/* Product header */}
             <div
-                className={`flex items-center gap-3 border-b border-border px-5 py-3.5 ${index === 0 ? 'bg-indigo-50/40' : 'bg-muted/20'}`}
+                className={`flex items-center gap-3 border-b border-border px-5 py-3.5 ${index === 0 ? 'bg-muted/60' : 'bg-muted/20'}`}
             >
                 <img
                     src={product.image}
@@ -402,11 +402,11 @@ function OrderItemCard({
                     return (
                         <div
                             key={size}
-                            className={`flex items-center px-5 py-3 transition-colors ${active ? 'bg-indigo-50/60' : 'hover:bg-muted/20'}`}
+                            className={`flex items-center px-5 py-3 transition-colors ${active ? 'bg-muted/60' : 'hover:bg-muted/20'}`}
                         >
                             <div className="flex w-16 items-center">
                                 <div
-                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'border-indigo-400 bg-indigo-500 text-white shadow-sm shadow-indigo-100' : 'border-border bg-background text-muted-foreground'}`}
+                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'bg-muted0 border-ring text-white shadow-sm' : 'border-border bg-background text-muted-foreground'}`}
                                 >
                                     {size}
                                 </div>
@@ -444,7 +444,7 @@ function OrderItemCard({
 
             {/* Item footer total */}
             <div
-                className={`flex items-center justify-between border-t-2 px-5 py-3 transition-colors ${totalQty > 0 ? 'border-indigo-200 bg-indigo-50' : 'border-border bg-muted/20'}`}
+                className={`flex items-center justify-between border-t-2 px-5 py-3 transition-colors ${totalQty > 0 ? 'border-border bg-muted' : 'border-border bg-muted/20'}`}
             >
                 <div
                     className={`flex items-center gap-2 text-sm font-bold ${totalQty > 0 ? 'text-primary' : 'text-muted-foreground'}`}
@@ -457,7 +457,7 @@ function OrderItemCard({
                         {activeLines.map((s) => (
                             <span
                                 key={s}
-                                className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-primary"
+                                className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary"
                             >
                                 {s}: {sizes[s]}
                             </span>
@@ -476,12 +476,12 @@ function OrderItemCard({
             </div>
 
             {totalQty === 0 && (
-                <div className="flex items-center gap-2.5 border-t border-amber-100 bg-amber-50 px-5 py-3">
+                <div className="flex items-center gap-2.5 border-t border-border bg-muted px-5 py-3">
                     <AlertTriangle
                         size={13}
-                        className="flex-shrink-0 text-amber-500"
+                        className="flex-shrink-0 text-muted-foreground"
                     />
-                    <p className="text-xs text-amber-700">
+                    <p className="text-xs text-foreground">
                         Add at least one size for this product, or remove it
                         from the order.
                     </p>
@@ -1357,7 +1357,7 @@ export default function OrderForm({
                 </button>
                 <div>
                     <h1 className="page-title">
-                        {orderToEdit ? 'Edit Order' : 'Bulk Order'}
+                        {orderToEdit ? 'Edit order' : 'New order'}
                     </h1>
                     <p className="text-sm text-muted-foreground">
                         Mix different apparel types in a single order — each
@@ -1369,7 +1369,7 @@ export default function OrderForm({
             {notice && (
                 <div
                     role="status"
-                    className="flex items-start gap-2.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-primary"
+                    className="flex items-start gap-2.5 rounded-xl border border-border bg-muted px-4 py-3 text-sm text-primary"
                 >
                     <Info
                         size={15}
@@ -1380,7 +1380,7 @@ export default function OrderForm({
                         type="button"
                         onClick={() => setNotice(null)}
                         aria-label="Dismiss"
-                        className="rounded p-0.5 text-primary hover:bg-indigo-100"
+                        className="rounded p-0.5 text-primary hover:bg-secondary"
                     >
                         <X size={14} />
                     </button>
@@ -1451,9 +1451,9 @@ export default function OrderForm({
                     {/* Add Another Product */}
                     <button
                         onClick={() => setShowPicker(true)}
-                        className="group flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-indigo-300 py-3.5 text-sm font-semibold text-primary transition-all hover:border-indigo-400 hover:bg-indigo-50"
+                        className="group flex w-full items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-input py-3.5 text-sm font-semibold text-primary transition-all hover:border-ring hover:bg-muted"
                     >
-                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 transition-colors group-hover:bg-indigo-200">
+                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-secondary transition-colors group-hover:bg-accent">
                             <Plus size={13} />
                         </div>
                         Add Another Product Type
@@ -1508,7 +1508,7 @@ export default function OrderForm({
                             </p>
                         </div>
                         {!dueDate && (
-                            <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-600">
+                            <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
                                 <AlertTriangle size={12} /> Choose a date to
                                 send the order.
                             </p>
@@ -1516,7 +1516,7 @@ export default function OrderForm({
                     </Card>
 
                     {needsPhone && (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                        <div className="rounded-xl border border-border bg-muted p-3 text-sm text-foreground">
                             The shop needs a phone number to reach you about
                             your order.{' '}
                             <button
@@ -1547,7 +1547,7 @@ export default function OrderForm({
                             ).map(([value, label]) => (
                                 <label
                                     key={value}
-                                    className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm ${fulfilment === value ? 'border-indigo-400 bg-indigo-50' : 'border-border'}`}
+                                    className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm ${fulfilment === value ? 'border-ring bg-muted' : 'border-border'}`}
                                 >
                                     <input
                                         type="radio"
@@ -1596,7 +1596,7 @@ export default function OrderForm({
                         </p>
 
                         {studio ? (
-                            <div className="flex flex-col gap-3 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 sm:flex-row sm:items-center">
+                            <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/60 p-3 sm:flex-row sm:items-center">
                                 <div className="h-24 w-[72px] flex-shrink-0 overflow-hidden rounded-lg border border-border bg-card">
                                     <img
                                         src={studio.preview}
@@ -1665,7 +1665,7 @@ export default function OrderForm({
                                         handleFile(e.dataTransfer.files[0]);
                                     }}
                                     onClick={() => fileRef.current?.click()}
-                                    className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-ring hover:bg-muted/30'}`}
+                                    className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-ring hover:bg-muted/30'}`}
                                 >
                                     <input
                                         ref={fileRef}
@@ -1681,7 +1681,7 @@ export default function OrderForm({
                                     {fileName ? (
                                         <div>
                                             <div className="flex items-center justify-center gap-3">
-                                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100">
+                                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-secondary">
                                                     <FileText
                                                         size={16}
                                                         className="text-primary"
@@ -1817,7 +1817,7 @@ export default function OrderForm({
                                 type="button"
                                 aria-pressed={trimColor === '#ffffff'}
                                 onClick={() => setTrimColor('#ffffff')}
-                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#ffffff' ? 'border-indigo-600 bg-card text-foreground' : 'border-border bg-muted text-foreground'}`}
+                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#ffffff' ? 'border-primary bg-card text-foreground' : 'border-border bg-muted text-foreground'}`}
                             >
                                 White
                             </button>
@@ -1825,7 +1825,7 @@ export default function OrderForm({
                                 type="button"
                                 aria-pressed={trimColor === '#000000'}
                                 onClick={() => setTrimColor('#000000')}
-                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#000000' ? 'border-indigo-600 bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
+                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#000000' ? 'border-primary bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
                             >
                                 Black
                             </button>
@@ -2038,7 +2038,7 @@ export default function OrderForm({
                             </div>
 
                             {totalQty > 0 && (
-                                <div className="mt-3 overflow-hidden rounded-xl border border-indigo-200">
+                                <div className="mt-3 overflow-hidden rounded-xl border border-border">
                                     <div className="bg-primary px-4 py-3">
                                         <div className="flex items-center justify-between">
                                             <span className="text-xs font-bold text-primary-foreground">
@@ -2053,7 +2053,7 @@ export default function OrderForm({
                                             after the shop accepts
                                         </p>
                                     </div>
-                                    <div className="flex items-center justify-between bg-indigo-50 px-4 py-2.5">
+                                    <div className="flex items-center justify-between bg-muted px-4 py-2.5">
                                         <span className="text-xs font-medium text-primary">
                                             Balance when it is ready
                                         </span>
@@ -2094,12 +2094,12 @@ export default function OrderForm({
                                     })()}
                                 </div>
                             ) : (
-                                <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3.5 py-3">
+                                <div className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-border bg-muted px-3.5 py-3">
                                     <Calendar
                                         size={14}
-                                        className="flex-shrink-0 text-amber-500"
+                                        className="flex-shrink-0 text-muted-foreground"
                                     />
-                                    <p className="text-xs font-medium text-amber-700">
+                                    <p className="text-xs font-medium text-foreground">
                                         No due date selected
                                     </p>
                                 </div>

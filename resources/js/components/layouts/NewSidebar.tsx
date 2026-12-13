@@ -23,57 +23,103 @@ type SidebarItemData = {
     count?: 'incoming' | 'payments';
 };
 
-const customerItems: SidebarItemData[] = [
+type SidebarGroup = { label?: string; items: SidebarItemData[] };
+
+const customerGroups: SidebarGroup[] = [
     {
-        path: '/dashboard',
-        icon: <LayoutDashboard size={17} />,
-        label: 'Your orders',
-    },
-    { path: '/catalog', icon: <ShoppingBag size={17} />, label: 'Catalog' },
-    { path: '/my-orders', icon: <Package size={17} />, label: 'My orders' },
-    {
-        path: '/notifications',
-        icon: <Bell size={17} />,
-        label: 'Notifications',
+        items: [
+            {
+                path: '/dashboard',
+                icon: <LayoutDashboard size={17} />,
+                label: 'Your orders',
+            },
+            {
+                path: '/catalog',
+                icon: <ShoppingBag size={17} />,
+                label: 'Catalog',
+            },
+            {
+                path: '/my-orders',
+                icon: <Package size={17} />,
+                label: 'My orders',
+            },
+            {
+                path: '/notifications',
+                icon: <Bell size={17} />,
+                label: 'Notifications',
+            },
+        ],
     },
 ];
 
-const tailorItems: SidebarItemData[] = [
+// Most-used first: what needs doing today, then the work in progress, then planning, then setup.
+const tailorGroups: SidebarGroup[] = [
     {
-        path: '/tailor/dashboard',
-        icon: <LayoutDashboard size={17} />,
-        label: 'Today',
+        items: [
+            {
+                path: '/tailor/dashboard',
+                icon: <LayoutDashboard size={17} />,
+                label: 'Today',
+            },
+            {
+                path: '/notifications',
+                icon: <Bell size={17} />,
+                label: 'Notifications',
+            },
+        ],
     },
     {
-        path: '/incoming',
-        icon: <Inbox size={17} />,
-        label: 'New orders',
-        count: 'incoming',
+        label: 'Orders',
+        items: [
+            {
+                path: '/incoming',
+                icon: <Inbox size={17} />,
+                label: 'New orders',
+                count: 'incoming',
+            },
+            {
+                path: '/payments',
+                icon: <CreditCard size={17} />,
+                label: 'Payments to verify',
+                count: 'payments',
+            },
+            {
+                path: '/kanban',
+                icon: <Layers size={17} />,
+                label: 'Production board',
+            },
+            {
+                path: '/all-orders',
+                icon: <List size={17} />,
+                label: 'All orders',
+            },
+        ],
     },
     {
-        path: '/payments',
-        icon: <CreditCard size={17} />,
-        label: 'Payments to verify',
-        count: 'payments',
+        label: 'Plan',
+        items: [
+            {
+                path: '/calendar',
+                icon: <CalendarDays size={17} />,
+                label: 'Workload',
+            },
+            {
+                path: '/reports',
+                icon: <BarChart2 size={17} />,
+                label: 'Reports',
+            },
+        ],
     },
-    { path: '/kanban', icon: <Layers size={17} />, label: 'Production board' },
-    { path: '/all-orders', icon: <List size={17} />, label: 'All orders' },
     {
-        path: '/manage-catalog',
-        icon: <Tag size={17} />,
-        label: 'Manage catalog',
-    },
-    {
-        path: '/calendar',
-        icon: <CalendarDays size={17} />,
-        label: 'Workload',
-    },
-    { path: '/reports', icon: <BarChart2 size={17} />, label: 'Reports' },
-    { path: '/users', icon: <Users size={17} />, label: 'Users' },
-    {
-        path: '/notifications',
-        icon: <Bell size={17} />,
-        label: 'Notifications',
+        label: 'Shop',
+        items: [
+            {
+                path: '/manage-catalog',
+                icon: <Tag size={17} />,
+                label: 'Manage catalog',
+            },
+            { path: '/users', icon: <Users size={17} />, label: 'Users' },
+        ],
     },
 ];
 
@@ -100,7 +146,7 @@ export default function Sidebar({ user }: SidebarProps) {
         current === path || current.startsWith(`${path}/`);
 
     const role = user.role ?? 'customer';
-    const items = role === 'customer' ? customerItems : tailorItems;
+    const groups = role === 'customer' ? customerGroups : tailorGroups;
 
     return (
         <aside className="flex h-full w-full flex-shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-screen md:w-60">
@@ -117,17 +163,34 @@ export default function Sidebar({ user }: SidebarProps) {
                     </div>
                 </div>
             </div>
-            <nav
-                aria-label="Main"
-                className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4"
-            >
-                {items.map((item) => (
-                    <SidebarItem
-                        key={item.path}
-                        item={item}
-                        active={isActive(item.path)}
-                        badge={item.count ? counts?.[item.count] : undefined}
-                    />
+            <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
+                {groups.map((group, index) => (
+                    <div
+                        key={group.label ?? index}
+                        role="group"
+                        aria-label={group.label}
+                        className={index > 0 ? 'pt-4' : undefined}
+                    >
+                        {group.label && (
+                            <p className="px-3.5 pb-1 text-[0.7rem] font-semibold tracking-wider text-sidebar-muted uppercase">
+                                {group.label}
+                            </p>
+                        )}
+                        <div className="space-y-0.5">
+                            {group.items.map((item) => (
+                                <SidebarItem
+                                    key={item.path}
+                                    item={item}
+                                    active={isActive(item.path)}
+                                    badge={
+                                        item.count
+                                            ? counts?.[item.count]
+                                            : undefined
+                                    }
+                                />
+                            ))}
+                        </div>
+                    </div>
                 ))}
             </nav>
 

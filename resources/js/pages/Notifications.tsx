@@ -83,6 +83,11 @@ export default function Notifications({
                             <p className="mt-0.5 text-xs text-muted-foreground">
                                 {item.body}
                             </p>
+                            {item.orderId && (
+                                <p className="mt-1 text-xs font-semibold text-primary">
+                                    View order
+                                </p>
+                            )}
                         </div>
                     </button>
                 ))}

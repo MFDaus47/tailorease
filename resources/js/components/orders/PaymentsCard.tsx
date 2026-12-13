@@ -209,13 +209,13 @@ export default function PaymentsCard({
                                             <button
                                                 onClick={() => reject(payment)}
                                                 disabled={busy === payment.id}
-                                                className="min-h-11 rounded-md border border-input px-3 text-xs font-semibold disabled:opacity-50"
+                                                className="btn-secondary"
                                             >
                                                 Reject payment
                                             </button>
                                             <button
                                                 onClick={cancelReject}
-                                                className="rounded-lg border border-border px-3 py-1.5 text-xs"
+                                                className="btn-secondary"
                                             >
                                                 Cancel
                                             </button>
