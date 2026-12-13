@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\AppNotification;
+use App\Models\Design;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sticker;
 use App\Models\User;
@@ -16,7 +18,7 @@ function makeProduct(): Product
         'description' => 'A shirt',
         'category' => 'Shirts',
         'image_path' => '/products-images/test.jpg',
-        'base_price' => 40,
+        'base_price_sen' => 4000,
         'deposit_rate' => 0.5,
         'available' => true,
         'rating' => 4,
@@ -26,23 +28,11 @@ function makeProduct(): Product
 function orderPayload(Product $product): array
 {
     return [
-        'product_id' => (string) $product->id,
-        'product_name' => $product->name,
-        'sizes' => ['M' => 2],
-        'total_quantity' => 2,
-        'total' => 80,
-        'deposit' => 40,
-        'remaining_balance' => 40,
         'due_date' => now()->addDays(14)->toDateString(),
         'notes' => 'Hem it',
-        'has_design' => false,
         'items' => [[
             'product_id' => (string) $product->id,
-            'product_name' => $product->name,
             'sizes' => ['M' => 2],
-            'total_quantity' => 2,
-            'base_price' => 40,
-            'subtotal' => 80,
         ]],
     ];
 }
@@ -55,7 +45,7 @@ test('catalog includes products saved with integer availability', function () {
         'description' => 'A shirt',
         'category' => 'Shirts',
         'image_path' => '/products-images/test.jpg',
-        'base_price' => 40,
+        'base_price_sen' => 4000,
         'deposit_rate' => 0.5,
         'available' => 1,
         'rating' => 4,
@@ -124,7 +114,7 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
 
     $this->actingAs($tailor)
         ->post(route('all-orders.update-status', $order), ['status' => 'completed'])
-        ->assertStatus(422);
+        ->assertRedirect()->assertInertiaFlash('toast.type', 'error');
 
     $this->actingAs($customer)
         ->get(route('order-tracking', $order))
@@ -134,8 +124,15 @@ test('a customer order can be accepted, paid, and moved forward one step', funct
             ->where('viewer.canDecide', false));
 
     $this->actingAs($customer)
-        ->post(route('orders.payments.store', $order), ['kind' => 'deposit'])
+        ->post(route('orders.payments.store', $order), ['kind' => 'deposit', 'method' => 'cash'])
         ->assertRedirect(route('orders.payment-success', $order));
+
+    expect($order->fresh()->status)->toBe('accepted');
+
+    $payment = Payment::query()->where('order_id', (string) $order->id)->firstOrFail();
+    expect($payment->amount_sen)->toBe(4000)->and($order->fresh()->deposit_sen)->toBe(4000);
+
+    $this->actingAs($tailor)->post(route('payments.verify', $payment))->assertRedirect();
 
     expect($order->fresh()->status)->toBe('deposit_paid');
 
@@ -223,11 +220,11 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
     $this->actingAs($customer)
         ->post(route('orders.store'), orderPayload($product) + [
             'has_design' => true,
-            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
-            'design_source' => UploadedFile::fake()->create('source.png', 30, 'image/png'),
-            'design_print' => UploadedFile::fake()->create('print.svg', 2, 'image/svg+xml'),
-            'design_front' => UploadedFile::fake()->create('front-piece.png', 20, 'image/png'),
-            'design_back' => UploadedFile::fake()->create('back-piece.png', 20, 'image/png'),
+            'design_file' => pngFile('print-frame.png'),
+            'design_source' => pngFile('source.png'),
+            'design_print' => svgFile('print.svg'),
+            'design_front' => pngFile('front-piece.png'),
+            'design_back' => pngFile('back-piece.png'),
             'design_model_path' => '/models/vneck_jersey.glb',
             'design_edit' => json_encode([
                 'crop' => true,
@@ -240,11 +237,11 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
 
     $order = Order::query()->first();
 
-    expect($order->design_file_path)->toStartWith('/storage/designs/')
-        ->and($order->design_source_path)->toStartWith('/storage/designs/')
-        ->and($order->design_print_path)->toStartWith('/storage/designs/')
-        ->and($order->design_front_path)->toStartWith('/storage/designs/')
-        ->and($order->design_back_path)->toStartWith('/storage/designs/')
+    expect($order->design_file_path)->toStartWith('designs/')
+        ->and($order->design_source_path)->toStartWith('designs/')
+        ->and($order->design_print_path)->toStartWith('designs/')
+        ->and($order->design_front_path)->toStartWith('designs/')
+        ->and($order->design_back_path)->toStartWith('designs/')
         ->and($order->design_model_path)->toBe('/models/vneck_jersey.glb')
         ->and($order->design_edit['front']['scale'])->toEqual(1.2)
         ->and($order->has_design)->toBeTrue();
@@ -255,7 +252,7 @@ test('a sheet upload stores the painted frame and the shop cut files', function 
 
     $order->refresh();
 
-    expect($order->design_print_path)->toStartWith('/storage/designs/')
+    expect($order->design_print_path)->toStartWith('designs/')
         ->and($order->design_edit['pushes'][0]['half'])->toBe('front');
 
     $this->actingAs($customer)
@@ -287,7 +284,7 @@ test('a vector upload is stored as the authoritative print file', function () {
     if (app(VectorRasterizer::class)->supports('svg')) {
         $preview->assertOk();
         expect($preview->json('pages'))->toBe(1)
-            ->and($preview->json('raster'))->toStartWith('/storage/designs/');
+            ->and($preview->json('raster'))->toStartWith('/designs/previews/');
     } else {
         $preview->assertStatus(422);
     }
@@ -295,9 +292,9 @@ test('a vector upload is stored as the authoritative print file', function () {
     $this->actingAs($customer)
         ->post(route('orders.store'), orderPayload($product) + [
             'has_design' => true,
-            'design_file' => UploadedFile::fake()->create('print-frame.png', 20, 'image/png'),
+            'design_file' => pngFile('print-frame.png'),
             'design_vector' => UploadedFile::fake()->createWithContent('jersey.svg', $svg),
-            'design_print' => UploadedFile::fake()->create('layout.svg', 2, 'image/svg+xml'),
+            'design_print' => svgFile('layout.svg'),
             'design_model_path' => '/models/vneck_jersey.glb',
             'design_doc' => json_encode([
                 'version' => 1,
@@ -312,8 +309,8 @@ test('a vector upload is stored as the authoritative print file', function () {
             ]),
             'design_panel_labels' => json_encode(['front' => 'Front', 'sleeve_left' => 'Left sleeve']),
             'design_panels' => [
-                'front' => UploadedFile::fake()->create('front.svg', 2, 'image/svg+xml'),
-                'sleeve_left' => UploadedFile::fake()->create('sleeve.svg', 2, 'image/svg+xml'),
+                'front' => svgFile('front.svg'),
+                'sleeve_left' => svgFile('sleeve.svg'),
             ],
         ])
         ->assertRedirect(route('my-orders'));
@@ -327,19 +324,102 @@ test('a vector upload is stored as the authoritative print file', function () {
         return is_array($panel) ? ($panel['id'] ?? null) : null;
     })->all();
 
-    expect($order->design_vector_path)->toStartWith('/storage/designs/')
+    expect($order->design_vector_path)->toStartWith('designs/')
         ->and($order->design_doc['version'])->toEqual(1)
         ->and($order->design_doc['panels']['front']['scale'])->toEqual(1.5)
         ->and($order->design_edit['front']['scale'])->toEqual(1.5)
         ->and($order->design_edit['pushes'][0]['half'])->toBe('front')
-        ->and($order->design_layout_svg_path)->toStartWith('/storage/designs/')
+        ->and($order->design_layout_svg_path)->toStartWith('designs/')
         ->and($panelIds)->toContain('front')
         ->and($panelIds)->toContain('sleeve_left');
 
     if (app(VectorRasterizer::class)->supports('svg')) {
-        expect($order->design_vector_raster_path)->toStartWith('/storage/designs/')
+        expect($order->design_vector_raster_path)->toStartWith('designs/')
             ->and($order->design_vector_pages)->toBe(1);
     }
+});
+
+test('a studio design replaces an uploaded sheet and brings its own print layout', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + [
+            'has_design' => true,
+            'design_file' => pngFile('print-frame.png'),
+            'design_print' => svgFile('layout.svg'),
+            'design_front' => pngFile('front.png'),
+            'design_back' => pngFile('back.png'),
+            'design_model_path' => '/models/polo.glb',
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order = $customer->orders()->first();
+    expect($order->design_front_path)->toStartWith('designs/');
+
+    $design = Design::create([
+        'user_id' => (string) $customer->id,
+        'name' => 'Studio polo',
+        'product_type' => 'polo',
+        'shirt_color' => '#112233',
+        'elements' => [],
+        'production' => ['garment' => '/models/polo.glb'],
+        'preview_path' => '/storage/designs/atlas.jpg',
+        'preview_layout' => 'sheet',
+        'print_path' => '/storage/designs/studio-layout.svg',
+    ]);
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + [
+            'has_design' => true,
+            'design_id' => (string) $design->id,
+            'sheet_removed' => true,
+        ])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_id)->toBe((string) $design->id)
+        ->and($order->design_file_path)->toBe('/storage/designs/atlas.jpg')
+        ->and($order->design_print_path)->toBe('/storage/designs/studio-layout.svg')
+        ->and($order->design_layout_svg_path)->toBe('/storage/designs/studio-layout.svg')
+        ->and($order->design_model_path)->toBe('/models/polo.glb')
+        ->and($order->design_front_path)->toBeNull()
+        ->and($order->design_back_path)->toBeNull()
+        ->and($order->has_design)->toBeTrue();
+});
+
+test('dropping a studio design from an order clears it', function () {
+    $customer = User::factory()->create();
+    $product = makeProduct();
+    $design = Design::create([
+        'user_id' => (string) $customer->id,
+        'name' => 'Studio polo',
+        'product_type' => 'polo',
+        'shirt_color' => '#112233',
+        'elements' => [],
+        'preview_path' => '/storage/designs/atlas.jpg',
+        'preview_layout' => 'sheet',
+        'print_path' => '/storage/designs/studio-layout.svg',
+    ]);
+
+    $this->actingAs($customer)
+        ->post(route('orders.store'), orderPayload($product) + ['has_design' => true, 'design_id' => (string) $design->id])
+        ->assertRedirect(route('my-orders'));
+
+    $order = $customer->orders()->first();
+    expect($order->design_print_path)->toBe('/storage/designs/studio-layout.svg');
+
+    $this->actingAs($customer)
+        ->put(route('orders.update', $order), orderPayload($product) + ['sheet_removed' => true])
+        ->assertRedirect(route('my-orders'));
+
+    $order->refresh();
+
+    expect($order->design_id)->toBeNull()
+        ->and($order->design_file_path)->toBeNull()
+        ->and($order->design_print_path)->toBeNull()
+        ->and($order->has_design)->toBeFalse();
 });
 
 test('tailors can store an svg sticker and customers can open it in the designer', function () {

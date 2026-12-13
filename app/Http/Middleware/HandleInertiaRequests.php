@@ -4,7 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Http\Controllers\NotificationController;
 use App\Models\AppNotification;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Support\Shop;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -56,7 +60,20 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user,
             ],
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'shop' => [
+                'timezone' => Shop::timezone(),
+                'today' => Shop::today()->toDateString(),
+                'minLeadDays' => (int) config('tailorease.min_lead_days'),
+                'maxLeadDays' => (int) config('tailorease.max_lead_days'),
+            ],
+            // Controllers flash plain ->with('success', ...) messages; the client shows them as a toast.
+            // Always sent, so a polling partial reload clears it instead of replaying the old toast.
+            'successMessage' => Inertia::always($request->hasSession() && is_string($m = $request->session()->get('success')) ? $m : null),
+            // Sidebar badges for the tailor: what is waiting for a decision.
+            'counts' => $user?->role === 'tailor' ? [
+                'incoming' => Order::query()->where('status', 'pending')->count(),
+                'payments' => Payment::query()->awaitingTailor()->count(),
+            ] : null,
             'notifications' => $notifications,
             'unreadNotifications' => $user
                 ? AppNotification::query()->forAudience($user)->where('read', false)->count()

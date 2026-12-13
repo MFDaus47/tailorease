@@ -5,8 +5,8 @@ services:
       dockerfile: Dockerfile
     user: "${UID:-1000}:${GID:-1000}"
     ports:
-      - "8000:8000"
-      - "5173:5173"
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ${TAILOR_VOLUME:-.}:/var/www/html
     environment:
@@ -19,24 +19,57 @@ services:
       SESSION_CONNECTION: mongodb
       CACHE_STORE: mongodb
       QUEUE_CONNECTION: mongodb
-      QUEUE_FAILED_DRIVER: file
+      QUEUE_FAILED_DRIVER: database-uuids
+      MAIL_MAILER: smtp
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
     depends_on:
       mongo-init:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
     command: >
       sh -c "composer install &&
       npm install --no-audit --no-fund &&
       php artisan migrate --force &&
-      npx concurrently -c '#93c5fd,#c4b5fd,#fdba74'
-      'php -d upload_max_filesize=320M -d post_max_size=320M -d memory_limit=1024M -d max_execution_time=300 -d max_input_time=300 artisan serve --host=0.0.0.0 --port=8000'
+      npx concurrently --restart-tries -1 --restart-after 3000 -c '#93c5fd,#c4b5fd,#fdba74'
+      'php -d upload_max_filesize=60M -d post_max_size=100M -d memory_limit=512M -d max_execution_time=60 -d max_input_time=60 artisan serve --host=0.0.0.0 --port=8000'
       'php artisan queue:listen --tries=1'
       'npm run dev -- --host 0.0.0.0 --port 5173'"
+
+  # Catches every mail the app sends while developing. Read them at http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  # Demo WhatsApp gateway (unofficial, can get the number banned). Off unless asked for:
+  #   docker compose --profile whatsapp up -d waha
+  # then scan the QR code at http://localhost:3000 with the spare number. The image is about 3.2 GB.
+  waha:
+    image: devlikeapro/waha:noweb
+    profiles: ["whatsapp"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WAHA_API_KEY: ${WHATSAPP_API_KEY:-}
+      # Dashboard (QR page): user "admin", password is the same key. Port is bound to localhost only.
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WHATSAPP_API_KEY:-}
+      WHATSAPP_SWAGGER_USERNAME: admin
+      WHATSAPP_SWAGGER_PASSWORD: ${WHATSAPP_API_KEY:-}
+      WHATSAPP_START_SESSION: ${WHATSAPP_SESSION:-default}
+      WHATSAPP_HOOK_URL: http://app:8000/whatsapp/webhook?token=${WHATSAPP_WEBHOOK_SECRET:-}
+      WHATSAPP_HOOK_EVENTS: message
+    volumes:
+      - tailorease_waha:/app/.sessions
 
   mongodb:
     image: mongo:8
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - tailorease_mongo:/data/db
 
@@ -56,3 +89,4 @@ services:
 
 volumes:
   tailorease_mongo:
+  tailorease_waha:

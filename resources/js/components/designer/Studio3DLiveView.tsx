@@ -1,144 +1,210 @@
-import { OrbitControls, Environment } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect } from "react";
-import { reportPreviewRenderer } from "@/lib/preview-renderer-report";
-import { Component, useState, type ReactNode } from "react";
-import CameraController from "../apparel/CameraController";
-import ShirtModel from "../apparel/ShirtModel";
-import type { ProductType } from "../../types/designer";
+import { OrbitControls, Environment } from '@react-three/drei';
+import { Canvas, useThree } from '@react-three/fiber';
+import { MousePointer2 } from 'lucide-react';
+import { useEffect } from 'react';
+import { Component, useState } from 'react';
+import type { ReactNode } from 'react';
+import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
+import type { ProductType } from '../../types/designer';
+import CameraController from '../apparel/CameraController';
+import ShirtModel from '../apparel/ShirtModel';
 
 interface Studio3DLiveViewProps {
-  color: string;
-  designUrl: string | null;
-  productType?: ProductType;
-  modelPath?: string | null;
-  trimColor?: string;
-  height?: string;
-  className?: string;
+    color: string;
+    designUrl: string | null;
+    productType?: ProductType;
+    modelPath?: string | null;
+    trimColor?: string;
+    collarUrl?: string | null;
+    height?: string;
+    className?: string;
+    /** Turn the shirt to this side when it changes. */
+    view?: 'front' | 'back';
+    /** Leave out the title badge and the lighting menu. */
+    calm?: boolean;
 }
 
+// Lighting maps are served from this site (public/hdri). The drei presets download them from a third-party host at run time.
+const ENVIRONMENTS = {
+    city: '/hdri/potsdamer_platz_1k.hdr',
+    studio: '/hdri/studio_small_03_1k.hdr',
+    sunset: '/hdri/venice_sunset_1k.hdr',
+    dawn: '/hdri/kiara_1_dawn_1k.hdr',
+} as const;
+
 export default function Studio3DLiveView({
-  color,
-  designUrl,
-  productType = "tshirt",
-  modelPath = null,
-  trimColor = "#ffffff",
-  height = "100%",
-  className = "",
+    color,
+    designUrl,
+    productType = 'tshirt',
+    modelPath = null,
+    trimColor = '#ffffff',
+    collarUrl = null,
+    height = '100%',
+    className = '',
+    view: wantedView,
+    calm = false,
 }: Studio3DLiveViewProps) {
-  const [view, setView] = useState<"front" | "back">("front");
-  const [envPreset, setEnvPreset] = useState<"city" | "studio" | "sunset" | "dawn">("city");
+    const [view, setView] = useState<'front' | 'back'>(wantedView ?? 'front');
 
-  return (
-    <div
-      className={`studio-3d-container relative w-full h-full flex flex-col overflow-hidden bg-slate-950/80 rounded-xl border border-indigo-500/20 shadow-2xl ${className}`}
-      style={{ height }}
-    >
-      {/* 3D Toolbar overlay */}
-      <div className="absolute top-3 left-3 right-3 z-10 flex items-center justify-between pointer-events-none">
-        <div className="flex items-center gap-2 pointer-events-auto bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-lg border border-slate-800 shadow-lg">
-          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-xs font-bold text-slate-200 tracking-wide uppercase">
-            Real-Time 3D Studio
-          </span>
-          <span className="text-[10px] bg-indigo-500/20 text-indigo-300 font-semibold px-2 py-0.5 rounded-full border border-indigo-500/30">
-            {productType.toUpperCase()}
-          </span>
+    // Turn the shirt when the part being edited asks for the other side.
+    const [seenView, setSeenView] = useState(wantedView);
+
+    if (wantedView !== seenView) {
+        setSeenView(wantedView);
+
+        if (wantedView) {
+            setView(wantedView);
+        }
+    }
+
+    const [envPreset, setEnvPreset] = useState<
+        'city' | 'studio' | 'sunset' | 'dawn'
+    >('city');
+
+    return (
+        <div
+            className={`studio-3d-container relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-primary/20 bg-background/80 shadow-2xl ${className}`}
+            style={{ height }}
+        >
+            {/* 3D Toolbar overlay */}
+            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center justify-between">
+                <div
+                    className={`pointer-events-auto hidden items-center gap-2 rounded-lg border border-border bg-card/90 px-3 py-1.5 shadow-lg backdrop-blur-md ${calm ? '' : 'sm:flex'}`}
+                >
+                    <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                    <span className="text-xs font-bold tracking-wide text-foreground uppercase">
+                        Real-Time 3D Studio
+                    </span>
+                    <span className="rounded-full border border-primary/30 bg-primary/20 px-2 py-0.5 text-[10px] font-semibold text-brass">
+                        {productType.toUpperCase()}
+                    </span>
+                </div>
+
+                {/* View & Lighting controls */}
+                <div className="pointer-events-auto ml-auto flex items-center gap-2">
+                    <div className="flex rounded-lg border border-border bg-card/90 p-1 backdrop-blur-md">
+                        <button
+                            onClick={() => setView('front')}
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
+                                view === 'front'
+                                    ? 'bg-primary text-primary-foreground shadow-sm'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Front 3D
+                        </button>
+                        <button
+                            onClick={() => setView('back')}
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
+                                view === 'back'
+                                    ? 'bg-primary text-primary-foreground shadow-sm'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            Back 3D
+                        </button>
+                    </div>
+
+                    {!calm && (
+                        <select
+                            value={envPreset}
+                            onChange={(e: any) => setEnvPreset(e.target.value)}
+                            className="cursor-pointer rounded-lg border border-border bg-card/90 px-2.5 py-1.5 text-xs font-medium text-foreground backdrop-blur-md outline-none hover:border-primary/40"
+                        >
+                            <option value="city">Studio City</option>
+                            <option value="studio">Soft Studio</option>
+                            <option value="sunset">Warm Sunset</option>
+                            <option value="dawn">Cool Dawn</option>
+                        </select>
+                    )}
+                </div>
+            </div>
+
+            {/* Three.js Canvas */}
+            <div className="w-full flex-1">
+                <StudioBoundary>
+                    <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
+                        <StudioRendererProbe />
+                        <ambientLight intensity={1.6} />
+                        <directionalLight
+                            position={[2, 5, 3]}
+                            intensity={2.2}
+                            castShadow
+                        />
+                        <directionalLight
+                            position={[-2, -3, -2]}
+                            intensity={0.6}
+                        />
+
+                        <ShirtModel
+                            color={color}
+                            rotation={0}
+                            designUrl={designUrl}
+                            modelPath={modelPath}
+                            trimColor={trimColor}
+                            collarUrl={collarUrl}
+                            layout={designUrl ? 'sheet' : 'full'}
+                            mapSleeves={Boolean(designUrl)}
+                        />
+
+                        <Environment files={ENVIRONMENTS[envPreset]} />
+                        <OrbitControls
+                            makeDefault
+                            enableZoom
+                            maxPolarAngle={Math.PI / 1.7}
+                            minPolarAngle={Math.PI / 4}
+                        />
+                        <CameraController view={view} />
+                    </Canvas>
+                </StudioBoundary>
+            </div>
+
+            {/* Orbit hint footer */}
+            <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3 py-1 text-[10px] font-medium whitespace-nowrap text-muted-foreground shadow-md backdrop-blur-md">
+                    <MousePointer2 size="1em" aria-hidden="true" />
+                    Click & drag to orbit | Scroll to zoom
+                </span>
+            </div>
         </div>
-
-        {/* View & Lighting controls */}
-        <div className="flex items-center gap-2 pointer-events-auto">
-          <div className="flex bg-slate-900/90 backdrop-blur-md rounded-lg border border-slate-800 p-1">
-            <button
-              onClick={() => setView("front")}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                view === "front"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Front 3D
-            </button>
-            <button
-              onClick={() => setView("back")}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
-                view === "back"
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Back 3D
-            </button>
-          </div>
-
-          <select
-            value={envPreset}
-            onChange={(e: any) => setEnvPreset(e.target.value)}
-            className="bg-slate-900/90 backdrop-blur-md text-xs font-medium text-slate-300 border border-slate-800 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer hover:border-indigo-500/40"
-          >
-            <option value="city">Studio City</option>
-            <option value="studio">Soft Studio</option>
-            <option value="sunset">Warm Sunset</option>
-            <option value="dawn">Cool Dawn</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Three.js Canvas */}
-      <div className="w-full flex-1">
-        <StudioBoundary>
-          <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
-          <StudioRendererProbe />
-          <ambientLight intensity={1.6} />
-          <directionalLight position={[2, 5, 3]} intensity={2.2} castShadow />
-          <directionalLight position={[-2, -3, -2]} intensity={0.6} />
-
-          <ShirtModel color={color} rotation={0} designUrl={designUrl} modelPath={modelPath} trimColor={trimColor} />
-
-          <Environment preset={envPreset} />
-          <OrbitControls makeDefault enableZoom maxPolarAngle={Math.PI / 1.7} minPolarAngle={Math.PI / 4} />
-          <CameraController view={view} />
-        </Canvas>
-        </StudioBoundary>
-      </div>
-
-      {/* Orbit hint footer */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-        <span className="text-[10px] font-medium text-slate-400 bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full border border-slate-800/80 shadow-md">
-          🖱️ Click & Drag to Orbit 360° | Scroll to Zoom
-        </span>
-      </div>
-    </div>
-  );
+    );
 }
 
 function StudioRendererProbe() {
-  const gl = useThree((state) => state.gl);
-  const camera = useThree((state) => state.camera);
-  const width = useThree((state) => state.size.width);
-  const height = useThree((state) => state.size.height);
+    const gl = useThree((state) => state.gl);
+    const camera = useThree((state) => state.camera);
+    const width = useThree((state) => state.size.width);
+    const height = useThree((state) => state.size.height);
 
-  useEffect(() => {
-    reportPreviewRenderer(gl, camera, "studio-3d");
-  }, [gl, camera, width, height]);
+    useEffect(() => {
+        reportPreviewRenderer(gl, camera, 'studio-3d');
+    }, [gl, camera, width, height]);
 
-  return null;
+    return null;
 }
 
-class StudioBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
-  state = { message: null as string | null };
+class StudioBoundary extends Component<
+    { children: ReactNode },
+    { message: string | null }
+> {
+    state = { message: null as string | null };
 
-  static getDerivedStateFromError(error: unknown) {
-    const message = error instanceof Error ? error.message : "The 3D preview failed.";
+    static getDerivedStateFromError(error: unknown) {
+        const message =
+            error instanceof Error ? error.message : 'The 3D preview failed.';
 
-    return { message };
-  }
-
-  render() {
-    if (this.state.message) {
-      return <p className="p-4 text-sm text-slate-300">{this.state.message}</p>;
+        return { message };
     }
 
-    return this.props.children;
-  }
+    render() {
+        if (this.state.message) {
+            return (
+                <p className="p-4 text-sm text-foreground">
+                    {this.state.message}
+                </p>
+            );
+        }
+
+        return this.props.children;
+    }
 }

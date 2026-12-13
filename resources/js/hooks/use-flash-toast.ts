@@ -5,7 +5,7 @@ import type { FlashToast } from '@/types/ui';
 
 export function useFlashToast(): void {
     useEffect(() => {
-        return router.on('flash', (event) => {
+        const offFlash = router.on('flash', (event) => {
             const flash = (event as CustomEvent).detail?.flash;
             const data = flash?.toast as FlashToast | undefined;
 
@@ -15,5 +15,20 @@ export function useFlashToast(): void {
 
             toast[data.type](data.message);
         });
+
+        // Plain ->with('success', ...) flashes arrive as a shared prop on the page that follows the redirect.
+        const offSuccess = router.on('success', (event) => {
+            const message = (event as CustomEvent).detail?.page?.props
+                ?.successMessage;
+
+            if (typeof message === 'string' && message !== '') {
+                toast.success(message);
+            }
+        });
+
+        return () => {
+            offFlash();
+            offSuccess();
+        };
     }, []);
 }

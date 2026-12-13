@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
+use App\Support\Privacy;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
 {
@@ -30,29 +32,51 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $user->fill($request->validated());
+        $emailChanged = $user->isDirty('email');
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($emailChanged) {
+            $user->email_verified_at = null;
         }
 
-        $request->user()->save();
+        $user->save();
+
+        // The new address has to be confirmed before the account works again.
+        if ($emailChanged) {
+            $user->sendEmailVerificationNotification();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
 
         return to_route('profile.edit');
     }
 
+    /** Everything the shop holds about this person, as one JSON file. */
+    public function export(Request $request): StreamedResponse
+    {
+        $json = json_encode(Privacy::export($request->user()), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return response()->streamDownload(function () use ($json) {
+            echo $json;
+        }, 'my-tailor-ease-data.json', ['Content-Type' => 'application/json']);
+    }
+
     /**
-     * Delete the user's profile.
+     * Delete the user's account. The person is anonymised and their orders, payments and
+     * messages are kept, because they are the shop's records.
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
         $user = $request->user();
 
+        if (($reason = $user->deletionBlockedReason()) !== null) {
+            return back()->withErrors(['account' => $reason]);
+        }
+
         Auth::logout();
 
-        $user->delete();
+        $user->anonymise();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

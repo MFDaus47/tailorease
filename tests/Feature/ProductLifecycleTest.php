@@ -1,0 +1,114 @@
+<?php
+
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\User;
+use App\Support\OrderPricing;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+function productForm(array $over = []): array
+{
+    return [
+        'name' => 'Training Tee', 'category' => 'Shirts', 'base_price' => '30', 'deposit_rate' => '0.5',
+        'available' => '1', 'description' => 'Plain tee',
+        'sizes' => [['code' => 'M', 'surcharge' => '0', 'chest' => '']],
+    ] + $over;
+}
+
+beforeEach(function () {
+    $this->tailor = User::factory()->tailor()->create();
+});
+
+test('a product is archived, not deleted, and its old orders keep it', function () {
+    $product = Product::factory()->create();
+    $order = Order::factory()->forProduct($product)->create();
+
+    $this->actingAs($this->tailor)->post(route('products.archive', $product))->assertRedirect();
+
+    expect(Product::query()->find($product->id))->not->toBeNull()
+        ->and($product->fresh()->archived_at)->not->toBeNull()
+        ->and(Order::query()->find($order->id)->product_name)->toBe($product->name);
+});
+
+test('there is no way to delete a product', function () {
+    expect(Route::has('products.destroy'))->toBeFalse();
+});
+
+test('an archived product is gone from the catalog and cannot be ordered', function () {
+    $product = Product::factory()->create();
+    $this->actingAs($this->tailor)->post(route('products.archive', $product));
+
+    $this->actingAs(User::factory()->create())->get(route('catalog'))
+        ->assertInertia(fn ($p) => $p->where('products', fn ($products) => collect($products)->pluck('id')->doesntContain((string) $product->id)));
+
+    expect(fn () => OrderPricing::quote([['product_id' => (string) $product->id, 'sizes' => ['M' => 1]]]))->toThrow(ValidationException::class);
+});
+
+test('the tailor still sees an archived product, marked, and can restore it', function () {
+    $product = Product::factory()->create();
+    $this->actingAs($this->tailor)->post(route('products.archive', $product));
+
+    $this->actingAs($this->tailor)->get(route('manage-catalog'))
+        ->assertInertia(fn ($p) => $p->where('products', fn ($products) => collect($products)->firstWhere('id', (string) $product->id)['archived'] === true));
+
+    $this->actingAs($this->tailor)->post(route('products.restore', $product))->assertRedirect();
+    expect($product->fresh()->archived_at)->toBeNull();
+    $this->actingAs(User::factory()->create())->get(route('catalog'))
+        ->assertInertia(fn ($p) => $p->where('products', fn ($products) => collect($products)->pluck('id')->contains((string) $product->id)));
+});
+
+test('image rule', function (UploadedFile $file, bool $ok) {
+    $response = $this->actingAs($this->tailor)->post(route('products.store'), productForm(['image' => $file]));
+
+    $ok ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('image');
+})->with([
+    'png' => [fn () => pngFile('a.png'), true],
+    'webp' => [fn () => upload('a.webp', 'RIFF'.pack('V', 12).'WEBPVP8 '.str_repeat("\0", 40)), true],
+    'gif' => [fn () => upload('a.gif', 'GIF89a'.str_repeat("\0", 40)), false],
+    'svg' => [fn () => upload('a.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), false],
+    'php in disguise' => [fn () => upload('a.png', '<?php echo 1;'), false],
+    'too large' => [fn () => pngFile('big.png', 4200), false],
+]);
+
+test('a typed-in image address is ignored', function () {
+    $this->actingAs($this->tailor)->post(route('products.store'), productForm(['image_path' => 'https://evil.example/x.png']))->assertSessionHasNoErrors();
+
+    expect(Product::query()->where('name', 'Training Tee')->first()->image_path)->not->toContain('evil.example');
+});
+
+test('replacing the image deletes the old file, and editing without one keeps it', function () {
+    $this->actingAs($this->tailor)->post(route('products.store'), productForm(['image' => pngFile('a.png')]));
+    $product = Product::query()->where('name', 'Training Tee')->firstOrFail();
+    $old = Str::after($product->image_path, '/storage/');
+    Storage::disk('public')->assertExists($old);
+
+    $this->actingAs($this->tailor)->put(route('products.update', $product), productForm(['name' => 'Renamed']))->assertSessionHasNoErrors();
+    expect($product->fresh()->image_path)->toBe($product->image_path);
+    Storage::disk('public')->assertExists($old);
+
+    $this->actingAs($this->tailor)->put(route('products.update', $product), productForm(['image' => pngFile('b.png')]))->assertSessionHasNoErrors();
+    Storage::disk('public')->assertMissing($old);
+    Storage::disk('public')->assertExists(Str::after($product->fresh()->image_path, '/storage/'));
+});
+
+test('a bundled picture is never deleted from disk when it is replaced', function () {
+    $product = Product::factory()->create(['image_path' => '/products-images/test.jpg']);
+
+    $this->actingAs($this->tailor)->put(route('products.update', $product), productForm(['image' => pngFile('b.png')]))->assertSessionHasNoErrors();
+
+    expect($product->fresh()->image_path)->toContain('/storage/products/');
+});
+
+test('the 3D model must be one of the bundled .glb files', function (string $path, bool $ok) {
+    $response = $this->actingAs($this->tailor)->post(route('products.store'), productForm(['model_path' => $path]));
+
+    $ok ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('model_path');
+})->with([
+    ['/models/polo.glb', true],
+    ['https://evil.example/m.glb', false],
+    ['/models/../.env', false],
+    ['/models/x.exe', false],
+]);

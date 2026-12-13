@@ -6,20 +6,52 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
+use App\Rules\IsUploadKind;
+use App\Support\Documents;
 use App\Support\Notifier;
+use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
+use App\Support\OrderPricing;
+use App\Support\OrderStatus;
+use App\Support\PaymentFormatter;
+use App\Support\RasterizerBusy;
+use App\Support\Shop;
+use App\Support\StoredFile;
+use App\Support\SvgSanitizer;
+use App\Support\UploadKind;
 use App\Support\VectorRasterizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
 {
+    /** The order columns a request may set, directly or through a design it owns. */
+    private const STORED_FIELDS = [
+        'product_id', 'product_name', 'order_name', 'sizes', 'total_quantity', 'total_sen', 'deposit_sen',
+        'remaining_balance_sen', 'items', 'due_date', 'notes', 'fulfilment', 'delivery_address', 'design_id', 'design_file_path', 'design_source_path',
+        'design_print_path', 'design_front_path', 'design_back_path', 'design_edit', 'design_doc',
+        'design_model_path', 'design_vector_path', 'design_vector_raster_path', 'design_vector_pages',
+        'design_layout_svg_path', 'design_panels',
+    ];
+
+    /** Any of these set means the order carries artwork. */
+    private const DESIGN_PATH_FIELDS = [
+        'design_id', 'design_file_path', 'design_source_path', 'design_print_path', 'design_front_path',
+        'design_back_path', 'design_vector_path', 'design_layout_svg_path',
+    ];
+
     public function dashboard(Request $request): RedirectResponse|Response
     {
         $user = $request->user();
@@ -36,22 +68,67 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $orders,
+            'orders' => $this->withModels($orders),
+            // For the garment each order is drawn with, and the "make another" shelf.
+            'products' => ProductController::shelf(),
         ]);
+    }
+
+    /**
+     * Adds modelPath, the 3D model of each order's product, so a page can draw the garment in its own colour.
+     * One query for the whole list.
+     *
+     * @param  array<int, array<string, mixed>>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function withModels(array $orders): array
+    {
+        $ids = array_values(array_unique(array_filter(array_column($orders, 'productId'))));
+        $models = $ids === []
+            ? []
+            : Product::query()->whereIn('_id', $ids)->get()
+                ->mapWithKeys(fn (Product $product) => [(string) $product->id => $product->model_path])
+                ->all();
+
+        return array_map(fn (array $order) => [...$order, 'modelPath' => $models[$order['productId'] ?? ''] ?? null], $orders);
+    }
+
+    /**
+     * The shirt colour and picture kind of each studio design, so the order page can show it on a 3D shirt.
+     *
+     * @param  array<int, array<string, mixed>>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function withDesign(array $orders): array
+    {
+        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
+        $designs = $ids === []
+            ? []
+            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout'])->keyBy(fn (Design $design) => (string) $design->id)->all();
+
+        return array_map(fn (array $order) => [
+            ...$order,
+            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
+            'designSheet' => $design?->preview_layout === 'sheet',
+        ], $orders);
     }
 
     public function create(Request $request): Response
     {
+        Gate::authorize('create', Order::class);
+
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
             'design' => $this->designFor($request, $request->query('design')),
             'productId' => $request->query('product'),
+            'needsPhone' => ! filled($request->user()->phone),
         ]);
     }
 
     public function show(Request $request, Order $order): Response
     {
-        $order = $this->visibleOrder($request, $order);
+        Gate::authorize('view', $order);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
         $messages = Message::query()
             ->where('order_id', (string) $order->id)
             ->orderBy('created_at')
@@ -60,28 +137,36 @@ class OrderController extends Controller
                 'id' => (string) $message->id,
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
-                'time' => $message->created_at?->format('M d, g:i A') ?? '',
+                'via' => (string) ($message->channel ?? 'web'),
+                'time' => Shop::format($message->created_at, 'M d, g:i A'),
             ])
             ->all();
 
         return Inertia::render('OrderTracking', [
-            'order' => OrderFormatter::forCustomer($order),
+            'order' => $this->withDesign($this->withModels([OrderFormatter::forCustomer($order)]))[0],
             'messages' => $messages,
+            'payments' => Payment::query()
+                ->where('order_id', (string) $order->id)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (Payment $payment) => PaymentFormatter::present($payment))
+                ->all(),
             'viewer' => $this->viewer($request, $order),
         ]);
     }
 
     public function myOrders(Request $request): Response
     {
-        $orders = $request->user()->orders()
-            ->with('customer')
+        $filters = OrderFilters::fromRequest($request);
+        $orders = $filters->apply(Order::with('customer')->where('customer_id', (string) $request->user()->id))
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forCustomer($order))
-            ->all();
+            ->paginate(OrderFilters::PER_PAGE)
+            ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $orders,
+            'orders' => $this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all()),
+            'pagination' => OrderFilters::pageInfo($orders),
+            'filters' => $filters->toArray(),
         ]);
     }
 
@@ -108,6 +193,7 @@ class OrderController extends Controller
             'New order',
             "{$request->user()->name} submitted {$reference}.",
             (string) $order->id,
+            mail: true,
         );
 
         return redirect()
@@ -115,17 +201,20 @@ class OrderController extends Controller
             ->with('success', 'Order submitted successfully!');
     }
 
-    public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function rasterize(Request $request, VectorRasterizer $rasterizer): JsonResponse|StreamedResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'max:307200'],
+            'file' => ['required', 'file', 'max:51200', new IsUploadKind(['pdf', 'eps', 'svg'])],
         ]);
 
         $file = $request->file('file');
         abort_unless($file instanceof UploadedFile, 422);
 
+        // Pictures drawn before any order exists are kept in a folder only this person can read.
+        $directory = 'designs/previews/'.$request->user()->id;
+
         if (str_contains((string) $request->header('Accept'), 'application/x-ndjson')) {
-            return response()->stream(function () use ($rasterizer, $file) {
+            return response()->stream(function () use ($rasterizer, $file, $directory) {
                 while (ob_get_level() > 0) {
                     ob_end_flush();
                 }
@@ -139,13 +228,13 @@ class OrderController extends Controller
                             'done' => $finished ? $page : max(0, $page - 1),
                         ])."\n";
                         flush();
-                    });
+                    }, $directory);
 
                     echo json_encode([
                         'event' => 'done',
-                        'raster' => $raster['path'],
+                        'raster' => $this->previewUrl($raster['path']),
                         'pages' => $raster['pages'],
-                        'rasters' => $raster['rasters'],
+                        'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
                     ])."\n";
                     flush();
                 } catch (\RuntimeException $exception) {
@@ -163,28 +252,32 @@ class OrderController extends Controller
         }
 
         try {
-            $raster = $rasterizer->rasterize($file);
+            $raster = $rasterizer->rasterize($file, null, $directory);
 
             return response()->json([
-                'raster' => $raster['path'],
+                'raster' => $this->previewUrl($raster['path']),
                 'pages' => $raster['pages'],
-                'rasters' => $raster['rasters'],
+                'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
             ]);
+        } catch (RasterizerBusy $exception) {
+            // Plain JSON on purpose: abort() adds the exception, file and trace when debug is on.
+            return response()->json(['message' => $exception->getMessage()], 503);
         } catch (\RuntimeException $exception) {
-            abort(422, $exception->getMessage());
+            return response()->json(['message' => $exception->getMessage()], 422);
         }
     }
 
     public function edit(Request $request, Order $order): Response
     {
-        $order = $request->user()->orders()->findOrFail($order->id);
+        Gate::authorize('update', $order);
+        $order = Order::findOrFail((string) $order->id);
         $design = $order->design_id
             ? $this->designFor($request, (string) $order->design_id)
             : $this->designFor($request, $request->query('design'));
 
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
-            'orderToEdit' => $order,
+            'orderToEdit' => OrderFormatter::forEdit($order),
             'design' => $design,
             'productId' => $order->product_id,
         ]);
@@ -192,13 +285,21 @@ class OrderController extends Controller
 
     public function update(StoreOrderRequest $request, Order $order): RedirectResponse
     {
-        $order = $request->user()->orders()->findOrFail($order->id);
+        $order = Order::findOrFail((string) $order->id);
 
         if (! in_array($order->status, ['pending', 'rejected'], true)) {
-            abort(409, 'This order can no longer be edited.');
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited.']);
+
+            return back();
         }
 
-        $order->update($this->payload($request, $order) + ['status' => 'pending']);
+        $order->update($this->payload($request, $order));
+
+        // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
+        if ($order->status === 'rejected') {
+            $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+        }
+
         $this->attachDesign($request, $order);
 
         Notifier::toTailors(
@@ -206,6 +307,7 @@ class OrderController extends Controller
             'Order updated',
             "{$request->user()->name} resubmitted {$order->number}.",
             (string) $order->id,
+            mail: true,
         );
 
         return redirect()
@@ -241,9 +343,7 @@ class OrderController extends Controller
             return null;
         }
 
-        $owns = (string) $design->user_id === (string) $request->user()->id;
-        $tailor = $request->user()->getAttribute('role') === 'tailor';
-        abort_unless($owns || $tailor, 403);
+        Gate::authorize('view', $design);
 
         return DesignController::present($design);
     }
@@ -268,10 +368,15 @@ class OrderController extends Controller
             'clear_sheet',
             'vector_removed',
         ]);
-        $validated['has_design'] = (bool) ($validated['has_design'] ?? false);
+        // Prices come from the catalog. The request only says which products and how many.
+        $validated = [...Arr::except($validated, ['items']), ...OrderPricing::quote($validated['items'])];
+        $this->authorizeDesign($request, $validated);
         $validated['order_name'] = filled($validated['order_name'] ?? null)
             ? trim((string) $validated['order_name'])
             : null;
+
+        $validated['fulfilment'] = ($validated['fulfilment'] ?? null) === 'delivery' ? 'delivery' : 'pickup';
+        $validated['delivery_address'] = $validated['fulfilment'] === 'delivery' ? trim((string) ($validated['delivery_address'] ?? '')) : null;
 
         $hasPreview = $request->hasFile('design_file');
         $hasLayout = $request->hasFile('design_print')
@@ -281,20 +386,20 @@ class OrderController extends Controller
 
         if ($hasPreview || $hasLayout) {
             if ($hasPreview) {
-                $validated['design_file_path'] = $this->storePublic($this->uploaded($request, 'design_file'));
+                $validated['design_file_path'] = $this->storePrivate($this->uploaded($request, 'design_file'));
             }
             $validated['has_design'] = true;
             $validated['design_source_path'] = $request->hasFile('design_source')
-                ? $this->storePublic($this->uploaded($request, 'design_source'))
+                ? $this->storePrivate($this->uploaded($request, 'design_source'))
                 : $existing?->design_source_path;
             $validated['design_print_path'] = $request->hasFile('design_print')
-                ? $this->storePublic($this->uploaded($request, 'design_print'))
+                ? $this->storePrivate($this->uploaded($request, 'design_print'), compact: true)
                 : $existing?->design_print_path;
             $validated['design_front_path'] = $request->hasFile('design_front')
-                ? $this->storePublic($this->uploaded($request, 'design_front'))
+                ? $this->storePrivate($this->uploaded($request, 'design_front'))
                 : $existing?->design_front_path;
             $validated['design_back_path'] = $request->hasFile('design_back')
-                ? $this->storePublic($this->uploaded($request, 'design_back'))
+                ? $this->storePrivate($this->uploaded($request, 'design_back'))
                 : $existing?->design_back_path;
             $this->applyDocument($request, $validated, $existing);
             $this->applyVector($request, $validated, $existing);
@@ -326,6 +431,8 @@ class OrderController extends Controller
             $validated['design_layout_svg_path'] = null;
             $validated['design_panels'] = null;
             $this->applyDesignPreview($request, $validated, $existing, false);
+            // A studio design that replaces older artwork brings its own print layout. With no design id this does nothing.
+            $this->applySavedPrint($validated);
         } elseif (! empty($validated['design_id'])) {
             $this->applyDesignPreview($request, $validated, $existing, false);
             $this->keepSheet($validated, $existing);
@@ -334,10 +441,46 @@ class OrderController extends Controller
             $this->keepSheet($validated, $existing);
             $validated['design_file_path'] = $existing->design_file_path;
             $validated['design_id'] = $existing->design_id;
-            $validated['has_design'] = (bool) $existing->has_design;
         }
 
-        return $validated;
+        return $this->stored($validated, $existing);
+    }
+
+    /**
+     * An order may only point at a design its customer owns.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function authorizeDesign(Request $request, array &$validated): void
+    {
+        if (! filled($validated['design_id'] ?? null)) {
+            $validated['design_id'] = null;
+
+            return;
+        }
+
+        $design = Design::query()->find((string) $validated['design_id']);
+        abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
+    }
+
+    /**
+     * Only these keys ever reach the database, and only in this shape. File paths come from
+     * files this server stored or from the customer's own design, never from the request.
+     * `has_design` follows from those paths instead of from a flag the client sends.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function stored(array $validated, ?Order $existing): array
+    {
+        $stored = Arr::only($validated, self::STORED_FIELDS);
+
+        $current = fn (string $key) => array_key_exists($key, $validated) ? $validated[$key] : $existing?->{$key};
+        $hasPanels = collect((array) $current('design_panels'))->isNotEmpty();
+
+        $stored['has_design'] = $hasPanels || collect(self::DESIGN_PATH_FIELDS)->contains(fn (string $key) => filled($current($key)));
+
+        return $stored;
     }
 
     /**
@@ -349,7 +492,7 @@ class OrderController extends Controller
             return;
         }
 
-        $design = Design::query()->find($validated['design_id']);
+        $design = Design::query()->find((string) $validated['design_id']);
 
         if (! $design || ! filled($design->print_path)) {
             return;
@@ -365,9 +508,30 @@ class OrderController extends Controller
         }
     }
 
-    private function storePublic(UploadedFile $file): string
+    private function previewUrl(string $path): string
     {
-        return '/storage/'.$file->store('designs', 'public');
+        return '/designs/previews/'.basename($path);
+    }
+
+    /**
+     * Keeps an upload on the private disk under a server-made name, with the extension of
+     * what the file really is, and returns its path on that disk.
+     */
+    private function storePrivate(UploadedFile $file, bool $compact = false): string
+    {
+        $extension = UploadKind::extensionFor($file);
+
+        if ($extension === 'svg') {
+            $clean = SvgSanitizer::clean((string) file_get_contents((string) $file->getRealPath()), $compact);
+
+            if ($clean === null) {
+                throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);
+            }
+
+            return StoredFile::put('designs', 'svg', $clean);
+        }
+
+        return (string) $file->storeAs('designs', Str::uuid().'.'.$extension, 'local');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile
@@ -378,6 +542,7 @@ class OrderController extends Controller
         return $file;
     }
 
+    /** @return array<string, mixed>|null */
     private function designJson(mixed $value): ?array
     {
         if (is_array($value)) {
@@ -426,7 +591,7 @@ class OrderController extends Controller
     {
         if ($request->hasFile('design_vector')) {
             $file = $this->uploaded($request, 'design_vector');
-            $validated['design_vector_path'] = $this->storePublic($file);
+            $validated['design_vector_path'] = $this->storePrivate($file);
 
             try {
                 $raster = app(VectorRasterizer::class)->rasterize($file);
@@ -458,6 +623,7 @@ class OrderController extends Controller
      */
     private function applyPanels(Request $request, array &$validated, ?Order $existing): void
     {
+        /** @var array<array-key, mixed>|UploadedFile|null $files */
         $files = $request->file('design_panels');
 
         if (! is_array($files) || $files === []) {
@@ -482,7 +648,7 @@ class OrderController extends Controller
             $panels[] = [
                 'id' => $id,
                 'label' => is_string($labels[$id] ?? null) ? $labels[$id] : $id,
-                'path' => $this->storePublic($file),
+                'path' => $this->storePrivate($file),
             ];
         }
 
@@ -593,7 +759,7 @@ class OrderController extends Controller
     private function applyDesignPreview(Request $request, array &$validated, ?Order $existing, bool $keepFile): void
     {
         if (! empty($validated['design_id'])) {
-            $design = Design::query()->find($validated['design_id']);
+            $design = Design::query()->find((string) $validated['design_id']);
             abort_unless($design && (string) $design->user_id === (string) $request->user()->id, 403);
             $validated['design_file_path'] = $design->preview_path;
             $validated['has_design'] = true;
@@ -661,18 +827,26 @@ class OrderController extends Controller
         return [
             'role' => $isTailor ? 'tailor' : 'customer',
             'canDecide' => $isTailor && $status === 'pending',
-            'canPayDeposit' => $owns && ! $isTailor && $status === 'accepted',
-            'canPayBalance' => $owns && ! $isTailor && $status === 'ready',
+            'canPayDeposit' => $owns && ! $isTailor && $status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'),
+            'canPayBalance' => $owns && ! $isTailor && $status === 'ready' && ! $this->hasLivePayment($order, 'balance'),
+            'canVerifyPayments' => $isTailor,
+            'canRecordCash' => $isTailor && (
+                ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'))
+                || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
+            ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
+            // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
+            'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
+                ? OrderStatus::next($status)
+                : null,
+            'canCancel' => ($isTailor || $owns) && OrderStatus::canCancel($status, $isTailor),
+            'cancelNeedsSettlement' => $isTailor && OrderStatus::canCancel($status, true) && Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::VERIFIED)->exists(),
         ];
     }
 
-    private function visibleOrder(Request $request, Order $order): Order
+    private function hasLivePayment(Order $order, string $kind): bool
     {
-        $isTailor = $request->user()?->getAttribute('role') === 'tailor';
-
-        return $isTailor
-            ? Order::with('customer')->findOrFail($order->id)
-            : $request->user()->orders()->with('customer')->findOrFail($order->id);
+        return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
     }
 }

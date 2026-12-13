@@ -1,8 +1,22 @@
-import { Download } from 'lucide-react';
+import { Box, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import ShirtViewer from '@/components/apparel/ShirtViewer';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { fileNameFromPath, isImagePreview } from '@/lib/order-label';
+
+export type Mockup = {
+    color: string;
+    /** True for a design made in the studio, whose picture is a print sheet rather than one flat image. */
+    sheet: boolean;
+    modelPath?: string | null;
+};
 
 type DesignFileLink = {
     href: string;
@@ -23,18 +37,39 @@ type DesignFiles = {
     designPanels?: Array<{ id: string; label: string; path: string }> | null;
 };
 
-export function designFileGroups(order: DesignFiles): DesignFileGroup[] {
+/** `aiHref` is the tailor's .ai download; leave it out for customers. */
+export function designFileGroups(
+    order: DesignFiles,
+    aiHref?: string | null,
+): DesignFileGroup[] {
     const panels = order.designPanels ?? [];
     const layoutHref = order.designLayout || order.designPrint || null;
     const layoutFiles = [
         layoutHref ? { href: layoutHref, label: 'Layout SVG' } : null,
         ...panels.map((panel) => ({ href: panel.path, label: panel.label })),
-        panels.length === 0 && order.designFront ? { href: order.designFront, label: 'Front piece' } : null,
-        panels.length === 0 && order.designBack ? { href: order.designBack, label: 'Back piece' } : null,
-    ].filter((file): file is DesignFileLink => file !== null && file.href !== '');
+        panels.length === 0 && order.designFront
+            ? { href: order.designFront, label: 'Front piece' }
+            : null,
+        panels.length === 0 && order.designBack
+            ? { href: order.designBack, label: 'Back piece' }
+            : null,
+    ].filter(
+        (file): file is DesignFileLink => file !== null && file.href !== '',
+    );
 
-    const unique = layoutFiles.filter((file, index) => layoutFiles.findIndex((other) => other.href === file.href) === index);
+    const unique = layoutFiles.filter(
+        (file, index) =>
+            layoutFiles.findIndex((other) => other.href === file.href) ===
+            index,
+    );
     const groups: DesignFileGroup[] = [];
+
+    if (aiHref && layoutHref) {
+        groups.push({
+            title: 'Print file',
+            files: [{ href: aiHref, label: 'Download .ai (Illustrator)' }],
+        });
+    }
 
     if (order.designVector) {
         groups.push({
@@ -45,7 +80,9 @@ export function designFileGroups(order: DesignFiles): DesignFileGroup[] {
 
     if (unique.length > 0) {
         groups.push({
-            title: order.designVector ? 'TailorEase layout' : 'Production layout',
+            title: order.designVector
+                ? 'TailorEase layout'
+                : 'Production layout',
             files: unique,
         });
     }
@@ -58,26 +95,43 @@ export default function DesignPreview({
     label = 'Design',
     files = [],
     groups = [],
+    mockup,
 }: {
     src?: string | null;
     label?: string;
     files?: DesignFileLink[];
     groups?: DesignFileGroup[];
+    /** When given, the link under the picture shows the design on a 3D shirt. */
+    mockup?: Mockup;
 }) {
     const [open, setOpen] = useState(false);
+    const [show3d, setShow3d] = useState(false);
     const frame = useRef<HTMLDivElement>(null);
     const image = isImagePreview(src);
-    const sections = groups.length > 0 ? groups : files.length > 0 ? [{ title: 'Files', files }] : [];
+    const sections =
+        groups.length > 0
+            ? groups
+            : files.length > 0
+              ? [{ title: 'Files', files }]
+              : [];
 
     const fileName = fileNameFromPath(src);
 
-    useGSAP(() => {
-        if (!open || !frame.current || motionReduced()) {
-            return;
-        }
+    useGSAP(
+        () => {
+            if (!open || !frame.current || motionReduced()) {
+                return;
+            }
 
-        gsap.from(frame.current, { scale: 0.96, opacity: 0, duration: 0.25, ease: 'power2.out' });
-    }, { dependencies: [open], scope: frame, revertOnUpdate: true });
+            gsap.from(frame.current, {
+                scale: 0.96,
+                opacity: 0,
+                duration: 0.25,
+                ease: 'power2.out',
+            });
+        },
+        { dependencies: [open], scope: frame, revertOnUpdate: true },
+    );
 
     if (!src) {
         return null;
@@ -86,28 +140,86 @@ export default function DesignPreview({
     return (
         <div className="space-y-2">
             {image ? (
-                <button type="button" onClick={() => setOpen(true)} className="block w-full text-left">
-                    <img src={src} alt={label} className="max-h-40 w-full rounded border border-border bg-white object-contain" />
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    className="block w-full text-left"
+                >
+                    <img
+                        src={src}
+                        alt={label}
+                        className="max-h-40 w-full rounded border border-border bg-card object-contain"
+                    />
                 </button>
             ) : (
                 <div className="rounded border border-border bg-muted px-3 py-2">
-                    <p className="truncate text-xs font-medium text-foreground">{fileName}</p>
-                    <p className="text-xs text-muted-foreground">This file does not preview as an image.</p>
+                    <p className="truncate text-xs font-medium text-foreground">
+                        {fileName}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                        This file does not preview as an image.
+                    </p>
                 </div>
             )}
-            <a href={src} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                <Download size={13} /> Open file
-            </a>
+            {mockup ? (
+                <button
+                    type="button"
+                    onClick={() => setShow3d(true)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                    <Box size={13} /> View 3D mockup
+                </button>
+            ) : (
+                <a
+                    href={src}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                    <Download size={13} /> Open preview picture
+                </a>
+            )}
             {sections.map((group) => (
                 <div key={group.title} className="space-y-1">
-                    <p className="text-xs font-medium text-foreground">{group.title}</p>
+                    <p className="text-xs font-medium text-foreground">
+                        {group.title}
+                    </p>
                     {group.files.map((file) => (
-                        <a key={`${group.title}-${file.href}`} href={file.href} download target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-700">
+                        <a
+                            key={`${group.title}-${file.href}`}
+                            href={file.href}
+                            download
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                        >
                             <Download size={13} /> {file.label}
                         </a>
                     ))}
                 </div>
             ))}
+            {mockup && (
+                <Dialog open={show3d} onOpenChange={setShow3d}>
+                    <DialogContent className="sm:max-w-3xl">
+                        <DialogHeader>
+                            <DialogTitle>3D mockup</DialogTitle>
+                            <DialogDescription>
+                                {label}. Drag to turn it. Collar and trim are
+                                shown plain white.
+                            </DialogDescription>
+                        </DialogHeader>
+                        {show3d && (
+                            <ShirtViewer
+                                color={mockup.color}
+                                designUrl={src}
+                                modelPath={mockup.modelPath}
+                                layout={mockup.sheet ? 'sheet' : 'full'}
+                                mapSleeves={mockup.sheet}
+                            />
+                        )}
+                    </DialogContent>
+                </Dialog>
+            )}
             {image && (
                 <Dialog open={open} onOpenChange={setOpen}>
                     <DialogContent className="sm:max-w-4xl">
@@ -115,10 +227,23 @@ export default function DesignPreview({
                             <DialogTitle>{label}</DialogTitle>
                             <DialogDescription>{fileName}</DialogDescription>
                         </DialogHeader>
-                        <div ref={frame} className="overflow-hidden rounded border border-border bg-white">
-                            <img src={src} alt={label} className="max-h-[70vh] w-full object-contain" />
+                        <div
+                            ref={frame}
+                            className="overflow-hidden rounded border border-border bg-card"
+                        >
+                            <img
+                                src={src}
+                                alt={label}
+                                className="max-h-[70vh] w-full object-contain"
+                            />
                         </div>
-                        <a href={src} download target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-600">
+                        <a
+                            href={src}
+                            download
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
+                        >
                             <Download size={14} /> Download
                         </a>
                     </DialogContent>

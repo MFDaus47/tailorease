@@ -1,0 +1,14 @@
+{
+	frankenphp
+}
+
+# SERVER_NAME is the public domain (HTTPS and its certificate are automatic).
+# Use "localhost" to try the production stack on one machine.
+{$SERVER_NAME:localhost} {
+	root * /app/public
+	encode zstd gzip
+	request_body {
+		max_size 110MB
+	}
+	php_server
+}

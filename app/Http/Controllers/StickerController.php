@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sticker;
+use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class StickerController extends Controller
 {
@@ -49,10 +51,11 @@ class StickerController extends Controller
             'active' => ['required', 'boolean'],
         ]);
 
-        $svg = trim($data['svg']);
+        // Scripts, handlers, foreignObject and outside references are removed, not just <script>.
+        $svg = SvgSanitizer::inline(trim($data['svg']));
 
-        if (! str_contains(strtolower($svg), '<svg') || str_contains(strtolower($svg), '<script')) {
-            abort(422, 'Sticker must be an SVG without scripts.');
+        if ($svg === null) {
+            throw ValidationException::withMessages(['svg' => 'Sticker must be an SVG.']);
         }
 
         $tags = collect(explode(',', (string) ($data['tags'] ?? '')))

@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Design;
+use App\Models\Order;
 use App\Models\Sticker;
+use App\Support\StoredFile;
+use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -39,11 +42,22 @@ class DesignController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'product_type' => ['required', 'string', 'max:50'],
             'shirt_color' => ['required', 'string', 'max:20'],
-            'elements' => ['required', 'array'],
+            // Sleeve and collar colours when they differ from the body; a part left out wears the body colour.
+            'part_colors' => ['nullable', 'array:sleeves,collar'],
+            'part_colors.*' => ['string', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'elements' => ['required', 'array', 'max:500'],
             'production' => ['nullable', 'array'],
-            'preview' => ['required', 'string'],
-            'print_svg' => ['nullable', 'string', 'max:2000000'],
-            'order_id' => ['nullable', 'string'],
+            'preview' => ['required', 'string', 'max:4400000'],
+            'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
+            'print_svg' => ['nullable', 'string', 'max:12000000'],
+            'order_id' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                // A design can only be tagged to an order its owner placed.
+                $order = is_string($value) && $value !== '' ? Order::query()->find($value) : null;
+
+                if (! $order || (string) $order->customer_id !== (string) $request->user()->id) {
+                    $fail('That order is not yours.');
+                }
+            }],
             'return' => ['nullable', 'string'],
         ]);
 
@@ -52,10 +66,10 @@ class DesignController extends Controller
         $design = null;
 
         if (! empty($data['id'])) {
-            $design = Design::query()->find($data['id']);
+            $design = Design::query()->find((string) $data['id']);
 
-            if ($design && (string) $design->user_id !== $userId && $request->user()->getAttribute('role') !== 'tailor') {
-                abort(403);
+            if ($design) {
+                Gate::authorize('update', $design);
             }
         }
 
@@ -65,10 +79,13 @@ class DesignController extends Controller
             'name' => $data['name'],
             'product_type' => $data['product_type'],
             'shirt_color' => $data['shirt_color'],
-            'elements' => $data['elements'],
+            'part_colors' => $data['part_colors'] ?? null,
+            'elements' => $this->moveImagesToFiles($data['elements'], (string) ($design?->user_id ?: $userId)),
             'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
-            'print_path' => $this->storeSvg($data['print_svg'] ?? null) ?? $design?->print_path,
+            'preview_layout' => ($data['preview_layout'] ?? null) === 'sheet' ? 'sheet' : ($design?->preview_layout ?: 'full'),
+            // A layout that was not sent is dropped, never kept: an old one would print an older design.
+            'print_path' => $this->storeSvg($data['print_svg'] ?? null),
         ];
 
         if ($design) {
@@ -94,9 +111,11 @@ class DesignController extends Controller
             'name' => (string) $design->name,
             'productType' => (string) $design->product_type,
             'shirtColor' => (string) $design->shirt_color,
+            'partColors' => (object) ($design->part_colors ?? []),
             'elements' => $design->elements ?? [],
             'production' => $design->production ?? null,
-            'preview' => (string) $design->preview_path,
+            'preview' => (string) StoredFile::designUrl((string) $design->id, 'preview', $design->preview_path),
+            'previewLayout' => $design->preview_layout === 'sheet' ? 'sheet' : 'full',
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
     }
@@ -113,54 +132,99 @@ class DesignController extends Controller
             return null;
         }
 
-        $owns = (string) $design->user_id === (string) $request->user()->id;
-        $tailor = $request->user()->getAttribute('role') === 'tailor';
-
-        abort_unless($owns || $tailor, 403);
+        Gate::authorize('view', $design);
 
         return $design;
+    }
+
+    /**
+     * A picture placed in the studio arrives as a long data: string. Keeping it inside the design would
+     * grow the record with every picture (MongoDB stops at 16 MB), so each one becomes a private file
+     * and the element keeps only its address. Pictures that already have an address are left alone.
+     *
+     * @param  array<int, mixed>  $elements
+     * @return array<int, mixed>
+     */
+    private function moveImagesToFiles(array $elements, string $ownerId): array
+    {
+        $extensions = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
+        foreach ($elements as $index => $element) {
+            $src = is_array($element) && ($element['type'] ?? null) === 'image' ? ($element['src'] ?? null) : null;
+
+            if (! is_string($src) || ! preg_match('#^data:image/(?:png|jpe?g|webp|gif);base64,#', $src)) {
+                continue;
+            }
+
+            $raw = base64_decode(substr($src, (int) strpos($src, ',') + 1), true);
+            $info = $raw === false ? false : @getimagesizefromstring($raw);
+
+            if ($raw === false || strlen($raw) > 25 * 1024 * 1024 || $info === false || ! isset($extensions[$info['mime']])) {
+                throw ValidationException::withMessages(['elements' => 'A picture in the design is not a PNG, JPEG, WebP or GIF under 25 MB.']);
+            }
+
+            $path = StoredFile::put('designs/images/'.$ownerId, $extensions[$info['mime']], $raw);
+            $elements[$index]['src'] = '/designs/images/'.basename($path);
+        }
+
+        return $elements;
     }
 
     private function storePreview(string $dataUrl): string
     {
         if (! preg_match('#^data:image/(png|jpeg|jpg);base64,#', $dataUrl, $matches)) {
-            abort(422, 'Preview must be a PNG or JPEG.');
+            throw ValidationException::withMessages(['preview' => 'Preview must be a PNG or JPEG.']);
         }
 
         $raw = base64_decode(substr($dataUrl, (int) strpos($dataUrl, ',') + 1), true);
 
         if ($raw === false) {
-            abort(422, 'Preview could not be read.');
+            throw ValidationException::withMessages(['preview' => 'Preview could not be read.']);
         }
 
-        $extension = $matches[1] === 'png' ? 'png' : 'jpg';
-        $path = 'designs/'.Str::uuid().'.'.$extension;
-        Storage::disk('public')->put($path, $raw);
+        if (strlen($raw) > 3 * 1024 * 1024) {
+            throw ValidationException::withMessages(['preview' => 'Preview is larger than 3 MB.']);
+        }
 
-        return Storage::disk('public')->url($path);
+        // It has to be a picture of the kind it says, not just text with an image header on the front.
+        $info = @getimagesizefromstring($raw);
+
+        if ($info === false || ! in_array($info['mime'], ['image/png', 'image/jpeg'], true)) {
+            throw ValidationException::withMessages(['preview' => 'Preview must be a PNG or JPEG.']);
+        }
+
+        return StoredFile::put('designs', $matches[1] === 'png' ? 'png' : 'jpg', $raw);
     }
 
     private function storeSvg(mixed $svg): ?string
     {
-        if (! is_string($svg) || trim($svg) === '' || ! str_contains($svg, '<svg')) {
+        $clean = is_string($svg) ? SvgSanitizer::clean($svg, compact: true) : null;
+
+        if ($clean === null) {
             return null;
         }
 
-        $path = 'designs/'.Str::uuid().'.svg';
-        Storage::disk('public')->put($path, $svg);
-
-        return '/storage/'.$path;
+        return StoredFile::put('designs', 'svg', $clean);
     }
 
     private function safeReturn(mixed $return): string
     {
-        if (! is_string($return) || ! str_starts_with($return, '/') || str_starts_with($return, '//')) {
-            return '/order-form';
+        $fallback = '/order-form';
+
+        if (! is_string($return) || ! str_starts_with($return, '/')) {
+            return $fallback;
         }
 
-        $path = parse_url($return, PHP_URL_PATH) ?: '/order-form';
-        $query = parse_url($return, PHP_URL_QUERY);
-        parse_str(is_string($query) ? $query : '', $params);
+        $path = (string) strtok($return, '?');
+
+        // Plain site paths only. No backslashes, encoded slashes, dots or doubled slashes,
+        // which browsers can read as another host or a way out of the site.
+        if (preg_match('#^/[A-Za-z0-9/_-]*$#', $path) !== 1 || str_contains($path, '//')) {
+            return $fallback;
+        }
+
+        $query = str_contains($return, '?') ? substr($return, strpos($return, '?') + 1) : null;
+        parse_str($query ?? '', $params);
         unset($params['design']);
 
         $rebuilt = $path;

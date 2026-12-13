@@ -2,56 +2,92 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Order;
+use App\Rules\IsUploadKind;
+use App\Support\OrderNumbers;
+use App\Support\Shop;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class StoreOrderRequest extends FormRequest
 {
+    /**
+     * Checked before anything is validated, so a tailor gets a 403 and not a list of errors.
+     * Placing an order is for customers. Changing one is for the customer who placed it.
+     */
     public function authorize(): bool
     {
+        $order = $this->route('order');
+
+        if ($order instanceof Order) {
+            Gate::authorize('update', $order);
+        } else {
+            Gate::authorize('create', Order::class);
+        }
+
         return true;
     }
 
+    /**
+     * The form posts multipart data, so quantities arrive as strings. Convert the ones that
+     * are clearly whole numbers; anything else stays as sent and fails pricing.
+     */
+    /**
+     * The tailor has to be able to reach the customer, so an order needs a phone on the profile.
+     *
+     * @return array<int, callable>
+     */
+    public function after(): array
+    {
+        return [function ($validator): void {
+            if (! filled($this->user()?->phone)) {
+                $validator->errors()->add('phone', 'Add your phone number to your profile so the shop can reach you about this order.');
+            }
+        }];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge(OrderNumbers::coerceInput($this->only(['items'])));
+    }
+
+    /**
+     * Customers choose products, sizes and quantities. Prices, totals and the deposit are
+     * worked out by OrderPricing from the catalog, so none of them are accepted here.
+     *
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         return [
-            // Top-level summary fields (derived from items for backward compat)
-            'product_id' => 'nullable|string',
-            'product_name' => 'required|string|max:255',
             'order_name' => 'nullable|string|max:80',
-            'sizes' => 'required|array|min:1',
-            'total_quantity' => 'required|integer|min:1',
-            'total' => 'required|numeric|min:0',
-            'deposit' => 'required|numeric|min:0',
-            'remaining_balance' => 'nullable|numeric|min:0',
-            'due_date' => 'required|date|after:today',
-            'notes' => 'nullable|string',
-            'has_design' => 'boolean',
+            'fulfilment' => ['nullable', 'in:pickup,delivery'],
+            'delivery_address' => ['nullable', 'required_if:fulfilment,delivery', 'string', 'max:500'],
+            'due_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.Shop::today()->addDays((int) config('tailorease.min_lead_days'))->toDateString(), 'before_or_equal:'.Shop::today()->addDays((int) config('tailorease.max_lead_days'))->toDateString()],
+            'notes' => 'nullable|string|max:2000',
             'design_id' => 'nullable|string',
-            'design_file' => 'nullable|file|max:307200',
-            'design_source' => 'nullable|file|max:307200',
-            'design_print' => 'nullable|file|max:307200',
-            'design_front' => 'nullable|file|max:307200',
-            'design_back' => 'nullable|file|max:307200',
-            'design_vector' => 'nullable|file|max:307200',
-            'design_file_path' => 'nullable|string',
+            // Files are judged by their bytes, never by name or the type the browser claims.
+            // Pictures and pieces up to 15 MB, the print layout and panels up to 5 MB, the shop file up to 50 MB.
+            'design_file' => ['nullable', 'file', 'max:15360', new IsUploadKind(['png', 'jpg', 'webp'])],
+            'design_source' => ['nullable', 'file', 'max:15360', new IsUploadKind(['png', 'jpg', 'webp'])],
+            'design_print' => ['nullable', 'file', 'max:5120', new IsUploadKind(['svg'])],
+            'design_front' => ['nullable', 'file', 'max:15360', new IsUploadKind(['png', 'jpg', 'webp'])],
+            'design_back' => ['nullable', 'file', 'max:15360', new IsUploadKind(['png', 'jpg', 'webp'])],
+            'design_vector' => ['nullable', 'file', 'max:51200', new IsUploadKind(['pdf', 'eps', 'svg'])],
             'design_edit' => 'nullable|string|max:200000',
             'design_doc' => 'nullable|string|max:200000',
             'design_panel_labels' => 'nullable|string|max:20000',
             'design_panels' => 'nullable|array',
-            'design_panels.*' => 'file|max:307200',
+            'design_panels.*' => ['file', 'max:5120', new IsUploadKind(['svg', 'png'])],
             'design_model_path' => ['nullable', 'string', 'regex:/^\/models\/[A-Za-z0-9_.-]+\.glb$/'],
             'sheet_removed' => 'nullable|boolean',
             'clear_sheet' => 'nullable|boolean',
             'vector_removed' => 'nullable|boolean',
 
-            // Multi-product items array
-            'items' => 'nullable|array',
-            'items.*.product_id' => 'nullable|string',
-            'items.*.product_name' => 'required_with:items|string|max:255',
-            'items.*.sizes' => 'required_with:items|array|min:1',
-            'items.*.total_quantity' => 'required_with:items|integer|min:1',
-            'items.*.base_price' => 'required_with:items|numeric|min:0',
-            'items.*.subtotal' => 'required_with:items|numeric|min:0',
+            // What is being ordered. Sizes and quantities are checked by OrderPricing.
+            'items' => 'required|array|min:1|max:20',
+            'items.*.product_id' => 'required|string',
+            'items.*.sizes' => 'required|array|min:1',
         ];
     }
 }

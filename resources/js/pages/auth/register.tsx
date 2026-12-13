@@ -3,6 +3,7 @@ import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -59,6 +60,35 @@ export default function Register({ passwordRules }: Props) {
                             </div>
 
                             <div className="grid gap-2">
+                                <Label htmlFor="phone">Phone number</Label>
+                                <Input
+                                    id="phone"
+                                    type="tel"
+                                    required
+                                    tabIndex={2}
+                                    autoComplete="tel"
+                                    name="phone"
+                                    placeholder="012-345 6789"
+                                />
+                                <InputError message={errors.phone} />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="organisation">
+                                    Organisation (optional)
+                                </Label>
+                                <Input
+                                    id="organisation"
+                                    type="text"
+                                    tabIndex={2}
+                                    autoComplete="organization"
+                                    name="organisation"
+                                    placeholder="Club, school or company"
+                                />
+                                <InputError message={errors.organisation} />
+                            </div>
+
+                            <div className="grid gap-2">
                                 <Label htmlFor="password">Password</Label>
                                 <PasswordInput
                                     id="password"
@@ -88,6 +118,34 @@ export default function Register({ passwordRules }: Props) {
                                 <InputError
                                     message={errors.password_confirmation}
                                 />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <div className="flex items-start gap-3">
+                                    <Checkbox
+                                        id="consent"
+                                        name="consent"
+                                        value="1"
+                                        required
+                                        tabIndex={5}
+                                    />
+                                    <Label
+                                        htmlFor="consent"
+                                        className="leading-snug font-normal"
+                                    >
+                                        I have read the{' '}
+                                        <a
+                                            href="/privacy"
+                                            target="_blank"
+                                            className="underline"
+                                        >
+                                            privacy notice
+                                        </a>{' '}
+                                        and agree to my details being used to
+                                        handle my orders.
+                                    </Label>
+                                </div>
+                                <InputError message={errors.consent} />
                             </div>
 
                             <Button

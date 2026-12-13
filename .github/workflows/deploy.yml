@@ -1,0 +1,51 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits instead of cancelling a half-done build.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DEPLOY_HOST: 72.60.208.141
+      DEPLOY_PATH: /srv/apps/mfdaus
+      SITE_URL: https://tailorease.mfdaus.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          printf 'Host deploy\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  StrictHostKeyChecking yes\n' \
+            "$DEPLOY_HOST" "${{ secrets.DEPLOY_USER }}" > ~/.ssh/config
+
+      # Tracked files only, so .env.production and the Docker volumes on the server are never touched.
+      - name: Upload code
+        run: git archive --format=tar HEAD | ssh deploy "mkdir -p '$DEPLOY_PATH' && tar -xf - -C '$DEPLOY_PATH'"
+
+      - name: Build and restart
+        run: |
+          ssh deploy "cd '$DEPLOY_PATH' && docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build --remove-orphans && docker image prune -f"
+
+      - name: Check the site is up
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS "$SITE_URL/up" && exit 0
+            sleep 10
+          done
+          echo "::error::$SITE_URL/up did not answer 200 within 5 minutes"
+          exit 1

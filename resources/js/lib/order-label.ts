@@ -1,10 +1,16 @@
-export function orderNumber(order: { number?: string | null; id: string }): string {
+export function orderNumber(order: {
+    number?: string | null;
+    id: string;
+}): string {
     const number = order.number?.trim();
 
     return number || order.id;
 }
 
-export function orderTitle(order: { name?: string | null; product?: string | null }): string {
+export function orderTitle(order: {
+    name?: string | null;
+    product?: string | null;
+}): string {
     return order.name?.trim() || order.product?.trim() || 'Order';
 }
 
@@ -46,7 +52,10 @@ export function isImagePreview(path?: string | null): boolean {
 
     const clean = path.split('?')[0]?.split('#')[0]?.toLowerCase() ?? '';
 
-    return /\.(png|jpe?g|gif|webp|svg)$/.test(clean);
+    // Files kept privately are served from /files/preview or /files/raster, with no extension.
+    return /(\.(png|jpe?g|gif|webp|svg)|\/files\/(preview|raster))$/.test(
+        clean,
+    );
 }
 
 export function fileNameFromPath(path?: string | null): string {

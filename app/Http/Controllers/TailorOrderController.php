@@ -3,16 +3,32 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Payment;
+use App\Support\Money;
 use App\Support\Notifier;
+use App\Support\OrderCsv;
+use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderStatus;
+use App\Support\PaymentFormatter;
+use App\Support\Shop;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
+use MongoDB\Laravel\Connection;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TailorOrderController extends Controller
 {
-    public function incoming(Request $request)
+    public function incoming(Request $request): InertiaResponse
     {
         $orders = Order::with('customer')
             ->where('status', 'pending')
@@ -26,33 +42,70 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function dashboard(Request $request)
+    /**
+     * @param  Builder<Order>  $orders
+     * @return array<int, array<string, mixed>>
+     */
+    private function present(Builder $orders): array
     {
-        $orders = Order::with('customer')
-            ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forTailor($order))
-            ->all();
+        return $orders->get()->map(fn (Order $order) => OrderFormatter::forTailor($order))->values()->all();
+    }
+
+    /** The counter's day: what needs a decision, what is late, what is due, who owes. Each list is bounded. */
+    public function dashboard(Request $request): InertiaResponse
+    {
+        $today = Shop::today()->toDateString();
+        $day = fn (string $ymd) => Carbon::createFromFormat('Y-m-d', $ymd, 'UTC')->startOfDay();
+        // A new order is listed once, under "needs your decision", not again as late.
+        $active = fn () => Order::with('customer')->whereNotIn('status', [...OrderStatus::FINISHED, 'pending']);
+
+        $payments = Payment::query()->awaitingTailor()->orderBy('created_at')->limit(10)->get();
+        $paymentOrders = Order::with('customer')->whereIn('_id', $payments->pluck('order_id')->all())->get()->keyBy(fn (Order $order) => (string) $order->id);
 
         return Inertia::render('TailorDashboard', [
-            'orders' => $orders,
+            'decide' => $this->present(Order::with('customer')->where('status', 'pending')->orderBy('created_at')->limit(20)),
+            'payments' => $payments
+                ->filter(fn (Payment $payment) => $paymentOrders->has((string) $payment->order_id))
+                ->map(fn (Payment $payment) => [
+                    ...PaymentFormatter::present($payment),
+                    'orderId' => (string) $payment->order_id,
+                    'orderNumber' => (string) $paymentOrders[(string) $payment->order_id]->number,
+                    'customer' => $paymentOrders[(string) $payment->order_id]->customer?->name ?? 'Unknown Customer',
+                ])
+                ->values()
+                ->all(),
+            'paymentsTotal' => Payment::query()->awaitingTailor()->count(),
+            'overdue' => $this->present($active()->where('due_date', '<', $day($today))->orderBy('due_date')->limit(30)),
+            'dueSoon' => $this->present($active()->where('due_date', '>=', $day($today))->where('due_date', '<=', $day(Carbon::parse($today)->addDays(7)->toDateString()))->orderBy('due_date')->limit(30)),
+            'owed' => collect($this->present(Order::with('customer')->where('status', 'ready')->orderBy('due_date')->limit(30)))
+                ->filter(fn (array $order) => $order['owed'] > 0)
+                ->values()
+                ->all(),
+            // Cancelled orders where the shop said "refund" and has not sent the money yet.
+            'refunds' => Order::with('customer')->where('status', 'cancelled')->where('refund_due_sen', '>', 0)->whereNull('refunded_at')
+                ->orderBy('updated_at')->limit(30)->get()
+                ->map(fn (Order $order) => ['refundDue' => Money::toRm((int) $order->refund_due_sen), ...OrderFormatter::forTailor($order)])
+                ->values()->all(),
+            'stats' => $this->dashboardStats(),
         ]);
     }
 
-    public function allOrders(Request $request)
+    public function allOrders(Request $request): InertiaResponse
     {
-        $orders = Order::with('customer')
+        $filters = OrderFilters::fromRequest($request);
+        $orders = $filters->apply(Order::with('customer'))
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Order $order) => OrderFormatter::forTailor($order))
-            ->all();
+            ->paginate(OrderFilters::PER_PAGE)
+            ->withQueryString();
 
         return Inertia::render('AllOrders', [
-            'orders' => $orders,
+            'orders' => $orders->getCollection()->map(fn (Order $order) => OrderFormatter::forTailor($order))->values()->all(),
+            'pagination' => OrderFilters::pageInfo($orders),
+            'filters' => $filters->toArray(),
         ]);
     }
 
-    public function kanban()
+    public function kanban(): InertiaResponse
     {
         $orders = Order::with('customer')
             ->whereIn('status', ['accepted', 'deposit_paid', 'in_production', 'quality_check', 'ready'])
@@ -66,128 +119,192 @@ class TailorOrderController extends Controller
         ]);
     }
 
-    public function updateStatus(Request $request, Order $order)
+    public function updateStatus(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('advance', $order);
+
         $data = $request->validate([
             'status' => ['required', 'string'],
+            'override_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
         $next = $data['status'];
 
         if (! OrderStatus::canAdvance((string) $order->status, $next)) {
-            abort(422, 'That status change is not allowed.');
+            return $this->refuse('That status change is not allowed.');
         }
 
-        $order->update(['status' => $next]);
+        if ((string) $order->status === 'pending') {
+            return $this->refuse('Use Accept or Reject for a new order.');
+        }
+
+        // The deposit moves the order when its payment is verified, never by hand.
+        if ($next === 'deposit_paid') {
+            return $this->refuse('Verify the deposit payment to mark the deposit paid.');
+        }
+
+        $note = null;
+
+        if ($next === 'completed') {
+            $note = $this->completionNote($order, trim((string) ($data['override_reason'] ?? '')));
+        }
+
+        $order->transitionTo($next, $request->user(), $note);
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order status updated.');
     }
 
-    public function export(Request $request)
+    public function export(Request $request): StreamedResponse
     {
-        $orders = Order::with('customer')
-            ->orderByDesc('created_at')
-            ->get();
+        $filters = OrderFilters::fromRequest($request);
 
-        $csv = fopen('php://temp', 'r+');
-
-        fputcsv($csv, ['Order ID', 'Customer', 'Email', 'Product', 'Size', 'Quantity', 'Total', 'Deposit', 'Remaining', 'Order Date', 'Due Date', 'Status', 'Notes']);
-
-        foreach ($orders as $order) {
-            $customer = $order->customer;
-            $nameParts = collect(explode(' ', trim((string) ($customer?->name ?? ''))))->filter()->values();
-
-            $avatar = '??';
-
-            if ($nameParts->count() === 1) {
-                $avatar = strtoupper(substr($nameParts->first(), 0, 2));
-            } elseif ($nameParts->count() > 1) {
-                $avatar = strtoupper(substr($nameParts->get(0), 0, 1).substr($nameParts->get(1), 0, 1));
-            }
-
-            $sizes = $order->sizes;
-
-            if (is_array($sizes) && count($sizes) > 0) {
-                if (array_is_list($sizes)) {
-                    $sizeLabel = implode(', ', array_filter($sizes));
-                } else {
-                    $sizeLabel = implode(', ', array_map(
-                        fn ($size, $quantity) => ((int) $quantity > 1) ? "{$size} x{$quantity}" : (string) $size,
-                        array_keys(array_filter($sizes, fn ($quantity) => (int) $quantity > 0)),
-                        array_values(array_filter($sizes, fn ($quantity) => (int) $quantity > 0))
-                    ));
-                }
-            } else {
-                $sizeLabel = 'N/A';
-            }
-
-            fputcsv($csv, [
-                (string) ($order->number ?: $order->id),
-                $customer?->name ?? 'Unknown Customer',
-                $customer?->email ?? '',
-                (string) $order->product_name,
-                $sizeLabel,
-                (int) $order->total_quantity,
-                number_format((float) $order->total, 2, '.', ''),
-                number_format((float) $order->deposit, 2, '.', ''),
-                number_format((float) $order->remaining_balance, 2, '.', ''),
-                $order->created_at?->format('M d, Y') ?? '',
-                $order->due_date?->format('Y-m-d') ?? '',
-                (string) $order->status,
-                (string) ($order->notes ?? ''),
-            ]);
-        }
-
-        rewind($csv);
-        $output = stream_get_contents($csv);
-        fclose($csv);
-
-        return Response::make($output, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="all-orders-'.now()->format('Y-m-d').'.csv"',
-        ]);
+        return Response::streamDownload(function () use ($filters) {
+            $out = fopen('php://output', 'w') ?: throw new \RuntimeException('Could not open the export stream.');
+            OrderCsv::write($out, $filters->apply(Order::query()));
+            fclose($out);
+        }, 'all-orders-'.Shop::today()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function accept(Request $request, Order $order)
+    /**
+     * @param  \Traversable<int, mixed>  $cursor
+     * @return list<array<string, mixed>>
+     */
+    private function rows(\Traversable $cursor): array
     {
-        $order = Order::with('customer')->findOrFail($order->id);
+        return array_map(
+            fn (mixed $row) => $row instanceof \ArrayObject ? $row->getArrayCopy() : (array) $row,
+            iterator_to_array($cursor, false),
+        );
+    }
+
+    /**
+     * Counts and revenue worked out by the database, so the dashboard does not load every order.
+     *
+     * @return array<string, mixed>
+     */
+    private function dashboardStats(): array
+    {
+        /** @var Connection $connection */
+        $connection = DB::connection('mongodb');
+        $orders = $connection->getCollection('orders');
+        // Inside a transaction (as in the tests) a read has to join its session to see the rows.
+        $options = ['session' => $connection->getSession()];
+
+        $byStatus = collect($this->rows($orders->aggregate([
+            ['$group' => ['_id' => '$status', 'count' => ['$sum' => 1], 'sen' => ['$sum' => '$total_sen']]],
+        ], $options)))->map(fn ($row) => ['_id' => $row['_id'], 'count' => (int) $row['count'], 'sen' => (int) $row['sen']]);
+
+        $counted = $byStatus->reject(fn ($row) => in_array($row['_id'], ['rejected', 'cancelled'], true));
+
+        $months = collect($this->rows($orders->aggregate([
+            ['$match' => ['status' => ['$nin' => ['rejected', 'cancelled']]]],
+            ['$group' => [
+                '_id' => ['$dateToString' => ['format' => '%Y-%m', 'date' => '$created_at', 'timezone' => Shop::timezone()]],
+                'sen' => ['$sum' => '$total_sen'],
+            ]],
+            ['$sort' => ['_id' => 1]],
+        ], $options)))
+            ->map(fn ($row) => [
+                'key' => (string) $row['_id'],
+                'label' => Carbon::createFromFormat('!Y-m', (string) $row['_id'])->format('M'),
+                'revenue' => Money::toRm((int) $row['sen']),
+            ])
+            ->take(-6)
+            ->values()
+            ->all();
+
+        return [
+            'total' => (int) $byStatus->sum('count'),
+            'revenue' => Money::toRm((int) $counted->sum('sen')),
+            'statusCounts' => $byStatus->mapWithKeys(fn ($row) => [(string) $row['_id'] => (int) $row['count']])->all(),
+            'months' => $months,
+        ];
+    }
+
+    public function accept(Request $request, Order $order): RedirectResponse
+    {
+        Gate::authorize('decide', $order);
+
+        $order = Order::with('customer')->findOrFail((string) $order->id);
+
+        // A delivery fee can only be set now, and only on an order that is being delivered.
+        $data = $request->validate([
+            'delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:1000', Rule::prohibitedIf($order->fulfilment !== 'delivery')],
+        ]);
 
         if ($order->status !== 'pending') {
-            abort(409, 'Only pending orders can be accepted.');
+            return $this->refuse('This order has already been decided.');
         }
 
-        $order->update([
-            'status' => 'accepted',
-        ]);
+        $fee = filled($data['delivery_fee'] ?? null) ? Money::toSen($data['delivery_fee']) : 0;
+        $extra = $fee > 0 ? [
+            'delivery_fee_sen' => $fee,
+            'total_sen' => (int) $order->total_sen + $fee,
+            'remaining_balance_sen' => (int) $order->remaining_balance_sen + $fee,
+        ] : [];
+
+        $order->transitionTo('accepted', $request->user(), $fee > 0 ? 'Delivery fee '.Money::format($fee).' added' : null, $extra);
         $this->notifyStatus($order);
 
         return back()->with('success', 'Order accepted.');
     }
 
-    public function reject(Request $request, Order $order)
+    public function reject(Request $request, Order $order): RedirectResponse
     {
+        Gate::authorize('decide', $order);
+
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $order = Order::with('customer')->findOrFail($order->id);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($order->status !== 'pending') {
-            abort(409, 'Only pending orders can be rejected.');
+            return $this->refuse('This order has already been decided.');
         }
 
         $reason = trim($data['reason'].(filled($data['notes'] ?? null) ? ' — '.$data['notes'] : ''));
 
-        $order->update([
-            'status' => 'rejected',
-            'notes' => trim(($order->notes ?: '')."\n\nRejected: ".$reason),
-        ]);
+        $order->transitionTo('rejected', $request->user(), $reason, ['rejection_reason' => $reason]);
         $this->notifyStatus($order, $reason);
 
         return back()->with('success', 'Order rejected.');
+    }
+
+    /**
+     * An order is completed once verified payments cover its total. Short of that, a tailor
+     * must give a reason, and the reason goes into the order's history.
+     */
+    private function completionNote(Order $order, string $overrideReason): ?string
+    {
+        $paid = (int) Payment::query()
+            ->where('order_id', (string) $order->id)
+            ->where('status', Payment::VERIFIED)
+            ->sum('amount_sen');
+        $total = (int) $order->total_sen;
+
+        if ($paid >= $total) {
+            return null;
+        }
+
+        if ($overrideReason === '') {
+            throw ValidationException::withMessages([
+                'override_reason' => 'Verified payments are '.Money::format($paid).' of '.Money::format($total).'. Verify the balance, or give a reason to complete without it.',
+            ]);
+        }
+
+        return 'Completed without full verified payment ('.Money::format($paid).' of '.Money::format($total).'): '.$overrideReason;
+    }
+
+    /** A rule the tailor ran into: say so on the page they are on, not on an error page. */
+    private function refuse(string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return back();
     }
 
     private function notifyStatus(Order $order, ?string $reason = null): void
@@ -200,10 +317,12 @@ class TailorOrderController extends Controller
 
         Notifier::to(
             (string) $order->customer_id,
-            $order->status === 'rejected' ? 'order' : 'order',
+            'order',
             'Order '.$status,
             $body,
             (string) $order->id,
+            // Accepted, rejected, ready and completed are worth an email; the production steps in between are not.
+            mail: in_array((string) $order->status, ['accepted', 'rejected', 'ready', 'completed'], true),
         );
     }
 }

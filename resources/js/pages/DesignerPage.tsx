@@ -1,555 +1,1134 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useCallback, useState, useRef } from "react";
-import DesignCanvas from "../components/designer/DesignCanvas";
-import LeftSidebar from "../components/designer/LeftSidebar";
-import RightSidebar from "../components/designer/RightSidebar";
-import Topbar from "../components/designer/Topbar";
-import ZoomToolbar from "../components/designer/ZoomToolbar";
-import Studio3DLiveView from "../components/designer/Studio3DLiveView";
-import StudioShowcaseModal from "../components/designer/StudioShowcaseModal";
-import StudioRulers from "../components/designer/StudioRulers";
-import MultiSidePreviewDock from "../components/designer/MultiSidePreviewDock";
-import PreflightInspectorModal from "../components/designer/PreflightInspectorModal";
-import KeyboardShortcutsPanel from "../components/designer/KeyboardShortcutsPanel";
-import { useDesigner, type StickerRecord } from "../hooks/use-designer";
-import { loadGarmentTemplate, modelForProduct } from "../lib/garment-template";
-import { designFromElements } from "../lib/production-doc";
-import { buildElementLayoutSvg } from "../lib/production-export";
-import type { DesignElement, ProductType } from "../types/designer";
-import type { LibrarySticker } from "../components/designer/AssetLibrary";
-import "../../css/designer.css";
+import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+    useEffect,
+    useCallback,
+    useLayoutEffect,
+    useMemo,
+    useState,
+    useRef,
+} from 'react';
+import type { LibrarySticker } from '../components/designer/AssetLibrary';
+import ChoiceTray from '../components/designer/ChoiceTray';
+import DesignCanvas from '../components/designer/DesignCanvas';
+import KeyboardShortcutsPanel from '../components/designer/KeyboardShortcutsPanel';
+import LayerSheet from '../components/designer/LayerSheet';
+import PartList from '../components/designer/PartList';
+import PreflightInspectorModal, {
+    inspect,
+} from '../components/designer/PreflightInspectorModal';
+import RightSidebar from '../components/designer/RightSidebar';
+import Studio3DLiveView from '../components/designer/Studio3DLiveView';
+import StudioShowcaseModal from '../components/designer/StudioShowcaseModal';
+import Topbar from '../components/designer/Topbar';
+import type { PrintCheck } from '../components/designer/Topbar';
+import { useDesigner } from '../hooks/use-designer';
+import type { StickerRecord } from '../hooks/use-designer';
+import { composeDesignerPreview } from '../lib/designer-atlas';
+import { ensureFonts, textFamilies } from '../lib/designer-fonts';
+import {
+    loadGarmentTemplate,
+    modelForProduct,
+    productTypeForModel,
+} from '../lib/garment-template';
+import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
+import { pieceIdOf } from '../lib/panel-space';
+import { panelColor } from '../lib/part-colors';
+import type { PartColors } from '../lib/part-colors';
+import { zonesFor } from '../lib/placement-zones';
+import {
+    designFromElements,
+    elementOnPanel,
+    PANEL_VIEWS,
+} from '../lib/production-doc';
+import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
+import { partsFor } from '../lib/studio-parts';
+import type { StudioPart } from '../lib/studio-parts';
+import type { Look } from '../lib/studio-templates';
+import type { DesignElement, ProductType } from '../types/designer';
+import '../../css/designer.css';
 
 interface DesignerPageProps {
-  /**
-   * Called when the user saves the design.
-   * Receives the flat JPEG/PNG data-URL to pass as `designUrl` to ShirtViewer.
-   */
-  onSave?: (dataUrl: string) => void;
+    /**
+     * Called when the user saves the design.
+     * Receives the flat JPEG/PNG data-URL to pass as `designUrl` to ShirtViewer.
+     */
+    onSave?: (dataUrl: string) => void;
 }
 
 type SavedDesign = {
-  id: string;
-  name: string;
-  productType: ProductType;
-  shirtColor: string;
-  elements: DesignElement[];
-  preview: string;
-  orderId: string | null;
+    id: string;
+    name: string;
+    productType: ProductType;
+    shirtColor: string;
+    partColors?: PartColors | null;
+    elements: DesignElement[];
+    preview: string;
+    orderId: string | null;
 };
 
 export default function DesignerPage({ onSave }: DesignerPageProps) {
-  const { url, props } = usePage<{
-    stickers?: LibrarySticker[];
-    design?: SavedDesign | null;
-    returnTo?: string;
-  }>();
-  const stickers = props.stickers ?? [];
-  const savedDesign = props.design ?? null;
+    const { url, props } = usePage<{
+        stickers?: LibrarySticker[];
+        design?: SavedDesign | null;
+        returnTo?: string;
+    }>();
+    const stickers = props.stickers ?? [];
+    const savedDesign = props.design ?? null;
 
-  const searchParams = new URLSearchParams(
-    url.includes("?") ? url.split("?")[1] : ""
-  );
+    const searchParams = useMemo(
+        () => new URLSearchParams(url.includes('?') ? url.split('?')[1] : ''),
+        [url],
+    );
 
-  const campaignId = searchParams.get("id");
-  const campaignName = searchParams.get("campaign") ?? "Your Campaign";
-  // Only accept GLBs served from /models/ so the query string can't point the viewer elsewhere.
-  const requestedModel = searchParams.get("model");
-  const modelPath = requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel) ? requestedModel : null;
-  const raster = searchParams.get("raster");
-  const rasterPlaced = useRef(false);
+    // `campaign` is what links made before the rename carry; it is read only as a fallback.
+    const designName =
+        searchParams.get('name') ??
+        searchParams.get('campaign') ??
+        'Untitled design';
+    // Only accept GLBs served from /models/ so the query string can't point the viewer elsewhere.
+    const requestedModel = searchParams.get('model');
+    const modelPath =
+        requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel)
+            ? requestedModel
+            : null;
+    const raster = searchParams.get('raster');
+    const rasterPlaced = useRef(false);
 
-  const storageKey = campaignId
-    ? `tailorease_design_url_${campaignId}`
-    : "tailorease_design_url";
+    const [isSaving, setIsSaving] = useState(false);
+    const [toast, setToast] = useState<{
+        message: string;
+        type: 'success' | 'error' | 'info';
+    } | null>(null);
+    const [showShortcutsModal, setShowShortcutsModal] = useState(false);
+    const [showShowcaseModal, setShowShowcaseModal] = useState(false);
+    const [showPreflightModal, setShowPreflightModal] = useState(false);
 
-  const [isSaving, setIsSaving] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
-  const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-  const [showShowcaseModal, setShowShowcaseModal] = useState(false);
-  const [showPreflightModal, setShowPreflightModal] = useState(false);
+    // Fine-tune opens the full properties panel beside the stage.
+    const [fineTune, setFineTune] = useState(false);
+    const [partId, setPartId] = useState<string>('style');
+    const [hintSeen, setHintSeen] = useState(
+        () =>
+            typeof window === 'undefined' ||
+            window.localStorage.getItem('studio-hint') === '1',
+    );
+    const [check, setCheck] = useState<PrintCheck>(null);
+    const [collarUrl, setCollarUrl] = useState<string | null>(null);
+    const [template, setTemplate] = useState<GarmentTemplate | null>(null);
+    const previewToken = useRef(0);
+    const panelRef = useRef<Panel | null>(null);
+    const templateRef = useRef<GarmentTemplate | null>(null);
+    const [hoverZone, setHoverZone] = useState<string | null>(null);
 
-  // Collapsible Sidebars State for extra workspace room
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
-  const [rightCollapsed, setRightCollapsed] = useState(false);
+    const {
+        state,
+        stageRef,
+        selectedElement,
+        addText,
+        addTeamKit,
+        addShape,
+        addSticker,
+        addImage,
+        addLine,
+        updateElement,
+        updateElementLive,
+        deleteElement,
+        selectElement,
+        renameElement,
+        setViewMode,
+        setPartColor,
+        applyLook,
+        setActiveView,
+        bringForward,
+        sendBackward,
+        bringToFront,
+        sendToBack,
+        duplicateElement,
+        flipHorizontal,
+        flipVertical,
+        toggleLock,
+        toggleVisibility,
+        alignElement,
+        nudgeElement,
+        selectAll,
+        cycleSelection,
+        copyToPanel,
+        copySelected,
+        pasteClipboard,
+        placeInZone,
+        setZoom,
+        zoomIn,
+        zoomOut,
+        fitToCanvas,
+        toggleGrid,
+        updateLive3dTexture,
+        migrateElements,
+        undo,
+        redo,
+        canUndo,
+        canRedo,
+    } = useDesigner(
+        stickers as StickerRecord[],
+        savedDesign ??
+            (modelPath
+                ? { productType: productTypeForModel(modelPath) }
+                : null),
+        panelRef,
+        templateRef,
+    );
 
-  const {
-    state,
-    stageRef,
-    selectedElement,
-    addText,
-    addShape,
-    addSticker,
-    addImage,
-    addLine,
-    loadFullTemplate,
-    updateElement,
-    updateElementLive,
-    deleteElement,
-    selectElement,
-    renameElement,
-    setViewMode,
-    setProductType,
-    setShirtColor,
-    setActiveView,
-    bringForward,
-    sendBackward,
-    bringToFront,
-    sendToBack,
-    duplicateElement,
-    flipHorizontal,
-    flipVertical,
-    toggleLock,
-    toggleVisibility,
-    alignElement,
-    nudgeElement,
-    selectAll,
-    setZoom,
-    zoomIn,
-    zoomOut,
-    fitToCanvas,
-    toggleGrid,
-    toggleSnap,
-    updateLive3dTexture,
-    undo,
-    redo,
-    exportToDataURL,
-    canUndo,
-    canRedo,
-  } = useDesigner(stickers as StickerRecord[], savedDesign);
+    // ── Toast helper ─────────────────────────────────────────────────────────
+    const showToast = useCallback(
+        (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+            setToast({ message: msg, type });
+            setTimeout(() => setToast(null), 3000);
+        },
+        [],
+    );
 
-  // ── Toast helper ─────────────────────────────────────────────────────────
-  const showToast = useCallback((msg: string, type: "success" | "error" | "info" = "info") => {
-    setToast({ message: msg, type });
-    setTimeout(() => setToast(null), 3000);
-  }, []);
+    const garmentModel = modelForProduct(state.productType, modelPath);
+    const activePanel =
+        template?.panels.find((item) => item.id === state.activeView) ?? null;
+    useLayoutEffect(() => {
+        panelRef.current = activePanel;
+        templateRef.current = template;
+    }, [activePanel, template]);
 
-  useEffect(() => {
-    if (!raster || rasterPlaced.current) {
-      return;
-    }
-
-    if (!raster.startsWith("/storage/") && !raster.startsWith("/templates/")) {
-      return;
-    }
-
-    rasterPlaced.current = true;
-    addImage(raster, "Uploaded artwork");
-  }, [addImage, raster]);
-
-  // Sync 2D Canvas stage output to 3D texture buffer
-  const sync3dTexture = useCallback(() => {
-    const dataUrl = exportToDataURL("image/png");
-    if (dataUrl) {
-      updateLive3dTexture(dataUrl);
-    }
-  }, [exportToDataURL, updateLive3dTexture]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      sync3dTexture();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [state.elements, state.shirtColor, state.activeView, sync3dTexture]);
-
-  // ── Template loader ──────────────────────────────────────────────────────
-  const handleLoadTemplate = useCallback(
-    (templateType: string) => {
-      loadFullTemplate(templateType);
-      showToast(`Loaded ${templateType.toUpperCase()} Pro Template!`, "success");
-    },
-    [loadFullTemplate, showToast]
-  );
-
-  // ── Keyboard shortcuts ───────────────────────────────────────────────────
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const isInput = ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
+    // Artwork sent from the order form is centred on the piece, so it waits until the pattern has loaded.
+    useEffect(() => {
+        if (!raster || rasterPlaced.current || !activePanel) {
+            return;
         }
-      }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        redo();
-      }
+        if (
+            !raster.startsWith('/storage/') &&
+            !raster.startsWith('/designs/previews/') &&
+            !raster.startsWith('/templates/')
+        ) {
+            return;
+        }
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "g") {
-        e.preventDefault();
-        toggleGrid();
-      }
+        rasterPlaced.current = true;
+        addImage(raster, 'Uploaded artwork');
+    }, [addImage, raster, activePanel]);
+    const patternViews = template
+        ? template.panels.map((item) => ({ id: item.id, label: item.label }))
+        : PANEL_VIEWS;
+    const activeZones = useMemo(
+        () => (activePanel ? zonesFor(activePanel) : []),
+        [activePanel],
+    );
 
-      if ((e.metaKey || e.ctrlKey) && e.key === "0") {
-        e.preventDefault();
-        fitToCanvas();
-      }
+    // Layers from every piece share one list, so picking one jumps to the piece it belongs to.
+    const handleSelectLayer = (id: string | null) => {
+        if (id) {
+            const element = state.elements.find((item) => item.id === id);
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a" && !isInput) {
-        e.preventDefault();
-        selectAll();
-      }
+            if (element && !elementOnPanel(element, state.activeView)) {
+                const piece = pieceIdOf(element);
+                setActiveView(piece);
+                setPartId(
+                    piece === 'front' || piece === 'back'
+                        ? piece
+                        : 'sleeve-art',
+                );
+                setViewMode('2d');
+            }
+        }
 
-      if (!isInput && (e.key === "Delete" || e.key === "Backspace") && state.selectedId) {
-        e.preventDefault();
-        deleteElement(state.selectedId);
-      }
-
-      if (!isInput && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && state.selectedId) {
-        e.preventDefault();
-        duplicateElement(state.selectedId);
-      }
-
-      if (!isInput && e.shiftKey && e.key.toUpperCase() === "H" && state.selectedId) {
-        e.preventDefault();
-        flipHorizontal(state.selectedId);
-      }
-
-      if (!isInput && e.shiftKey && e.key.toUpperCase() === "V" && state.selectedId) {
-        e.preventDefault();
-        flipVertical(state.selectedId);
-      }
-
-      if (!isInput && state.selectedId && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-        e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
-        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
-        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-        nudgeElement(state.selectedId, dx, dy);
-      }
-
-      if (!isInput && e.key === "Escape") {
-        selectElement(null);
-      }
+        selectElement(id);
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [
-    undo,
-    redo,
-    toggleGrid,
-    fitToCanvas,
-    selectAll,
-    deleteElement,
-    duplicateElement,
-    flipHorizontal,
-    flipVertical,
-    nudgeElement,
-    selectElement,
-    state.selectedId,
-  ]);
 
-  // ── Export design ────────────────────────────────────────────────────────
-  const handleExport = useCallback(
-    (format: "jpeg" | "png" | "svg") => {
-      if (format === "svg") {
-        void loadGarmentTemplate(modelForProduct(state.productType, modelPath))
-          .then((template) => {
-            const svg = buildElementLayoutSvg(template, state.elements, state.shirtColor);
-            const blob = new Blob([svg], { type: "image/svg+xml" });
-            const href = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = href;
-            anchor.download = `tailorease-print-${Date.now()}.svg`;
-            anchor.click();
-            URL.revokeObjectURL(href);
-            showToast("Print layout exported.", "success");
-          })
-          .catch(() => showToast("The print layout could not be built.", "error"));
+    useEffect(() => {
+        let cancelled = false;
 
-        return;
-      }
+        void loadGarmentTemplate(garmentModel)
+            .then((next) => {
+                if (!cancelled) {
+                    setTemplate(next);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setTemplate(null);
+                }
+            });
 
-      const mime = format === "png" ? "image/png" : "image/jpeg";
-      const dataUrl = exportToDataURL(mime);
+        return () => {
+            cancelled = true;
+        };
+    }, [garmentModel]);
 
-      if (!dataUrl) {
-        showToast("Nothing to export yet.", "error");
-        return;
-      }
+    useEffect(() => {
+        if (template) {
+            migrateElements(template);
+        }
+    }, [template, migrateElements]);
 
-      const a = document.createElement("a");
-      a.href = dataUrl;
-      a.download = `tailorease-design-${Date.now()}.${format}`;
-      a.click();
-      showToast(`Design exported as ${format.toUpperCase()}.`, "success");
-    },
-    [exportToDataURL, modelPath, showToast, state.elements, state.productType, state.shirtColor]
-  );
+    useEffect(() => {
+        if (
+            template &&
+            !template.panels.some((item) => item.id === state.activeView)
+        ) {
+            setActiveView('front');
+        }
+    }, [template, state.activeView, setActiveView]);
 
-  const handleBack = useCallback(() => {
-    window.history.back();
-  }, []);
+    // Paint every panel into the same sheet an uploaded print file uses, then put that on the shirt.
+    const sync3dTexture = useCallback(() => {
+        const token = previewToken.current + 1;
+        previewToken.current = token;
 
-  // ── Save design ──────────────────────────────────────────────────────────
-  const handleSave = useCallback(async () => {
-    const dataUrl = exportToDataURL("image/jpeg");
+        void loadGarmentTemplate(garmentModel)
+            .then((template) =>
+                composeDesignerPreview(
+                    template,
+                    state.elements,
+                    state.shirtColor,
+                    1024,
+                    'image/jpeg',
+                    state.partColors,
+                ),
+            )
+            .then((preview) => {
+                if (token !== previewToken.current) {
+                    return;
+                }
 
-    if (!dataUrl) {
-      showToast("Add some elements before saving.", "error");
-      return;
-    }
+                updateLive3dTexture(preview.atlas);
+                setCollarUrl(preview.collar);
+            })
+            .catch(() => undefined);
+    }, [
+        garmentModel,
+        state.elements,
+        state.shirtColor,
+        state.partColors,
+        updateLive3dTexture,
+        setCollarUrl,
+    ]);
 
-    setIsSaving(true);
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            sync3dTexture();
+        }, 200);
 
-    let printSvg: string | undefined;
+        return () => clearTimeout(timer);
+    }, [sync3dTexture]);
 
-    try {
-      const template = await loadGarmentTemplate(modelForProduct(state.productType, modelPath));
-      const svg = buildElementLayoutSvg(template, state.elements, state.shirtColor);
-      if (svg.length < 1500000) {
-        printSvg = svg;
-      }
-    } catch {
-      printSvg = undefined;
-    }
+    // The print check runs in the background so the chip in the top bar is always current.
+    useEffect(() => {
+        if (!template) {
+            return;
+        }
 
-    router.post("/designs", {
-      id: savedDesign?.id,
-      name: campaignName,
-      product_type: state.productType,
-      shirt_color: state.shirtColor,
-      elements: JSON.parse(JSON.stringify(state.elements)),
-      production: designFromElements(modelForProduct(state.productType, modelPath), null),
-      preview: dataUrl,
-      print_svg: printSvg,
-      order_id: searchParams.get("order"),
-      return: props.returnTo ?? "/order-form",
-    }, {
-      onSuccess: () => {
-        onSave?.(dataUrl);
-        showToast("Design saved.", "success");
-      },
-      onError: () => showToast("The design could not be saved.", "error"),
-      onFinish: () => setIsSaving(false),
-    });
-  }, [exportToDataURL, savedDesign?.id, campaignName, state.productType, state.shirtColor, state.elements, campaignId, props.returnTo, onSave, showToast, modelPath]);
+        let live = true;
+        const timer = setTimeout(() => {
+            void inspect(
+                template,
+                state.elements,
+                state.shirtColor,
+                state.partColors,
+            )
+                .then((findings) => {
+                    if (live) {
+                        setCheck({
+                            fail: findings.filter(
+                                (finding) => finding.level === 'fail',
+                            ).length,
+                            warn: findings.filter(
+                                (finding) => finding.level === 'warn',
+                            ).length,
+                        });
+                    }
+                })
+                .catch(() => live && setCheck(null));
+        }, 900);
 
-  const handleUpdateCommit = useCallback(
-    (id: string, attrs: Partial<DesignElement>) => {
-      updateElement(id, attrs);
-      sync3dTexture();
-    },
-    [updateElement, sync3dTexture]
-  );
+        return () => {
+            live = false;
+            clearTimeout(timer);
+        };
+    }, [template, state.elements, state.shirtColor, state.partColors]);
 
-  return (
-    <>
-      <Head title={`${campaignName} - TailorEase Studio Pro`} />
+    // ── Keyboard shortcuts ───────────────────────────────────────────────────
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
+            const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
+                target.tagName,
+            );
 
-      {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
-      <div className="designer-root fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col h-screen overflow-hidden">
-        <h1 className="sr-only">TailorEase Studio Pro Designer</h1>
+            if (
+                !isInput &&
+                (e.metaKey || e.ctrlKey) &&
+                e.key.toLowerCase() === 'z'
+            ) {
+                e.preventDefault();
 
-        {/* Master Topbar */}
-        <Topbar
-          campaignName={campaignName}
-          activeView={state.activeView}
-          viewMode={state.viewMode}
-          productType={state.productType}
-          elementCount={state.elements.length}
-          canUndo={canUndo}
-          canRedo={canRedo}
-          zoom={state.zoom}
-          showGrid={state.showGrid}
-          snapEnabled={state.snapEnabled}
-          onBack={handleBack}
-          onViewChange={setActiveView}
-          onViewModeChange={setViewMode}
-          onProductTypeChange={setProductType}
-          onUndo={undo}
-          onRedo={redo}
-          onZoomIn={zoomIn}
-          onZoomOut={zoomOut}
-          onFitToCanvas={fitToCanvas}
-          onToggleGrid={toggleGrid}
-          onToggleSnap={toggleSnap}
-          onOpenShortcuts={() => setShowShortcutsModal(true)}
-          onOpenShowcase={() => setShowShowcaseModal(true)}
-          onOpenPreflight={() => setShowPreflightModal(true)}
-          onExport={handleExport}
-          onSave={handleSave}
-          isSaving={isSaving}
-        />
+                if (e.shiftKey) {
+                    redo();
+                } else {
+                    undo();
+                }
+            }
 
-        <div className="designer-workspace flex-1 flex overflow-hidden relative">
-          {/* Left Sidebar Tools & Graphics */}
-          <LeftSidebar
-            shirtColor={state.shirtColor}
-            isCollapsed={leftCollapsed}
-            onToggleCollapse={() => setLeftCollapsed(!leftCollapsed)}
-            onColorChange={setShirtColor}
-            onAddText={addText}
-            onAddShape={addShape}
-            stickers={stickers}
-            onAddSticker={addSticker}
-            onAddImage={addImage}
-            onAddLine={addLine}
-            onLoadTemplate={handleLoadTemplate}
-          />
+            if (
+                !isInput &&
+                (e.metaKey || e.ctrlKey) &&
+                e.key.toLowerCase() === 'y'
+            ) {
+                e.preventDefault();
+                redo();
+            }
 
-          {/* Main Canvas Viewport Area */}
-          <main className="designer-canvas-area flex-1 relative flex items-center justify-center p-4 bg-slate-950 overflow-hidden" role="main" aria-label="Design canvas">
-            
-            {/* Metric Studio Rulers */}
-            {state.viewMode !== "3d" && (
-              <StudioRulers width={400} height={420} zoom={state.zoom} />
-            )}
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'g') {
+                e.preventDefault();
+                toggleGrid();
+            }
 
-            {/* Mode 1: Pure 2D Canvas */}
-            {state.viewMode === "2d" && (
-              <DesignCanvas
-                stageRef={stageRef}
-                elements={state.elements}
-                selectedId={state.selectedId}
-                shirtColor={state.shirtColor}
-                activeView={state.activeView}
-                zoom={state.zoom}
-                panX={state.panX}
-                panY={state.panY}
-                showGrid={state.showGrid}
-                snapEnabled={state.snapEnabled}
-                onSelect={selectElement}
-                onUpdateLive={updateElementLive}
-                onUpdateCommit={handleUpdateCommit}
-                onDrawFinish={sync3dTexture}
-              />
-            )}
+            if ((e.metaKey || e.ctrlKey) && e.key === '0') {
+                e.preventDefault();
+                fitToCanvas();
+            }
 
-            {/* Mode 2: Split View (2D Canvas + Live 3D Orbit Viewer) */}
-            {state.viewMode === "split" && (
-              <div className="w-full h-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-center pl-6 pt-5">
-                <div className="w-full h-full flex items-center justify-center relative">
-                  <DesignCanvas
-                    stageRef={stageRef}
-                    elements={state.elements}
-                    selectedId={state.selectedId}
-                    shirtColor={state.shirtColor}
-                    activeView={state.activeView}
-                    zoom={state.zoom}
-                    panX={state.panX}
-                    panY={state.panY}
-                    showGrid={state.showGrid}
-                    snapEnabled={state.snapEnabled}
-                    onSelect={selectElement}
-                    onUpdateLive={updateElementLive}
-                    onUpdateCommit={handleUpdateCommit}
-                    onDrawFinish={sync3dTexture}
-                  />
-                </div>
+            if (
+                (e.metaKey || e.ctrlKey) &&
+                e.key.toLowerCase() === 'a' &&
+                !isInput
+            ) {
+                e.preventDefault();
+                selectAll();
+            }
 
-                <div className="w-full h-full flex items-center justify-center">
-                  <Studio3DLiveView
-                    color={state.shirtColor}
-                    designUrl={state.live3dDataUrl}
-                    productType={state.productType}
-                    modelPath={modelPath}
-                  />
-                </div>
-              </div>
-            )}
+            if (
+                !isInput &&
+                (e.key === 'Delete' || e.key === 'Backspace') &&
+                state.selectedId
+            ) {
+                e.preventDefault();
+                deleteElement(state.selectedId);
+            }
 
-            {/* Mode 3: Fullscreen 3D Studio Viewer */}
-            {state.viewMode === "3d" && (
-              <div className="w-full h-full flex items-center justify-center">
-                <Studio3DLiveView
-                  color={state.shirtColor}
-                  designUrl={state.live3dDataUrl}
-                  productType={state.productType}
-                  modelPath={modelPath}
+            if (
+                !isInput &&
+                (e.metaKey || e.ctrlKey) &&
+                e.key.toLowerCase() === 'd' &&
+                state.selectedId
+            ) {
+                e.preventDefault();
+                duplicateElement(state.selectedId);
+            }
+
+            if (
+                !isInput &&
+                e.shiftKey &&
+                e.key.toUpperCase() === 'H' &&
+                state.selectedId
+            ) {
+                e.preventDefault();
+                flipHorizontal(state.selectedId);
+            }
+
+            if (
+                !isInput &&
+                e.shiftKey &&
+                e.key.toUpperCase() === 'V' &&
+                state.selectedId
+            ) {
+                e.preventDefault();
+                flipVertical(state.selectedId);
+            }
+
+            if (
+                !isInput &&
+                state.selectedId &&
+                ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+                    e.key,
+                )
+            ) {
+                e.preventDefault();
+                const step = e.shiftKey ? 10 : 1;
+                const dx =
+                    e.key === 'ArrowLeft'
+                        ? -step
+                        : e.key === 'ArrowRight'
+                          ? step
+                          : 0;
+                const dy =
+                    e.key === 'ArrowUp'
+                        ? -step
+                        : e.key === 'ArrowDown'
+                          ? step
+                          : 0;
+                nudgeElement(state.selectedId, dx, dy);
+            }
+
+            if (!isInput && e.key === 'Escape') {
+                selectElement(null);
+            }
+        };
+        window.addEventListener('keydown', handler);
+
+        return () => window.removeEventListener('keydown', handler);
+    }, [
+        undo,
+        redo,
+        toggleGrid,
+        fitToCanvas,
+        selectAll,
+        deleteElement,
+        duplicateElement,
+        flipHorizontal,
+        flipVertical,
+        nudgeElement,
+        selectElement,
+        state.selectedId,
+    ]);
+
+    // ── Export design ────────────────────────────────────────────────────────
+    const handleExport = useCallback(
+        (format: 'jpeg' | 'png' | 'svg') => {
+            void loadGarmentTemplate(garmentModel)
+                .then(async (template) => {
+                    if (format === 'svg') {
+                        await ensureFonts(textFamilies(state.elements));
+                        const svg = buildElementLayoutSvg(
+                            template,
+                            await embedImages(state.elements),
+                            state.shirtColor,
+                            state.partColors,
+                        );
+                        const blob = new Blob([svg], { type: 'image/svg+xml' });
+                        const href = URL.createObjectURL(blob);
+                        const anchor = document.createElement('a');
+                        anchor.href = href;
+                        anchor.download = `tailorease-print-${Date.now()}.svg`;
+                        anchor.click();
+                        URL.revokeObjectURL(href);
+                        showToast('Print layout exported.', 'success');
+
+                        return;
+                    }
+
+                    const preview = await composeDesignerPreview(
+                        template,
+                        state.elements,
+                        state.shirtColor,
+                        2048,
+                        format === 'png' ? 'image/png' : 'image/jpeg',
+                        state.partColors,
+                    );
+                    const anchor = document.createElement('a');
+                    anchor.href = preview.atlas;
+                    anchor.download = `tailorease-print-${Date.now()}.${format === 'png' ? 'png' : 'jpg'}`;
+                    anchor.click();
+                    showToast('Print preview exported.', 'success');
+                })
+                .catch(() =>
+                    showToast('The print file could not be built.', 'error'),
+                );
+        },
+        [
+            garmentModel,
+            showToast,
+            state.elements,
+            state.shirtColor,
+            state.partColors,
+        ],
+    );
+
+    const handleBack = useCallback(() => {
+        window.history.back();
+    }, []);
+
+    // ── Save design ──────────────────────────────────────────────────────────
+    const savingRef = useRef(false);
+    const handleSave = useCallback(async () => {
+        // Ctrl+S, a double click, or a slow atlas must not post the design twice.
+        if (savingRef.current) {
+            return;
+        }
+
+        if (!state.elements.some((element) => element.visible)) {
+            showToast('Add some artwork before saving.', 'info');
+
+            return;
+        }
+
+        savingRef.current = true;
+        setIsSaving(true);
+
+        let previewUrl = '';
+        let printSvg: string | undefined;
+
+        try {
+            const template = await loadGarmentTemplate(garmentModel);
+            const preview = await composeDesignerPreview(
+                template,
+                state.elements,
+                state.shirtColor,
+                2048,
+                'image/jpeg',
+                state.partColors,
+            );
+            previewUrl = preview.atlas;
+
+            // If the shop layout cannot be built, the design still saves with its atlas, and the person is told.
+            try {
+                await ensureFonts(textFamilies(state.elements));
+                const svg = buildElementLayoutSvg(
+                    template,
+                    await embedImages(state.elements),
+                    state.shirtColor,
+                    state.partColors,
+                );
+
+                // The server accepts 12 MB; stay under it with room for the form.
+                if (svg.length < 11000000) {
+                    printSvg = svg;
+                }
+            } catch {
+                printSvg = undefined;
+            }
+        } catch {
+            savingRef.current = false;
+            setIsSaving(false);
+            showToast('The print file could not be built.', 'error');
+
+            return;
+        }
+
+        router.post(
+            '/designs',
+            {
+                id: savedDesign?.id,
+                name: designName,
+                product_type: state.productType,
+                shirt_color: state.shirtColor,
+                part_colors: state.partColors,
+                elements: JSON.parse(JSON.stringify(state.elements)),
+                production: designFromElements(garmentModel, null),
+                preview: previewUrl,
+                preview_layout: 'sheet',
+                print_svg: printSvg,
+                order_id: searchParams.get('order'),
+                return: props.returnTo ?? '/order-form',
+            },
+            {
+                onSuccess: () => {
+                    onSave?.(previewUrl);
+                    showToast(
+                        printSvg
+                            ? 'Design saved.'
+                            : 'Design saved, but its print layout could not be built. Use smaller pictures, then save again.',
+                        printSvg ? 'success' : 'error',
+                    );
+                },
+                onError: () =>
+                    showToast('The design could not be saved.', 'error'),
+                onFinish: () => {
+                    savingRef.current = false;
+                    setIsSaving(false);
+                },
+            },
+        );
+    }, [
+        garmentModel,
+        savedDesign?.id,
+        designName,
+        state.productType,
+        state.shirtColor,
+        state.partColors,
+        state.elements,
+        props.returnTo,
+        onSave,
+        showToast,
+        searchParams,
+        setIsSaving,
+    ]);
+
+    // ── More shortcuts: save, zoom, copy and paste, layer cycling, jump to a piece ─────
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
+            const isInput =
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+                target.isContentEditable;
+            const mod = e.metaKey || e.ctrlKey;
+            const key = e.key.toLowerCase();
+
+            if (mod && key === 's') {
+                e.preventDefault();
+                void handleSave();
+
+                return;
+            }
+
+            if (isInput) {
+                return;
+            }
+
+            if (mod && key === 'c') {
+                if (!window.getSelection()?.toString() && copySelected()) {
+                    e.preventDefault();
+                    showToast(
+                        'Copied. Switch piece and paste to reuse it.',
+                        'info',
+                    );
+                }
+            } else if (mod && key === 'v') {
+                if (pasteClipboard()) {
+                    e.preventDefault();
+                }
+            } else if (!mod && !e.altKey && (e.key === '+' || e.key === '=')) {
+                zoomIn();
+            } else if (!mod && !e.altKey && (e.key === '-' || e.key === '_')) {
+                zoomOut();
+            } else if (
+                e.key === 'Tab' &&
+                !mod &&
+                (target === document.body || target.tagName === 'CANVAS')
+            ) {
+                // Tab walks the layers only from the canvas; elsewhere it keeps moving focus through the controls.
+                e.preventDefault();
+                cycleSelection(e.shiftKey ? -1 : 1);
+            } else if (e.altKey && /^[1-9]$/.test(e.key)) {
+                const view = patternViews[Number(e.key) - 1];
+
+                if (view) {
+                    e.preventDefault();
+                    setActiveView(view.id);
+                }
+            } else if (e.key === '?') {
+                setShowShortcutsModal(true);
+            }
+        };
+
+        window.addEventListener('keydown', handler);
+
+        return () => window.removeEventListener('keydown', handler);
+    }, [
+        handleSave,
+        copySelected,
+        pasteClipboard,
+        zoomIn,
+        zoomOut,
+        cycleSelection,
+        patternViews,
+        setActiveView,
+        showToast,
+    ]);
+
+    const handleUpdateCommit = useCallback(
+        (id: string, attrs: Partial<DesignElement>) => {
+            updateElement(id, attrs);
+        },
+        [updateElement],
+    );
+
+    // ── What the studio lets a person work on ────────────────────────────────
+    const parts = useMemo(() => partsFor(template), [template]);
+    const part: StudioPart =
+        parts.find((item) => item.id === partId) ?? parts[0];
+    const partSwatches = {
+        body: state.shirtColor,
+        sleeves: state.partColors.sleeves ?? state.shirtColor,
+        collar: state.partColors.collar ?? state.shirtColor,
+    };
+    const partCounts = useMemo(() => {
+        const count = (...ids: PanelId[]) =>
+            state.elements.filter(
+                (element) =>
+                    element.visible &&
+                    ids.some((id) => elementOnPanel(element, id)),
+            ).length;
+
+        return {
+            front: count('front'),
+            back: count('back'),
+            'sleeve-art': count('sleeve_left', 'sleeve_right'),
+        };
+    }, [state.elements]);
+    const layers = useMemo(
+        () =>
+            state.elements.filter(
+                (element) =>
+                    element.visible &&
+                    elementOnPanel(element, state.activeView),
+            ),
+        [state.elements, state.activeView],
+    );
+
+    const pickPart = (next: StudioPart) => {
+        setPartId(next.id);
+        selectElement(null);
+
+        if (next.kind === 'art') {
+            setActiveView(
+                next.id === 'sleeve-art' && state.activeView === 'sleeve_right'
+                    ? 'sleeve_right'
+                    : next.panel,
+            );
+            setViewMode('2d');
+        } else {
+            setViewMode('3d');
+
+            if (next.kind === 'kit') {
+                setActiveView('back');
+            } else if (state.activeView === 'back') {
+                setActiveView('front');
+            }
+        }
+    };
+
+    const handleApplyLook = (look: Look) => {
+        applyLook(look);
+        setViewMode('3d');
+        showToast('Style applied. Change any part you like.', 'success');
+    };
+
+    const handleTeamKit = (kit: {
+        name: string;
+        number: string;
+        fontFamily: string;
+    }) => {
+        addTeamKit(kit);
+        setViewMode('3d');
+    };
+
+    const dismissHint = () => {
+        window.localStorage.setItem('studio-hint', '1');
+        setHintSeen(true);
+    };
+
+    return (
+        <>
+            <Head title={`${designName} - Design studio`} />
+
+            {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
+            <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-background text-foreground">
+                <h1 className="sr-only">Design studio</h1>
+
+                <Topbar
+                    designName={designName}
+                    canUndo={canUndo}
+                    canRedo={canRedo}
+                    check={check}
+                    onBack={handleBack}
+                    onUndo={undo}
+                    onRedo={redo}
+                    onOpenShortcuts={() => setShowShortcutsModal(true)}
+                    onOpenShowcase={() => setShowShowcaseModal(true)}
+                    onOpenPreflight={() => setShowPreflightModal(true)}
+                    onExport={handleExport}
+                    onSave={handleSave}
+                    isSaving={isSaving}
                 />
-              </div>
-            )}
 
-            {/* Floating Zoom Toolbar (visible in 2D or Split mode) */}
-            {state.viewMode !== "3d" && (
-              <ZoomToolbar
-                zoom={state.zoom}
-                onZoomIn={zoomIn}
-                onZoomOut={zoomOut}
-                onFitToCanvas={fitToCanvas}
-                onZoomChange={setZoom}
-              />
-            )}
-          </main>
+                <div className="designer-workspace relative flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+                    <PartList
+                        orientation="column"
+                        parts={parts}
+                        activeId={part.id}
+                        colours={partSwatches}
+                        counts={partCounts}
+                        onPick={pickPart}
+                    />
 
-          {/* Right Sidebar Properties & Layers */}
-          <RightSidebar
-            elements={state.elements}
-            selectedElement={selectedElement}
-            selectedId={state.selectedId}
-            shirtColor={state.shirtColor}
-            isCollapsed={rightCollapsed}
-            onToggleCollapse={() => setRightCollapsed(!rightCollapsed)}
-            onUpdate={updateElement}
-            onDelete={deleteElement}
-            onDuplicate={duplicateElement}
-            onBringForward={bringForward}
-            onSendBackward={sendBackward}
-            onBringToFront={bringToFront}
-            onSendToBack={sendToBack}
-            onFlipH={flipHorizontal}
-            onFlipV={flipVertical}
-            onAlign={alignElement}
-            onToggleLock={toggleLock}
-            onToggleVisibility={toggleVisibility}
-            onRename={renameElement}
-            onSelect={selectElement}
-          />
-        </div>
+                    <main
+                        className="designer-canvas-area relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                        role="main"
+                        aria-label="Design stage"
+                    >
+                        <div className="relative flex min-h-0 flex-1">
+                            {state.viewMode === '2d' && part.kind === 'art' ? (
+                                <div className="flex h-full min-h-0 w-full min-w-0">
+                                    {activePanel ? (
+                                        <DesignCanvas
+                                            stageRef={stageRef}
+                                            elements={state.elements}
+                                            selectedId={state.selectedId}
+                                            shirtColor={panelColor(
+                                                state.activeView,
+                                                state.shirtColor,
+                                                state.partColors,
+                                            )}
+                                            panel={activePanel}
+                                            activeView={state.activeView}
+                                            zoom={state.zoom}
+                                            showGrid={state.showGrid}
+                                            snapEnabled={state.snapEnabled}
+                                            showGuides={false}
+                                            showCutPreview
+                                            highlightZoneId={hoverZone}
+                                            onSelect={selectElement}
+                                            onUpdateLive={updateElementLive}
+                                            onUpdateCommit={handleUpdateCommit}
+                                            onZoomChange={setZoom}
+                                        />
+                                    ) : (
+                                        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+                                            Loading the garment pattern…
+                                        </div>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-2">
+                                    <Studio3DLiveView
+                                        calm
+                                        view={
+                                            state.activeView === 'back'
+                                                ? 'back'
+                                                : 'front'
+                                        }
+                                        color={state.shirtColor}
+                                        designUrl={state.live3dDataUrl}
+                                        productType={state.productType}
+                                        modelPath={garmentModel}
+                                        trimColor={
+                                            state.partColors.collar ??
+                                            state.shirtColor
+                                        }
+                                        collarUrl={collarUrl}
+                                    />
+                                </div>
+                            )}
 
-        {/* Multi-Side Floating Preview Dock */}
-        <MultiSidePreviewDock
-          activeView={state.activeView}
-          viewMode={state.viewMode}
-          shirtColor={state.shirtColor}
-          live3dDataUrl={state.live3dDataUrl}
-          onViewChange={setActiveView}
-          onViewModeChange={setViewMode}
-        />
+                            {part.kind === 'art' && (
+                                <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2">
+                                    <div
+                                        className="pointer-events-auto flex rounded-lg border border-border bg-card/95 p-0.5 shadow-md"
+                                        role="group"
+                                        aria-label="Stage view"
+                                    >
+                                        {(
+                                            [
+                                                ['2d', 'Place art'],
+                                                ['3d', 'On the shirt'],
+                                            ] as const
+                                        ).map(([mode, label]) => (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                aria-pressed={
+                                                    state.viewMode === mode
+                                                }
+                                                onClick={() =>
+                                                    setViewMode(mode)
+                                                }
+                                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${state.viewMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    {state.viewMode === '2d' && (
+                                        <div className="pointer-events-auto flex rounded-lg border border-border bg-card/95 p-0.5 shadow-md">
+                                            <button
+                                                type="button"
+                                                aria-label="Zoom out"
+                                                onClick={zoomOut}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <ZoomOut
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label="Fit to window"
+                                                onClick={fitToCanvas}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <Maximize2
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                aria-label="Zoom in"
+                                                onClick={zoomIn}
+                                                className="rounded-md p-1.5 text-muted-foreground hover:text-foreground"
+                                            >
+                                                <ZoomIn
+                                                    size={15}
+                                                    aria-hidden="true"
+                                                />
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
-        {/* Shortcuts modal */}
-        {showShortcutsModal && (
-          <KeyboardShortcutsPanel onClose={() => setShowShortcutsModal(false)} />
-        )}
+                            {!hintSeen && (
+                                <div
+                                    role="note"
+                                    className="pointer-events-auto absolute top-3 right-3 z-20 max-w-60 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
+                                >
+                                    <p className="font-bold">Start here</p>
+                                    <p className="mt-1 text-muted-foreground">
+                                        Pick a style, then change the colours of
+                                        each part. Open Front art to add text or
+                                        a logo.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={dismissHint}
+                                        className="mt-2 rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
+                                    >
+                                        Got it
+                                    </button>
+                                </div>
+                            )}
 
-        {/* Studio Showcase Export modal */}
-        {showShowcaseModal && (
-          <StudioShowcaseModal
-            campaignName={campaignName}
-            shirtColor={state.shirtColor}
-            designUrl={state.live3dDataUrl}
-            productType={state.productType}
-            onClose={() => setShowShowcaseModal(false)}
-            onDownload={handleExport}
-          />
-        )}
+                            {state.viewMode === '2d' &&
+                                part.kind === 'art' &&
+                                selectedElement &&
+                                elementOnPanel(
+                                    selectedElement,
+                                    state.activeView,
+                                ) && (
+                                    <LayerSheet
+                                        element={selectedElement}
+                                        zones={activeZones}
+                                        onLive={updateElementLive}
+                                        onCommit={updateElement}
+                                        onDuplicate={duplicateElement}
+                                        onDelete={deleteElement}
+                                        onClose={() => selectElement(null)}
+                                        onPlaceInZone={placeInZone}
+                                        onHoverZone={setHoverZone}
+                                        onFineTune={() =>
+                                            setFineTune((value) => !value)
+                                        }
+                                        fineTuneOpen={fineTune}
+                                    />
+                                )}
+                        </div>
 
-        {/* Pre-Flight Quality Inspector modal */}
-        {showPreflightModal && (
-          <PreflightInspectorModal
-            elements={state.elements}
-            productType={state.productType}
-            shirtColor={state.shirtColor}
-            onClose={() => setShowPreflightModal(false)}
-          />
-        )}
+                        <PartList
+                            orientation="row"
+                            parts={parts}
+                            activeId={part.id}
+                            colours={partSwatches}
+                            counts={partCounts}
+                            onPick={pickPart}
+                        />
 
-        {/* Toast notification */}
-        {toast && (
-          <div className={`designer-toast designer-toast--${toast.type}`} role="status" aria-live="polite">
-            <span className="designer-toast-icon">
-              {toast.type === "success" ? "✓" : toast.type === "error" ? "✕" : "ℹ"}
-            </span>
-            {toast.message}
-          </div>
-        )}
-      </div>
-    </>
-  );
+                        <ChoiceTray
+                            part={part}
+                            template={template}
+                            shirtColor={state.shirtColor}
+                            partColors={state.partColors}
+                            onPartColor={setPartColor}
+                            onApplyLook={handleApplyLook}
+                            layers={layers}
+                            selectedId={state.selectedId}
+                            activeView={state.activeView}
+                            onView={setActiveView}
+                            onSelect={selectElement}
+                            onAddText={() => {
+                                setViewMode('2d');
+                                addText('Your text');
+                            }}
+                            onAddImage={(src, name) => {
+                                setViewMode('2d');
+                                addImage(src, name);
+                            }}
+                            onAddShape={addShape}
+                            onAddLine={addLine}
+                            stickers={stickers}
+                            onAddSticker={addSticker}
+                            onAddTeamKit={handleTeamKit}
+                        />
+                    </main>
+
+                    {fineTune && (
+                        <RightSidebar
+                            elements={state.elements}
+                            selectedElement={selectedElement}
+                            selectedId={state.selectedId}
+                            shirtColor={state.shirtColor}
+                            showLayers
+                            onClose={() => setFineTune(false)}
+                            onUpdate={updateElement}
+                            onDelete={deleteElement}
+                            onDuplicate={duplicateElement}
+                            onBringForward={bringForward}
+                            onSendBackward={sendBackward}
+                            onBringToFront={bringToFront}
+                            onSendToBack={sendToBack}
+                            onFlipH={flipHorizontal}
+                            onFlipV={flipVertical}
+                            onAlign={alignElement}
+                            onToggleLock={toggleLock}
+                            onToggleVisibility={toggleVisibility}
+                            onRename={renameElement}
+                            onSelect={handleSelectLayer}
+                            activeView={state.activeView}
+                            panels={patternViews}
+                            zones={activeZones}
+                            onCopyToPanel={copyToPanel}
+                            onPlaceInZone={placeInZone}
+                            onHoverZone={setHoverZone}
+                        />
+                    )}
+                </div>
+
+                {/* Shortcuts modal */}
+                {showShortcutsModal && (
+                    <KeyboardShortcutsPanel
+                        onClose={() => setShowShortcutsModal(false)}
+                    />
+                )}
+
+                {/* Studio Showcase Export modal */}
+                {showShowcaseModal && (
+                    <StudioShowcaseModal
+                        designName={designName}
+                        shirtColor={state.shirtColor}
+                        designUrl={state.live3dDataUrl}
+                        productType={state.productType}
+                        modelPath={garmentModel}
+                        collarUrl={collarUrl}
+                        onClose={() => setShowShowcaseModal(false)}
+                        onDownload={handleExport}
+                    />
+                )}
+
+                {/* Pre-Flight Quality Inspector modal */}
+                {showPreflightModal && (
+                    <PreflightInspectorModal
+                        elements={state.elements}
+                        template={template}
+                        shirtColor={state.shirtColor}
+                        partColors={state.partColors}
+                        onClose={() => setShowPreflightModal(false)}
+                        onFocusElement={handleSelectLayer}
+                    />
+                )}
+
+                {/* Toast notification */}
+                {toast && (
+                    <div
+                        className={`designer-toast designer-toast--${toast.type}`}
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <span className="designer-toast-icon">
+                            {toast.type === 'success'
+                                ? '✓'
+                                : toast.type === 'error'
+                                  ? '✕'
+                                  : 'ℹ'}
+                        </span>
+                        {toast.message}
+                    </div>
+                )}
+            </div>
+        </>
+    );
 }

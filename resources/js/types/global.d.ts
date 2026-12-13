@@ -12,7 +12,12 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
-            sidebarOpen: boolean;
+            shop: {
+                timezone: string;
+                today: string;
+                minLeadDays: number;
+                maxLeadDays: number;
+            };
             [key: string]: unknown;
         };
     }

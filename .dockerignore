@@ -1,0 +1,16 @@
+.git
+.github
+node_modules
+vendor
+public/build
+public/hot
+storage/logs
+storage/framework
+storage/app
+.env
+.env.*
+!.env.example
+tests
+*.md
+docker/php
+bootstrap/cache/*.php

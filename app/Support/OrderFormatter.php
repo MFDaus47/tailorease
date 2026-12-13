@@ -3,9 +3,24 @@
 namespace App\Support;
 
 use App\Models\Order;
+use App\Models\Payment;
+use Illuminate\Support\Carbon;
+use MongoDB\BSON\UTCDateTime;
 
 class OrderFormatter
 {
+    /** The order columns that hold a stored file, and the key each one is served under. */
+    private const FILE_KEYS = [
+        'design_file_path' => 'preview',
+        'design_source_path' => 'source',
+        'design_print_path' => 'print',
+        'design_front_path' => 'front',
+        'design_back_path' => 'back',
+        'design_layout_svg_path' => 'layout',
+        'design_vector_path' => 'vector',
+        'design_vector_raster_path' => 'raster',
+    ];
+
     public static function sizeLabel(mixed $sizes): string
     {
         if (! is_array($sizes) || count($sizes) === 0) {
@@ -46,6 +61,40 @@ class OrderFormatter
         return (string) $order->product_name;
     }
 
+    /**
+     * What the order form needs to edit an order. Quantities and money are numbers even
+     * for orders saved before they were, and the bulky design JSON stays on the server.
+     *
+     * @return array<string, mixed>
+     */
+    public static function forEdit(Order $order): array
+    {
+        $data = $order->toArray();
+        unset($data['design_doc'], $data['design_edit']);
+
+        $data = OrderNumbers::order($data);
+        $id = (string) $order->id;
+
+        // The page gets file routes, never a path on the private disk.
+        foreach (self::FILE_KEYS as $column => $key) {
+            if (array_key_exists($column, $data)) {
+                $data[$column] = StoredFile::orderUrl($id, $key, $data[$column]);
+            }
+        }
+
+        $data['design_panels'] = self::panels($order);
+
+        return [
+            ...$data,
+            'id' => $id,
+            'total' => Money::toRm((int) ($data['total_sen'] ?? 0)),
+            'deposit' => Money::toRm((int) ($data['deposit_sen'] ?? 0)),
+            'remaining_balance' => Money::toRm((int) ($data['remaining_balance_sen'] ?? 0)),
+            'items' => array_map(self::presentItem(...), array_values((array) ($data['items'] ?? []))),
+        ];
+    }
+
+    /** @return array<string, mixed> */
     public static function forCustomer(Order $order): array
     {
         $customer = $order->customer;
@@ -56,10 +105,15 @@ class OrderFormatter
             'customer_email' => $customer?->email ?? 'N/A',
             'customer' => $customer?->name ?? 'Unknown Customer',
             'customerEmail' => $customer?->email ?? '',
+            'customerPhone' => $customer?->phone ?: null,
+            'organisation' => $customer?->organisation ?: null,
+            // Which product's garment the pages draw for this order.
+            'productId' => $order->product_id ? (string) $order->product_id : null,
             'deliveryDate' => $order->due_date?->format('M d, Y'),
         ];
     }
 
+    /** @return array<string, mixed> */
     public static function forTailor(Order $order): array
     {
         $customer = $order->customer;
@@ -76,10 +130,22 @@ class OrderFormatter
             ...self::shared($order),
             'customer' => $customer?->name ?? 'Unknown Customer',
             'customerEmail' => $customer?->email ?? '',
+            'customerPhone' => $customer?->phone ?: null,
+            'organisation' => $customer?->organisation ?: null,
             'avatar' => $avatar,
             'productId' => (string) $order->product_id,
             'deliveryDate' => $order->due_date?->format('Y-m-d'),
         ];
+    }
+
+    /** Verified payments only; remaining_balance_sen is fixed at pricing time and never drops. */
+    // shortcut: one indexed query per order (max 25 a page), batch it if a list ever goes unpaged and large.
+    private static function verifiedPaidSen(Order $order): int
+    {
+        return (int) Payment::query()
+            ->where('order_id', (string) $order->id)
+            ->where('status', Payment::VERIFIED)
+            ->sum('amount_sen');
     }
 
     /**
@@ -94,27 +160,54 @@ class OrderFormatter
             'product' => self::productSummary($order),
             'quantity' => (int) $order->total_quantity,
             'size' => self::sizeLabel($order->sizes),
-            'total' => (float) $order->total,
-            'deposit' => (float) $order->deposit,
-            'remaining' => (float) $order->remaining_balance,
+            'total' => Money::toRm((int) $order->total_sen),
+            'deposit' => Money::toRm((int) $order->deposit_sen),
+            'remaining' => Money::toRm((int) $order->remaining_balance_sen),
+            'paid' => Money::toRm($paid = self::verifiedPaidSen($order)),
+            'owed' => Money::toRm(max(0, (int) $order->total_sen - $paid)),
             'due_date' => $order->due_date?->format('Y-m-d'),
-            'date' => $order->created_at?->format('M d, Y') ?? '',
-            'createdAt' => $order->created_at?->format('Y-m-d') ?? '',
+            'date' => Shop::format($order->created_at, 'M d, Y'),
+            'createdAt' => Shop::format($order->created_at, 'Y-m-d'),
             'status' => (string) $order->status,
+            'fulfilment' => $order->fulfilment === 'delivery' ? 'delivery' : 'pickup',
+            'deliveryAddress' => $order->fulfilment === 'delivery' ? ($order->delivery_address ?: null) : null,
+            'deliveryFee' => Money::toRm((int) $order->delivery_fee_sen),
+            'rejectionReason' => $order->rejection_reason ?: null,
+            'cancellationReason' => $order->cancellation_reason ?: null,
+            'cancelledBy' => $order->cancelled_by ?: null,
+            'refundDue' => Money::toRm((int) $order->refund_due_sen),
+            'forfeited' => Money::toRm((int) $order->forfeited_sen),
+            'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'd M Y') : null,
+            'history' => self::history($order),
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,
-            'designPreview' => $order->design_file_path ?: null,
-            'designPrint' => $order->design_print_path ?: null,
-            'designFront' => $order->design_front_path ?: null,
-            'designBack' => $order->design_back_path ?: null,
-            'designVector' => $order->design_vector_path ?: null,
-            'designVectorRaster' => $order->design_vector_raster_path ?: null,
+            'designPreview' => self::fileUrl($order, 'preview', $order->design_file_path),
+            'designPrint' => self::fileUrl($order, 'print', $order->design_print_path),
+            'designFront' => self::fileUrl($order, 'front', $order->design_front_path),
+            'designBack' => self::fileUrl($order, 'back', $order->design_back_path),
+            'designVector' => self::fileUrl($order, 'vector', $order->design_vector_path),
+            'designVectorRaster' => self::fileUrl($order, 'raster', $order->design_vector_raster_path),
             'designVectorPages' => $order->design_vector_pages ? (int) $order->design_vector_pages : null,
-            'designLayout' => $order->design_layout_svg_path ?: ($order->design_print_path ?: null),
+            'designLayout' => self::layoutUrl($order),
             'designPanels' => self::panels($order),
             'items' => self::items($order),
         ];
+    }
+
+    private static function fileUrl(Order $order, string $key, mixed $path): ?string
+    {
+        return StoredFile::orderUrl((string) $order->id, $key, $path);
+    }
+
+    /** The layout is usually the print file itself, so it shares that route. */
+    private static function layoutUrl(Order $order): ?string
+    {
+        $layout = $order->design_layout_svg_path ?: $order->design_print_path;
+
+        return $layout === $order->design_print_path
+            ? self::fileUrl($order, 'print', $layout)
+            : self::fileUrl($order, 'layout', $layout);
     }
 
     /**
@@ -146,7 +239,7 @@ class OrderFormatter
             $clean[] = [
                 'id' => (string) ($panel['id'] ?? ''),
                 'label' => (string) ($panel['label'] ?? 'Panel'),
-                'path' => (string) $panel['path'],
+                'path' => (string) StoredFile::orderUrl((string) $order->id, 'panel.'.($panel['id'] ?? ''), $panel['path']),
             ];
         }
 
@@ -164,6 +257,47 @@ class OrderFormatter
             $items = iterator_to_array($items);
         }
 
-        return is_array($items) ? array_values($items) : [];
+        return array_map(self::presentItem(...), is_array($items) ? array_values($items) : []);
+    }
+
+    /**
+     * Every status change, oldest first. Times are UTC in ISO 8601; the page shows them in Malaysia time.
+     *
+     * @return array<int, array{from: ?string, to: string, at: ?string, by_role: string, note: ?string}>
+     */
+    private static function history(Order $order): array
+    {
+        $entries = $order->status_history;
+        $entries = $entries instanceof \Traversable ? iterator_to_array($entries) : $entries;
+
+        return array_map(function ($entry): array {
+            $entry = $entry instanceof \Traversable ? iterator_to_array($entry) : (array) $entry;
+            $at = $entry['at'] ?? null;
+            $at = $at instanceof UTCDateTime ? Carbon::instance($at->toDateTime()) : ($at ? Carbon::parse($at) : null);
+
+            return [
+                'from' => $entry['from'] ?? null,
+                'to' => (string) ($entry['to'] ?? ''),
+                'at' => $at?->utc()->toIso8601ZuluString(),
+                'by_role' => (string) ($entry['by_role'] ?? 'system'),
+                'note' => $entry['note'] ?? null,
+            ];
+        }, is_array($entries) ? array_values($entries) : []);
+    }
+
+    /**
+     * An item for the pages: prices in ringgit next to the stored sen.
+     *
+     * @return array<string, mixed>
+     */
+    private static function presentItem(mixed $item): array
+    {
+        $item = $item instanceof \Traversable ? iterator_to_array($item) : (array) $item;
+
+        return [
+            ...$item,
+            'base_price' => Money::toRm((int) ($item['base_price_sen'] ?? 0)),
+            'subtotal' => Money::toRm((int) ($item['subtotal_sen'] ?? 0)),
+        ];
     }
 }

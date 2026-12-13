@@ -1,6 +1,5 @@
 import { Link } from '@inertiajs/react';
 import type { PropsWithChildren } from 'react';
-import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/hooks/use-current-url';
@@ -32,11 +31,15 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
     const { isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <div className="px-4 py-6">
-            <Heading
-                title="Settings"
-                description="Manage your profile and account settings"
-            />
+        <div>
+            <div className="mb-10 max-w-2xl">
+                <h1 className="font-display text-[clamp(2.6rem,6vw,4.6rem)] leading-[1] font-bold tracking-tight">
+                    Settings
+                </h1>
+                <p className="mt-4 text-lg text-muted-foreground">
+                    Manage your profile and account settings.
+                </p>
+            </div>
 
             <div className="flex flex-col lg:flex-row lg:space-x-12">
                 <aside className="w-full max-w-xl lg:w-48">

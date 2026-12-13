@@ -1,257 +1,350 @@
-import { router } from "@inertiajs/react";
-import { useMemo, useState } from "react";
-import { matchesOrderQuery, orderNumber } from "@/lib/order-label";
-import {
-    Calendar, ChevronRight, Eye, ShoppingCart, DollarSign,
-    Activity, Clock, TrendingUp
-} from "lucide-react";
-import {
-    AreaChart, Area, XAxis, YAxis, CartesianGrid,
-    Tooltip, ResponsiveContainer, PieChart, Pie, Cell
-} from "recharts";
+import { Link, router } from '@inertiajs/react';
+import { useState } from 'react';
+import { DueBadge, StatusPill } from '@/components/orders/order-ui';
+import PaymentsCard from '@/components/orders/PaymentsCard';
+import type { Payment } from '@/components/orders/PaymentsCard';
+import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
+import { formatRM } from '@/lib/money';
+import { orderNumber, orderTitle } from '@/lib/order-label';
+import { STATUS_LABEL } from '@/lib/order-status';
+import type { OrderStatus } from '@/lib/order-status';
 
-type OrderStatus =
-    | "pending" | "accepted" | "deposit_paid" | "in_production"
-    | "quality_check" | "ready" | "completed" | "rejected";
-
-interface Order {
+type Row = {
     id: string;
     number?: string | null;
     name?: string | null;
+    product?: string | null;
     customer: string;
-    customerEmail: string;
-    avatar: string;
-    product: string;
-    productId: string;
-    size: string;
     quantity: number;
-    total: number;
-    deposit: number;
     status: OrderStatus;
-    date: string;
     due_date: string | null;
-    deliveryDate: string;
-    notes: string;
-    hasDesign: boolean;
-    createdAt?: string;
-}
-
-interface TailorDashboardProps {
-    orders: Order[];
-}
-
-const PIE_COLORS = ["#4F46E5", "#7C3AED", "#06B6D4", "#22C55E", "#F59E0B"];
-
-const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; bg: string; dot: string }> = {
-    pending:       { label: "Pending Review",       color: "text-amber-700",   bg: "bg-amber-50 border border-amber-200",   dot: "bg-amber-500" },
-    accepted:      { label: "Accepted",             color: "text-blue-700",    bg: "bg-blue-50 border border-blue-200",     dot: "bg-blue-500" },
-    deposit_paid:  { label: "Deposit Paid",         color: "text-indigo-700",  bg: "bg-indigo-50 border border-indigo-200", dot: "bg-indigo-500" },
-    in_production: { label: "In Production",        color: "text-violet-700",  bg: "bg-violet-50 border border-violet-200", dot: "bg-violet-500" },
-    quality_check: { label: "Quality Check",        color: "text-cyan-700",    bg: "bg-cyan-50 border border-cyan-200",     dot: "bg-cyan-500" },
-    ready:         { label: "Ready for Collection", color: "text-emerald-700", bg: "bg-emerald-50 border border-emerald-200", dot: "bg-emerald-500" },
-    completed:     { label: "Completed",            color: "text-slate-700",   bg: "bg-slate-100 border border-slate-200",  dot: "bg-slate-500" },
-    rejected:      { label: "Rejected",             color: "text-red-700",     bg: "bg-red-50 border border-red-200",       dot: "bg-red-500" },
+    total: number;
+    owed: number;
+    fulfilment: 'pickup' | 'delivery';
 };
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+type Props = {
+    decide: Row[];
+    payments: Payment[];
+    paymentsTotal: number;
+    overdue: Row[];
+    dueSoon: Row[];
+    owed: Row[];
+    refunds: (Row & { refundDue: number })[];
+    stats: { statusCounts: Record<string, number> };
+};
+
+const STAGES: OrderStatus[] = [
+    'accepted',
+    'deposit_paid',
+    'in_production',
+    'quality_check',
+    'ready',
+];
+
+function Section({
+    title,
+    count,
+    children,
+}: {
+    title: string;
+    count?: number;
+    children: React.ReactNode;
+}) {
     return (
-        <div className={`bg-card rounded-xl border border-border shadow-sm ${className}`}>
+        <section className="space-y-2">
+            <h2 className="font-display text-lg font-bold tracking-wide uppercase">
+                {title}
+                {count !== undefined && (
+                    <span className="ml-2 font-mono text-sm font-medium text-muted-foreground">
+                        {count}
+                    </span>
+                )}
+            </h2>
             {children}
-        </div>
+        </section>
     );
 }
 
-function KpiCard({ label, value, delta, icon, color = "indigo" }: { label: string; value: string; delta?: string; icon: React.ReactNode; color?: string }) {
-    const colors: Record<string, string> = {
-        indigo: "bg-indigo-50 text-indigo-600",
-        green: "bg-emerald-50 text-emerald-600",
-        amber: "bg-amber-50 text-amber-600",
-        violet: "bg-violet-50 text-violet-600",
+/** One ticket line: the job, who it is for, when it is due, what is owed. */
+function Ticket({ order, action }: { order: Row; action?: React.ReactNode }) {
+    return (
+        <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card p-3">
+            <Link
+                href={`/order-tracking/${order.id}`}
+                className="min-w-0 flex-1 basis-56"
+            >
+                <span className="block font-mono text-xs text-muted-foreground">
+                    {orderNumber(order)}
+                </span>
+                <span className="block truncate font-semibold">
+                    {orderTitle(order)}
+                </span>
+                <span className="block truncate text-sm text-muted-foreground">
+                    {order.customer} · {order.quantity} pcs
+                </span>
+            </Link>
+            <div className="flex w-40 flex-col items-start gap-1 text-sm">
+                <StatusPill status={order.status} role="tailor" />
+                <DueBadge due={order.due_date} status={order.status} />
+            </div>
+            {order.owed > 0 && (
+                <p className="text-sm">
+                    <span className="text-muted-foreground">Owes </span>
+                    <span className="font-mono font-medium">
+                        {formatRM(order.owed)}
+                    </span>
+                </p>
+            )}
+            {action}
+        </li>
+    );
+}
+
+function DecideTicket({
+    order,
+    onReject,
+}: {
+    order: Row;
+    onReject: (id: string) => void;
+}) {
+    const [fee, setFee] = useState('');
+    const [busy, setBusy] = useState(false);
+    const delivery = order.fulfilment === 'delivery';
+
+    const accept = () => {
+        setBusy(true);
+        router.post(
+            `/incoming/${encodeURIComponent(order.id)}/accept`,
+            delivery && fee.trim() ? { delivery_fee: fee.trim() } : {},
+            { preserveScroll: true, onFinish: () => setBusy(false) },
+        );
     };
 
     return (
-        <Card className="p-5 transition-all">
-            <div className="flex items-start justify-between">
-                <div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{label}</p>
-                    <p className="text-2xl font-700 text-foreground mt-1 leading-tight" style={{ fontWeight: 700 }}>{value}</p>
-                    {delta && (
-                        <p className="text-xs text-emerald-600 font-medium mt-1 flex items-center gap-1">
-                            <TrendingUp size={11} /> {delta}
-                        </p>
+        <Ticket
+            order={order}
+            action={
+                <div className="flex flex-wrap items-end gap-2">
+                    {delivery && (
+                        <label className="text-xs text-muted-foreground">
+                            Delivery fee (RM)
+                            <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                inputMode="decimal"
+                                value={fee}
+                                onChange={(event) => setFee(event.target.value)}
+                                className="mt-1 block min-h-11 w-28 rounded-md border border-input bg-[var(--field)] px-3 text-sm text-foreground"
+                            />
+                        </label>
                     )}
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={accept}
+                        className="min-h-11 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+                    >
+                        {busy ? 'Accepting…' : 'Accept'}
+                    </button>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onReject(order.id)}
+                        className="btn-secondary"
+                    >
+                        Reject
+                    </button>
                 </div>
-                <div className={`p-2.5 rounded-lg ${colors[color]}`}>
-                    {icon}
-                </div>
-            </div>
-        </Card>
+            }
+        />
     );
 }
 
-function StatusBadge({ status }: { status: OrderStatus }) {
-    const cfg = STATUS_CONFIG[status];
-    return (
-        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${cfg.color} ${cfg.bg}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-            {cfg.label}
-        </span>
-    );
-}
+export default function TailorDashboard({
+    decide,
+    payments,
+    paymentsTotal,
+    overdue,
+    dueSoon,
+    owed,
+    refunds,
+    stats,
+}: Props) {
+    const [rejectTarget, setRejectTarget] = useState<string | null>(null);
+    const [rejecting, setRejecting] = useState(false);
 
-function AvatarBadge({ initials, color = "indigo" }: { initials: string; color?: string }) {
-    const colors: Record<string, string> = {
-        indigo: "bg-indigo-100 text-indigo-700",
-        violet: "bg-violet-100 text-violet-700",
-        emerald: "bg-emerald-100 text-emerald-700",
-        amber: "bg-amber-100 text-amber-700",
+    const reject = (reason: string, notes: string) => {
+        if (!rejectTarget) {
+            return;
+        }
+
+        setRejecting(true);
+        router.post(
+            `/incoming/${encodeURIComponent(rejectTarget)}/reject`,
+            { reason, notes },
+            {
+                preserveScroll: true,
+                onSuccess: () => setRejectTarget(null),
+                onFinish: () => setRejecting(false),
+            },
+        );
     };
-    return (
-        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold ${colors[color] || colors.indigo}`}>
-            {initials}
-        </div>
+
+    const inProduction = STAGES.reduce(
+        (sum, stage) => sum + (stats.statusCounts[stage] ?? 0),
+        0,
     );
-}
-
-export default function TailorDashboard({ orders = [] }: TailorDashboardProps) {
-    const [search, setSearch] = useState('');
-    const displayOrders = useMemo(() => {
-        const matched = orders.filter((order) => matchesOrderQuery(order, search));
-
-        return search.trim() ? matched : matched.slice(0, 5);
-    }, [orders, search]);
-    const revenueData = Object.values(orders.reduce<Record<string, { month: string; revenue: number }>>((months, order) => {
-        const key = (order.createdAt || '').slice(0, 7) || 'unknown';
-        const label = order.createdAt ? new Date(order.createdAt).toLocaleString('en', { month: 'short' }) : '—';
-        months[key] = months[key] || { month: label, revenue: 0 };
-        if (order.status !== 'rejected') months[key].revenue += Number(order.total || 0);
-        return months;
-    }, {})).slice(-6);
-    const statusCounts = orders.reduce<Record<string, number>>((counts, order) => {
-        counts[order.status] = (counts[order.status] || 0) + 1;
-        return counts;
-    }, {});
-    const counted = Object.entries(statusCounts).map(([name, value]) => ({ name, value }));
-    const pieData = counted.length ? counted : [{ name: 'No orders', value: 1 }];
-    const revenueTotal = orders.filter((order) => order.status !== 'rejected').reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const nothingToDo =
+        !decide.length &&
+        !payments.length &&
+        !overdue.length &&
+        !dueSoon.length &&
+        !owed.length &&
+        !refunds.length;
 
     return (
-        <div className="space-y-6">
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
-                    <p className="text-sm text-muted-foreground mt-0.5">Welcome back, Juan. Here's your production overview.</p>
-                </div>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground bg-card border border-border px-3 py-2 rounded-lg">
-                    <Calendar size={13} />
-                    <span>{new Date().toLocaleString('en', { month: 'long', year: 'numeric' })}</span>
-                </div>
-            </div>
+        <div className="mx-auto max-w-4xl space-y-8">
+            <header>
+                <h1 className="page-title">Today</h1>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                    {nothingToDo
+                        ? 'Nothing needs you right now.'
+                        : 'What needs you, most urgent first.'}
+                </p>
+            </header>
 
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiCard label="Total Orders" value={String(orders.length)} icon={<ShoppingCart size={18} />} color="indigo" />
-                <KpiCard label="Revenue" value={`RM${revenueTotal.toLocaleString()}`} icon={<DollarSign size={18} />} color="green" />
-                <KpiCard label="In Production" value={String(statusCounts.in_production || 0)} icon={<Activity size={18} />} color="violet" />
-                <KpiCard label="Pending Review" value={String(statusCounts.pending || 0)} icon={<Clock size={18} />} color="amber" />
-            </div>
-
-            {/* Charts Row */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-                <Card className="lg:col-span-2 p-5">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-sm font-semibold text-foreground">Revenue Overview</h3>
-                        <span className="text-xs text-muted-foreground">Last 6 months</span>
-                    </div>
-                    <ResponsiveContainer width="100%" height={200}>
-                        <AreaChart data={revenueData} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                            <defs>
-                                <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.15} />
-                                    <stop offset="95%" stopColor="#4F46E5" stopOpacity={0} />
-                                </linearGradient>
-                            </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.06)" />
-                            <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fontSize: 11, fill: "#64748B" }} axisLine={false} tickLine={false} tickFormatter={v => `RM${v / 1000}k`} />
-                            <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid rgba(15,23,42,0.08)", boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.07)" }} formatter={(v) => [`RM${Number(v ?? 0).toLocaleString()}`, "Revenue"]} />
-                            <Area type="monotone" dataKey="revenue" stroke="#4F46E5" strokeWidth={2} fill="url(#revGrad)" />
-                        </AreaChart>
-                    </ResponsiveContainer>
-                </Card>
-
-                <Card className="p-5">
-                    <h3 className="text-sm font-semibold text-foreground mb-4">Orders by Status</h3>
-                    <ResponsiveContainer width="100%" height={140}>
-                        <PieChart>
-                            <Pie data={pieData} cx="50%" cy="50%" innerRadius={40} outerRadius={65} paddingAngle={3} dataKey="value">
-                                {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                            </Pie>
-                            <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid rgba(15,23,42,0.08)" }} />
-                        </PieChart>
-                    </ResponsiveContainer>
-                    <div className="space-y-1.5 mt-2">
-                        {pieData.map((d, i) => (
-                            <div key={d.name} className="flex items-center justify-between text-xs">
-                                <div className="flex items-center gap-2">
-                                    <div className="w-2.5 h-2.5 rounded-sm" style={{ background: PIE_COLORS[i] }} />
-                                    <span className="text-muted-foreground">{d.name}</span>
-                                </div>
-                                <span className="font-medium text-foreground">{d.value}%</span>
-                            </div>
+            {decide.length > 0 && (
+                <Section title="Needs your decision" count={decide.length}>
+                    <ul className="space-y-2">
+                        {decide.map((order) => (
+                            <DecideTicket
+                                key={order.id}
+                                order={order}
+                                onReject={setRejectTarget}
+                            />
                         ))}
-                    </div>
-                </Card>
-            </div>
+                    </ul>
+                </Section>
+            )}
 
-            {/* Recent Orders */}
-            <Card>
-                <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-border">
-                    <h2 className="text-sm font-semibold text-foreground">Recent Orders</h2>
-                    <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search number or name"
-                        className="w-48 rounded-lg border border-border bg-background px-3 py-1.5 text-xs focus:outline-none"
+            {payments.length > 0 && (
+                <Section title="Payments to verify" count={paymentsTotal}>
+                    <PaymentsCard
+                        payments={payments}
+                        canVerify
+                        title={`${paymentsTotal} waiting`}
                     />
-                    <button onClick={() => router.visit('/all-orders')} className="text-xs text-indigo-600 font-medium hover:underline flex items-center gap-1">View all <ChevronRight size={12} /></button>
-                </div>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b border-border">
-                                {["Order", "Customer", "Product", "Total", "Status", ""].map(h => (
-                                    <th key={h} className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-5 py-3">{h}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {displayOrders.map(order => (
-                                <tr key={order.id} className="hover:bg-muted/30 transition-colors">
-                                    <td className="px-5 py-3.5">
-                                        <p className="font-semibold text-indigo-600">{orderNumber(order)}</p>
-                                        {order.name && <p className="text-xs text-muted-foreground">{order.name}</p>}
-                                    </td>
-                                    <td className="px-5 py-3.5">
-                                        <div className="flex items-center gap-2">
-                                            <AvatarBadge initials={order.avatar} />
-                                            <span className="font-medium text-foreground">{order.customer}</span>
-                                        </div>
-                                    </td>
-                                    <td className="px-5 py-3.5 text-foreground">{order.product}</td>
-                                    <td className="px-5 py-3.5 font-semibold text-foreground">RM{order.total}</td>
-                                    <td className="px-5 py-3.5"><StatusBadge status={order.status} /></td>
-                                    <td className="px-5 py-3.5">
-                                        <button onClick={() => router.visit(`/order-tracking/${encodeURIComponent(order.id)}`)} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
-                                            <Eye size={14} />
+                    {paymentsTotal > payments.length && (
+                        <Link
+                            href="/payments"
+                            className="inline-flex min-h-11 items-center text-sm font-medium underline"
+                        >
+                            See all {paymentsTotal}
+                        </Link>
+                    )}
+                </Section>
+            )}
+
+            {overdue.length > 0 && (
+                <Section title="Overdue" count={overdue.length}>
+                    <ul className="space-y-2">
+                        {overdue.map((order) => (
+                            <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {dueSoon.length > 0 && (
+                <Section title="Due this week" count={dueSoon.length}>
+                    <ul className="space-y-2">
+                        {dueSoon.map((order) => (
+                            <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {owed.length > 0 && (
+                <Section title="Ready, balance owed" count={owed.length}>
+                    <ul className="space-y-2">
+                        {owed.map((order) => (
+                            <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {refunds.length > 0 && (
+                <Section title="Refunds to send" count={refunds.length}>
+                    <ul className="space-y-2">
+                        {refunds.map((order) => (
+                            <Ticket
+                                key={order.id}
+                                order={{ ...order, owed: 0 }}
+                                action={
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <span className="font-mono text-sm font-medium">
+                                            {formatRM(order.refundDue)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="btn-secondary"
+                                            onClick={() => {
+                                                if (
+                                                    window.confirm(
+                                                        `Mark ${formatRM(order.refundDue)} as sent to ${order.customer}? They will be told.`,
+                                                    )
+                                                ) {
+                                                    router.post(
+                                                        `/orders/${order.id}/refund-paid`,
+                                                        {},
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            Mark as sent
                                         </button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </Card>
+                                    </div>
+                                }
+                            />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            <Section title="In production" count={inProduction}>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                    {STAGES.map((stage) => (
+                        <li key={stage}>
+                            <Link
+                                href="/kanban"
+                                className="flex min-h-11 flex-col rounded-md border border-border bg-card p-3"
+                            >
+                                <span className="font-mono text-2xl font-medium">
+                                    {stats.statusCounts[stage] ?? 0}
+                                </span>
+                                <span className="text-xs text-muted-foreground">
+                                    {STATUS_LABEL[stage]}
+                                </span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </Section>
+
+            <RejectOrderDialog
+                key={rejectTarget ?? 'reject'}
+                open={rejectTarget !== null}
+                busy={rejecting}
+                onClose={() => setRejectTarget(null)}
+                onConfirm={reject}
+            />
         </div>
     );
 }

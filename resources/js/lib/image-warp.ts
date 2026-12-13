@@ -1,11 +1,16 @@
-import type { CurvePush, HalfId } from "@/lib/sheet-edit";
+import type { CurvePush, HalfId } from '@/lib/sheet-edit';
 
 export const PUSH_RADIUS = 0.09;
 
 type Point = { x: number; y: number };
 
 /** How far the picture under a frame point slides. Coordinates are fractions of the full atlas. */
-export function displacementAt(x: number, y: number, half: HalfId, pushes: CurvePush[]): Point {
+export function displacementAt(
+    x: number,
+    y: number,
+    half: HalfId,
+    pushes: CurvePush[],
+): Point {
     let weight = 0;
     let dx = 0;
     let dy = 0;
@@ -49,23 +54,50 @@ export function paintWarpedHalf(
     half: HalfId,
     pushes: CurvePush[],
 ) {
-    const relevant = pushes.some((push) => push.half === half && (push.dx !== 0 || push.dy !== 0));
+    const relevant = pushes.some(
+        (push) => push.half === half && (push.dx !== 0 || push.dy !== 0),
+    );
 
     if (!relevant) {
-        context.drawImage(placed, frameX, 0, frameWidth, frameHeight, frameX, 0, frameWidth, frameHeight);
+        context.drawImage(
+            placed,
+            frameX,
+            0,
+            frameWidth,
+            frameHeight,
+            frameX,
+            0,
+            frameWidth,
+            frameHeight,
+        );
 
         return;
     }
 
-    const sourceContext = placed.getContext("2d", { willReadFrequently: true });
+    const sourceContext = placed.getContext('2d', { willReadFrequently: true });
 
     if (!sourceContext) {
-        context.drawImage(placed, frameX, 0, frameWidth, frameHeight, frameX, 0, frameWidth, frameHeight);
+        context.drawImage(
+            placed,
+            frameX,
+            0,
+            frameWidth,
+            frameHeight,
+            frameX,
+            0,
+            frameWidth,
+            frameHeight,
+        );
 
         return;
     }
 
-    const source = sourceContext.getImageData(frameX, 0, frameWidth, frameHeight);
+    const source = sourceContext.getImageData(
+        frameX,
+        0,
+        frameWidth,
+        frameHeight,
+    );
     const src = source.data;
     const width = frameWidth;
     const height = frameHeight;
@@ -93,7 +125,17 @@ export function paintWarpedHalf(
     maxX = Math.min(width, maxX);
     maxY = Math.min(height, maxY);
 
-    context.drawImage(placed, frameX, 0, frameWidth, frameHeight, frameX, 0, frameWidth, frameHeight);
+    context.drawImage(
+        placed,
+        frameX,
+        0,
+        frameWidth,
+        frameHeight,
+        frameX,
+        0,
+        frameWidth,
+        frameHeight,
+    );
 
     if (maxX <= minX || maxY <= minY) {
         return;
@@ -104,8 +146,19 @@ export function paintWarpedHalf(
 
     for (let y = minY; y < maxY; y += 1) {
         for (let x = minX; x < maxX; x += 1) {
-            const slide = displacementAt((frameX + x) / outputSize, y / outputSize, half, pushes);
-            const pixel = sample(src, width, height, x - slide.x * outputSize, y - slide.y * outputSize);
+            const slide = displacementAt(
+                (frameX + x) / outputSize,
+                y / outputSize,
+                half,
+                pushes,
+            );
+            const pixel = sample(
+                src,
+                width,
+                height,
+                x - slide.x * outputSize,
+                y - slide.y * outputSize,
+            );
             const offset = ((y - minY) * (maxX - minX) + (x - minX)) * 4;
             dst[offset] = pixel[0];
             dst[offset + 1] = pixel[1];
@@ -117,7 +170,13 @@ export function paintWarpedHalf(
     context.putImageData(output, frameX + minX, minY);
 }
 
-function sample(src: Uint8ClampedArray, width: number, height: number, x: number, y: number): [number, number, number, number] {
+function sample(
+    src: Uint8ClampedArray,
+    width: number,
+    height: number,
+    x: number,
+    y: number,
+): [number, number, number, number] {
     if (x < 0 || y < 0 || x >= width - 1 || y >= height - 1) {
         return [255, 255, 255, 255];
     }
@@ -133,7 +192,12 @@ function sample(src: Uint8ClampedArray, width: number, height: number, x: number
         const i01 = index(x0, y0 + 1) + channel;
         const i11 = index(x0 + 1, y0 + 1) + channel;
 
-        return src[i00] * (1 - tx) * (1 - ty) + src[i10] * tx * (1 - ty) + src[i01] * (1 - tx) * ty + src[i11] * tx * ty;
+        return (
+            src[i00] * (1 - tx) * (1 - ty) +
+            src[i10] * tx * (1 - ty) +
+            src[i01] * (1 - tx) * ty +
+            src[i11] * tx * ty
+        );
     };
 
     return [blend(0), blend(1), blend(2), blend(3)];

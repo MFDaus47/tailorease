@@ -1,861 +1,1397 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
+import { panelById } from '../lib/garment-template';
+import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
+import {
+    clampIntoPanel,
+    legacyToMm,
+    pieceIdOf,
+    safeFrame,
+    toMillimetres,
+} from '../lib/panel-space';
+import { cleanPartColors } from '../lib/part-colors';
+import type { PartColors, PartKey } from '../lib/part-colors';
+import { fitIntoZone } from '../lib/placement-zones';
+import type { PlacementZone } from '../lib/placement-zones';
+import { elementOnPanel } from '../lib/production-doc';
 import type {
-  DesignElement,
-  DesignerState,
-  TextElement,
-  ImageElement,
-  ShapeElement,
-  StickerElement,
-  LineElement,
-  ShapeType,
-  ShirtView,
-  ViewMode,
-  ProductType,
-  PrintZone,
-} from "../types/designer";
-
-const DEFAULT_ZONE = { x: 110, y: 80, width: 180, height: 220 };
+    DesignElement,
+    DesignerState,
+    TextElement,
+    ImageElement,
+    ShapeElement,
+    StickerElement,
+    LineElement,
+    ShapeType,
+    ShirtView,
+    ViewMode,
+    ProductType,
+    PrintZone,
+} from '../types/designer';
 
 function generateId() {
-  return `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    return `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function clampToZone(
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): { x: number; y: number } {
-  const cx = Math.max(DEFAULT_ZONE.x, Math.min(x, DEFAULT_ZONE.x + DEFAULT_ZONE.width - width));
-  const cy = Math.max(DEFAULT_ZONE.y, Math.min(y, DEFAULT_ZONE.y + DEFAULT_ZONE.height - height));
+/** The safe area of the piece being edited. It is null until the pattern has loaded, and nothing is placed by guesswork before then. */
+function activeFrame(panelRef?: RefObject<Panel | null>) {
+    return panelRef?.current ? safeFrame(panelRef.current) : null;
+}
 
-  return { x: cx, y: cy };
+/** What a ready-made text style changes from the plain default. "scale" multiplies the default size. */
+export type TextStyle = {
+    name?: string;
+    fontFamily?: string;
+    fontStyle?: 'normal' | 'italic';
+    fontWeight?: 'normal' | 'bold';
+    letterSpacing?: number;
+    scale?: number;
+};
+
+function centerIn(
+    frame: { x: number; y: number; width: number; height: number },
+    width: number,
+    height: number,
+) {
+    return {
+        x: frame.x + Math.max(0, (frame.width - width) / 2),
+        y: frame.y + Math.max(0, (frame.height - height) / 2),
+    };
+}
+
+/** Black or white, whichever reads on the shirt. */
+export function inkOn(shirt: string): string {
+    const clean = (shirt || '#ffffff').replace('#', '');
+    const full =
+        clean.length === 3
+            ? clean
+                  .split('')
+                  .map((c) => c + c)
+                  .join('')
+            : clean;
+    const red = parseInt(full.substring(0, 2), 16) || 0;
+    const green = parseInt(full.substring(2, 4), 16) || 0;
+    const blue = parseInt(full.substring(4, 6), 16) || 0;
+
+    return (red * 299 + green * 587 + blue * 114) / 1000 > 150
+        ? '#111111'
+        : '#ffffff';
 }
 
 export type StickerRecord = {
-  id: string;
-  name: string;
-  slug: string;
-  svg: string;
+    id: string;
+    name: string;
+    slug: string;
+    svg: string;
 };
 
 export function useDesigner(
-  library: StickerRecord[] = [],
-  initial?: { elements?: DesignElement[]; shirtColor?: string; productType?: ProductType } | null,
+    library: StickerRecord[] = [],
+    initial?: {
+        elements?: DesignElement[];
+        shirtColor?: string;
+        partColors?: PartColors | null;
+        productType?: ProductType;
+    } | null,
+    panelRef?: RefObject<Panel | null>,
+    templateRef?: RefObject<GarmentTemplate | null>,
 ) {
-  const stageRef = useRef<any>(null);
-  const libraryRef = useRef(library);
-  libraryRef.current = library;
-  const startingElements = initial?.elements ?? [];
+    const stageRef = useRef<any>(null);
+    const libraryRef = useRef(library);
 
-  const [state, setState] = useState<DesignerState>({
-    elements: startingElements,
-    selectedId: null,
-    shirtColor: initial?.shirtColor ?? "#1a1a2e",
-    activeView: "front",
-    viewMode: "split", // Default to split view so 3D shirt is visible immediately!
-    productType: initial?.productType ?? "tshirt",
-    printZone: "front",
-    history: [startingElements],
-    historyIndex: 0,
-    zoom: 1,
-    panX: 0,
-    panY: 0,
-    showGrid: false,
-    snapEnabled: true,
-    live3dDataUrl: null,
-  });
-  const viewRef = useRef(state.activeView);
-  viewRef.current = state.activeView;
+    useLayoutEffect(() => {
+        libraryRef.current = library;
+    }, [library]);
 
-  // ── History ──────────────────────────────────────────────────────────────
-  const pushHistory = useCallback(
-    (elements: DesignElement[]) => {
-      setState((prev) => {
-        const newHistory = prev.history.slice(0, prev.historyIndex + 1);
-        newHistory.push([...elements]);
+    const startingElements = initial?.elements ?? [];
 
-        return {
-          ...prev,
-          elements,
-          history: newHistory.slice(-50),
-          historyIndex: Math.min(newHistory.length - 1, 49),
-        };
-      });
-    },
-    []
-  );
-
-  const undo = useCallback(() => {
-    setState((prev) => {
-      if (prev.historyIndex <= 0) return prev;
-
-      const newIndex = prev.historyIndex - 1;
-
-      return {
-        ...prev,
-        elements: [...prev.history[newIndex]],
-        historyIndex: newIndex,
+    const [state, setState] = useState<DesignerState>({
+        elements: startingElements,
         selectedId: null,
-      };
+        shirtColor: initial?.shirtColor ?? '#1a1a2e',
+        partColors: cleanPartColors(
+            initial?.partColors,
+            initial?.shirtColor ?? '#1a1a2e',
+        ),
+        activeView: 'front',
+        viewMode: '2d',
+        productType: initial?.productType ?? 'tshirt',
+        printZone: 'front',
+        history: [startingElements],
+        historyIndex: 0,
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        showGrid: false,
+        snapEnabled: true,
+        live3dDataUrl: null,
     });
-  }, []);
+    const viewRef = useRef(state.activeView);
 
-  const redo = useCallback(() => {
-    setState((prev) => {
-      if (prev.historyIndex >= prev.history.length - 1) return prev;
+    useLayoutEffect(() => {
+        viewRef.current = state.activeView;
+    }, [state.activeView]);
 
-      const newIndex = prev.historyIndex + 1;
+    // ── History ──────────────────────────────────────────────────────────────
+    const pushHistory = useCallback((elements: DesignElement[]) => {
+        setState((prev) => {
+            const newHistory = prev.history.slice(0, prev.historyIndex + 1);
+            newHistory.push([...elements]);
 
-      return {
-        ...prev,
-        elements: [...prev.history[newIndex]],
-        historyIndex: newIndex,
-        selectedId: null,
-      };
-    });
-  }, []);
+            return {
+                ...prev,
+                elements,
+                history: newHistory.slice(-50),
+                historyIndex: Math.min(newHistory.length - 1, 49),
+            };
+        });
+    }, []);
 
-  // ── Add Elements ─────────────────────────────────────────────────────────
-  const addText = useCallback((initialText = "YOUR TEXT HERE") => {
-    const pos = clampToZone(150, 150, 140, 40);
-    const el: TextElement = {
-      id: generateId(),
-      type: "text",
-      name: "Text",
-      x: pos.x,
-      y: pos.y,
-      width: 140,
-      height: 40,
-      rotation: 0,
-      opacity: 1,
-      locked: false,
-      visible: true,
-      scaleX: 1,
-      scaleY: 1,
-      text: initialText,
-      fontSize: 22,
-      fontFamily: "Inter",
-      fontStyle: "normal",
-      fontWeight: "bold",
-      textDecoration: "",
-      fill: "#ffffff",
-      align: "center",
-      letterSpacing: 1,
-      curvature: 0,
-      stroke: "",
-      strokeWidth: 0,
-      shadowColor: "rgba(0,0,0,0.5)",
-      shadowBlur: 0,
-      shadowOffsetX: 0,
-      shadowOffsetY: 0,
-      textTransform: "none",
-    };
-    const next = [...state.elements, { ...el, panel: viewRef.current }];
-    pushHistory(next);
-    setState((prev) => ({ ...prev, selectedId: el.id }));
-  }, [state.elements, pushHistory]);
+    const undo = useCallback(() => {
+        setState((prev) => {
+            if (prev.historyIndex <= 0) {
+                return prev;
+            }
 
-  const addShape = useCallback(
-    (shapeType: ShapeType) => {
-      const pos = clampToZone(155, 145, 90, 90);
-      const el: ShapeElement = {
-        id: generateId(),
-        type: "shape",
-        name: shapeType.charAt(0).toUpperCase() + shapeType.slice(1),
-        x: pos.x,
-        y: pos.y,
-        width: 90,
-        height: 90,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        visible: true,
-        scaleX: 1,
-        scaleY: 1,
-        shapeType,
-        fill: "#6366f1",
-        stroke: "#ffffff",
-        strokeWidth: 0,
-        cornerRadius: shapeType === "rect" ? 8 : 0,
-      };
-      const next = [...state.elements, { ...el, panel: viewRef.current }];
-      pushHistory(next);
-      setState((prev) => ({ ...prev, selectedId: el.id }));
-    },
-    [state.elements, pushHistory]
-  );
+            const newIndex = prev.historyIndex - 1;
 
-  const addSticker = useCallback(
-    (sticker: { id: string; name: string; svg: string }) => {
-      const pos = clampToZone(160, 155, 60, 60);
-      const el: StickerElement = {
-        id: generateId(),
-        type: "sticker",
-        name: sticker.name,
-        x: pos.x,
-        y: pos.y,
-        width: 60,
-        height: 60,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        visible: true,
-        scaleX: 1,
-        scaleY: 1,
-        stickerId: sticker.id,
-        svg: sticker.svg,
-      };
-      const next = [...state.elements, { ...el, panel: viewRef.current }];
-      pushHistory(next);
-      setState((prev) => ({ ...prev, selectedId: el.id }));
-    },
-    [state.elements, pushHistory]
-  );
+            const restored = [...prev.history[newIndex]];
 
-  const addImage = useCallback(
-    (src: string, name: string) => {
-      const img = new window.Image();
-      img.onload = () => {
-        const maxW = 150;
-        const ratio = img.height / img.width;
-        const w = Math.min(maxW, img.width);
-        const h = w * ratio;
-        const pos = clampToZone(130, 130, w, h);
-        const el: ImageElement = {
-          id: generateId(),
-          type: "image",
-          name,
-          src,
-          x: pos.x,
-          y: pos.y,
-          width: w,
-          height: h,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+            return {
+                ...prev,
+                elements: restored,
+                historyIndex: newIndex,
+                // Keep the selection when the element still exists, so a few undos do not lose your place.
+                selectedId: restored.some(
+                    (element) => element.id === prev.selectedId,
+                )
+                    ? prev.selectedId
+                    : null,
+            };
+        });
+    }, []);
+
+    const redo = useCallback(() => {
+        setState((prev) => {
+            if (prev.historyIndex >= prev.history.length - 1) {
+                return prev;
+            }
+
+            const newIndex = prev.historyIndex + 1;
+
+            const restored = [...prev.history[newIndex]];
+
+            return {
+                ...prev,
+                elements: restored,
+                historyIndex: newIndex,
+                // Keep the selection when the element still exists, so a few undos do not lose your place.
+                selectedId: restored.some(
+                    (element) => element.id === prev.selectedId,
+                )
+                    ? prev.selectedId
+                    : null,
+            };
+        });
+    }, []);
+
+    // ── Add Elements ─────────────────────────────────────────────────────────
+    const addText = useCallback(
+        (initialText = 'YOUR TEXT HERE', style: TextStyle = {}) => {
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
+            const fontSize = Math.round(
+                Math.min(30, Math.max(8, frame.width * 0.055)) *
+                    (style.scale ?? 1),
+            );
+            const width = Math.min(frame.width * 0.85, 330);
+            const height = fontSize * 1.2;
+            const pos = centerIn(frame, width, height);
+            const el: TextElement = {
+                id: generateId(),
+                type: 'text',
+                name: style.name ?? 'Text',
+                units: 'mm',
+                x: pos.x,
+                y: pos.y,
+                width,
+                height,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                scaleX: 1,
+                scaleY: 1,
+                text: initialText,
+                fontSize,
+                fontFamily: style.fontFamily ?? 'Inter',
+                fontStyle: style.fontStyle ?? 'normal',
+                fontWeight: style.fontWeight ?? 'bold',
+                textDecoration: '',
+                fill: inkOn(state.shirtColor),
+                align: 'center',
+                letterSpacing: style.letterSpacing ?? 0.5,
+                lineHeight: 1.2,
+                curvature: 0,
+                stroke: '',
+                strokeWidth: 0,
+                shadowColor: '#000000',
+                shadowBlur: 0,
+                shadowOffsetX: 0,
+                shadowOffsetY: 0,
+                textTransform: 'none',
+            };
+            const next = [...state.elements, { ...el, panel: viewRef.current }];
+            pushHistory(next);
+            setState((prev) => ({ ...prev, selectedId: el.id }));
+        },
+        [state.elements, state.shirtColor, pushHistory, panelRef],
+    );
+
+    /** A player's name over their number, centred on the back piece. The number is selected so it can be restyled at once. */
+    const addTeamKit = useCallback(
+        (kit: { name: string; number: string; fontFamily: string }) => {
+            const back = templateRef?.current
+                ? panelById(templateRef.current, 'back')
+                : null;
+
+            if (!back) {
+                return;
+            }
+
+            const frame = safeFrame(back);
+            const name = kit.name.trim().toUpperCase();
+            const number = kit.number.trim();
+            const ink = inkOn(state.shirtColor);
+            const text = (
+                label: string,
+                value: string,
+                fontSize: number,
+                top: number,
+            ): TextElement & { panel: PanelId } => ({
+                id: generateId(),
+                type: 'text',
+                name: label,
+                units: 'mm',
+                panel: 'back',
+                x: frame.x,
+                y: top,
+                width: frame.width,
+                height: fontSize * 1.2,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                scaleX: 1,
+                scaleY: 1,
+                text: value,
+                fontSize,
+                fontFamily: kit.fontFamily,
+                fontStyle: 'normal',
+                fontWeight: 'bold',
+                textDecoration: '',
+                fill: ink,
+                align: 'center',
+                letterSpacing: label === 'Name' ? 3 : 0,
+                lineHeight: 1,
+                curvature: 0,
+                stroke: '',
+                strokeWidth: 0,
+                shadowColor: '#000000',
+                shadowBlur: 0,
+                shadowOffsetX: 0,
+                shadowOffsetY: 0,
+                textTransform: 'none',
+            });
+            const numberSize = Math.round(frame.height * 0.3);
+            // A long surname shrinks to stay inside the piece; roughly 0.62 of the size is the width of a letter.
+            const nameSize = Math.round(
+                Math.min(
+                    frame.width * 0.1,
+                    (frame.width * 0.9) / Math.max(name.length, 1) / 0.72,
+                ),
+            );
+            const nameTop = back.heightMm * 0.2;
+            const added: Array<TextElement & { panel: PanelId }> = [];
+
+            if (name) {
+                added.push(text('Name', name, nameSize, nameTop));
+            }
+
+            if (number) {
+                added.push(
+                    text(
+                        'Number',
+                        number,
+                        numberSize,
+                        nameTop + nameSize * 1.5,
+                    ),
+                );
+            }
+
+            if (added.length === 0) {
+                return;
+            }
+
+            pushHistory([...state.elements, ...added]);
+            setState((prev) => ({
+                ...prev,
+                activeView: 'back',
+                selectedId: added[added.length - 1].id,
+            }));
+        },
+        [state.elements, state.shirtColor, pushHistory, templateRef],
+    );
+
+    const addShape = useCallback(
+        (shapeType: ShapeType) => {
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
+            const size = Math.min(frame.width, frame.height) * 0.28;
+            const pos = centerIn(frame, size, size);
+            const el: ShapeElement = {
+                id: generateId(),
+                type: 'shape',
+                name: shapeType.charAt(0).toUpperCase() + shapeType.slice(1),
+                units: 'mm',
+                x: pos.x,
+                y: pos.y,
+                width: size,
+                height: size,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                scaleX: 1,
+                scaleY: 1,
+                shapeType,
+                fill: '#6366f1',
+                stroke: '#ffffff',
+                strokeWidth: 0,
+                cornerRadius: shapeType === 'rect' ? 2 : 0,
+            };
+            const next = [...state.elements, { ...el, panel: viewRef.current }];
+            pushHistory(next);
+            setState((prev) => ({ ...prev, selectedId: el.id }));
+        },
+        [state.elements, pushHistory, panelRef],
+    );
+
+    const addSticker = useCallback(
+        (sticker: { id: string; name: string; svg: string }) => {
+            const frame = activeFrame(panelRef);
+
+            if (!frame) {
+                return;
+            }
+
+            const size = Math.min(frame.width, frame.height) * 0.22;
+            const pos = centerIn(frame, size, size);
+            const el: StickerElement = {
+                id: generateId(),
+                type: 'sticker',
+                name: sticker.name,
+                units: 'mm',
+                x: pos.x,
+                y: pos.y,
+                width: size,
+                height: size,
+                rotation: 0,
+                opacity: 1,
+                locked: false,
+                visible: true,
+                scaleX: 1,
+                scaleY: 1,
+                stickerId: sticker.id,
+                svg: sticker.svg,
+            };
+            const next = [...state.elements, { ...el, panel: viewRef.current }];
+            pushHistory(next);
+            setState((prev) => ({ ...prev, selectedId: el.id }));
+        },
+        [state.elements, pushHistory, panelRef],
+    );
+
+    const addImage = useCallback(
+        (src: string, name: string) => {
+            const img = new window.Image();
+            img.onload = () => {
+                const frame = activeFrame(panelRef);
+
+                if (!frame) {
+                    return;
+                }
+
+                const ratio = img.height / Math.max(img.width, 1);
+                let w = frame.width * 0.42;
+                let h = w * ratio;
+
+                if (h > frame.height * 0.8) {
+                    h = frame.height * 0.8;
+                    w = h / Math.max(ratio, 0.01);
+                }
+
+                const pos = centerIn(frame, w, h);
+                const el: ImageElement = {
+                    id: generateId(),
+                    type: 'image',
+                    name,
+                    units: 'mm',
+                    src,
+                    x: pos.x,
+                    y: pos.y,
+                    width: w,
+                    height: h,
+                    rotation: 0,
+                    opacity: 1,
+                    locked: false,
+                    visible: true,
+                    scaleX: 1,
+                    scaleY: 1,
+                };
+                const next = [
+                    ...state.elements,
+                    { ...el, panel: viewRef.current },
+                ];
+                pushHistory(next);
+                setState((prev) => ({ ...prev, selectedId: el.id }));
+            };
+            img.src = src;
+        },
+        [state.elements, pushHistory, panelRef],
+    );
+
+    const addLine = useCallback(() => {
+        const frame = activeFrame(panelRef);
+
+        if (!frame) {
+            return;
+        }
+
+        const width = frame.width * 0.4;
+        const pos = centerIn(frame, width, 2);
+        const el: LineElement = {
+            id: generateId(),
+            type: 'line',
+            name: 'Line',
+            units: 'mm',
+            x: pos.x,
+            y: pos.y,
+            width,
+            height: 2,
+            rotation: 0,
+            opacity: 1,
+            locked: false,
+            visible: true,
+            scaleX: 1,
+            scaleY: 1,
+            points: [0, 1, width, 1],
+            stroke: '#6366f1',
+            strokeWidth: 1.2,
+            lineCap: 'round',
+            lineJoin: 'round',
+            dash: [],
         };
         const next = [...state.elements, { ...el, panel: viewRef.current }];
         pushHistory(next);
         setState((prev) => ({ ...prev, selectedId: el.id }));
-      };
-      img.src = src;
-    },
-    [state.elements, pushHistory]
-  );
+    }, [state.elements, pushHistory, panelRef]);
 
-  const addLine = useCallback(() => {
-    const pos = clampToZone(150, 180, 100, 4);
-    const el: LineElement = {
-      id: generateId(),
-      type: "line",
-      name: "Line",
-      x: pos.x,
-      y: pos.y,
-      width: 100,
-      height: 4,
-      rotation: 0,
-      opacity: 1,
-      locked: false,
-      visible: true,
-      scaleX: 1,
-      scaleY: 1,
-      points: [0, 0, 100, 0],
-      stroke: "#6366f1",
-      strokeWidth: 4,
-      lineCap: "round",
-      lineJoin: "round",
-      dash: [],
-    };
-    const next = [...state.elements, { ...el, panel: viewRef.current }];
-    pushHistory(next);
-    setState((prev) => ({ ...prev, selectedId: el.id }));
-  }, [state.elements, pushHistory]);
+    // ── Load Preset Full Templates ───────────────────────────────────────────
+    const loadFullTemplate = useCallback(
+        (templateKey: string) => {
+            const placed = (
+                slug: string,
+                x: number,
+                y: number,
+                size = 60,
+            ): StickerElement | null => {
+                const found = libraryRef.current.find(
+                    (item) => item.slug === slug,
+                );
 
-  // ── Load Preset Full Templates ───────────────────────────────────────────
-  const loadFullTemplate = useCallback((templateKey: string) => {
-    const placed = (slug: string, x: number, y: number, size = 60): StickerElement | null => {
-      const found = libraryRef.current.find((item) => item.slug === slug);
-      if (!found) return null;
-      return {
-        id: generateId(),
-        type: "sticker",
-        name: found.name,
-        stickerId: found.id,
-        svg: found.svg,
-        x,
-        y,
-        width: size,
-        height: size,
-        rotation: 0,
-        opacity: 1,
-        locked: false,
-        visible: true,
-        scaleX: 1,
-        scaleY: 1,
-      };
-    };
+                if (!found) {
+                    return null;
+                }
 
-    let templateElements: Array<DesignElement | null> = [];
+                return {
+                    id: generateId(),
+                    type: 'sticker',
+                    name: found.name,
+                    stickerId: found.id,
+                    svg: found.svg,
+                    x,
+                    y,
+                    width: size,
+                    height: size,
+                    rotation: 0,
+                    opacity: 1,
+                    locked: false,
+                    visible: true,
+                    scaleX: 1,
+                    scaleY: 1,
+                };
+            };
 
-    if (templateKey === "esports") {
-      templateElements = [
-        {
-          id: generateId(),
-          type: "shape",
-          name: "Shield",
-          shapeType: "triangle",
-          x: 155,
-          y: 110,
-          width: 90,
-          height: 90,
-          rotation: 180,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
-          fill: "#6366f1",
-          stroke: "#ffffff",
-          strokeWidth: 2,
+            let templateElements: Array<DesignElement | null> = [];
+
+            if (templateKey === 'esports') {
+                templateElements = [
+                    {
+                        id: generateId(),
+                        type: 'shape',
+                        name: 'Shield',
+                        shapeType: 'triangle',
+                        x: 155,
+                        y: 110,
+                        width: 90,
+                        height: 90,
+                        rotation: 180,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                        fill: '#6366f1',
+                        stroke: '#ffffff',
+                        strokeWidth: 2,
+                    },
+                    placed('crown', 170, 115),
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'Title',
+                        text: 'ESPORTS CHAMPIONS',
+                        fontSize: 16,
+                        fontFamily: 'Bebas Neue',
+                        fontStyle: 'normal',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#ffffff',
+                        align: 'center',
+                        letterSpacing: 2,
+                        x: 120,
+                        y: 205,
+                        width: 160,
+                        height: 30,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'Year',
+                        text: `— ${new Date().getFullYear()} SEASON —`,
+                        fontSize: 10,
+                        fontFamily: 'Inter',
+                        fontStyle: 'normal',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#818cf8',
+                        align: 'center',
+                        letterSpacing: 1.5,
+                        x: 130,
+                        y: 235,
+                        width: 140,
+                        height: 20,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                ];
+            } else if (templateKey === 'varsity') {
+                templateElements = [
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'College Arc',
+                        text: 'TAILOREASE ATHLETICS',
+                        fontSize: 18,
+                        fontFamily: 'Oswald',
+                        fontStyle: 'normal',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#fbbf24',
+                        align: 'center',
+                        letterSpacing: 2,
+                        x: 115,
+                        y: 110,
+                        width: 170,
+                        height: 40,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                        stroke: '#000000',
+                        strokeWidth: 1,
+                    },
+                    placed('trophy', 170, 155),
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'Number',
+                        text: '98',
+                        fontSize: 42,
+                        fontFamily: 'Bebas Neue',
+                        fontStyle: 'normal',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#ffffff',
+                        align: 'center',
+                        letterSpacing: 1,
+                        x: 150,
+                        y: 215,
+                        width: 100,
+                        height: 50,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                ];
+            } else if (templateKey === 'cyberpunk') {
+                templateElements = [
+                    {
+                        id: generateId(),
+                        type: 'shape',
+                        name: 'Background Box',
+                        shapeType: 'rect',
+                        fill: '#181825',
+                        stroke: '#f43f5e',
+                        strokeWidth: 2,
+                        x: 125,
+                        y: 120,
+                        width: 150,
+                        height: 120,
+                        rotation: 0,
+                        opacity: 0.9,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                        cornerRadius: 4,
+                    },
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'Cyber Text',
+                        text: 'CYBER CITY',
+                        fontSize: 22,
+                        fontFamily: 'Montserrat',
+                        fontStyle: 'normal',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#38bdf8',
+                        align: 'center',
+                        letterSpacing: 3,
+                        x: 130,
+                        y: 140,
+                        width: 140,
+                        height: 30,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                    placed('flame', 175, 170, 50),
+                ];
+            } else if (templateKey === 'vintage') {
+                templateElements = [
+                    {
+                        id: generateId(),
+                        type: 'shape',
+                        name: 'Circle Frame',
+                        shapeType: 'circle',
+                        fill: 'transparent',
+                        stroke: '#fbbf24',
+                        strokeWidth: 3,
+                        x: 150,
+                        y: 120,
+                        width: 100,
+                        height: 100,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                    placed('target', 170, 140),
+                    {
+                        id: generateId(),
+                        type: 'text',
+                        name: 'Explore Text',
+                        text: 'WILD EXPLORER',
+                        fontSize: 15,
+                        fontFamily: 'Playfair Display',
+                        fontStyle: 'italic',
+                        fontWeight: 'bold',
+                        textDecoration: '',
+                        fill: '#fef3c7',
+                        align: 'center',
+                        letterSpacing: 2,
+                        x: 125,
+                        y: 230,
+                        width: 150,
+                        height: 30,
+                        rotation: 0,
+                        opacity: 1,
+                        locked: false,
+                        visible: true,
+                        scaleX: 1,
+                        scaleY: 1,
+                    },
+                ];
+            }
+
+            // The presets are laid out for the chest, so they always land on the front piece.
+            const frontPanel =
+                (templateRef?.current
+                    ? panelById(templateRef.current, 'front')
+                    : null) ??
+                panelRef?.current ??
+                null;
+            const readyElements = templateElements
+                .filter((element): element is DesignElement => element !== null)
+                .map((element) => {
+                    const placed = { ...element, panel: 'front' as ShirtView };
+
+                    return frontPanel ? legacyToMm(placed, frontPanel) : placed;
+                });
+
+            if (readyElements.length > 0) {
+                // Other pieces keep their artwork; only the front is replaced.
+                const kept = state.elements.filter(
+                    (element) => (element.panel ?? 'front') !== 'front',
+                );
+                pushHistory([...kept, ...readyElements]);
+                setState((prev) => ({
+                    ...prev,
+                    activeView: 'front',
+                    selectedId: readyElements[0]?.id ?? null,
+                }));
+            }
         },
-        placed("crown", 170, 115),
-        {
-          id: generateId(),
-          type: "text",
-          name: "Title",
-          text: "ESPORTS CHAMPIONS",
-          fontSize: 16,
-          fontFamily: "Bebas Neue",
-          fontStyle: "normal",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#ffffff",
-          align: "center",
-          letterSpacing: 2,
-          x: 120,
-          y: 205,
-          width: 160,
-          height: 30,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [pushHistory, state.elements, panelRef, templateRef],
+    );
+
+    // ── Update Elements ──────────────────────────────────────────────────────
+    const updateElement = useCallback(
+        (id: string, updates: Partial<DesignElement>) => {
+            const next = state.elements.map((el) =>
+                el.id === id ? ({ ...el, ...updates } as DesignElement) : el,
+            );
+            pushHistory(next);
         },
-        {
-          id: generateId(),
-          type: "text",
-          name: "Year",
-          text: "— 2025 SEASON —",
-          fontSize: 10,
-          fontFamily: "Inter",
-          fontStyle: "normal",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#818cf8",
-          align: "center",
-          letterSpacing: 1.5,
-          x: 130,
-          y: 235,
-          width: 140,
-          height: 20,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [state.elements, pushHistory],
+    );
+
+    const updateElementLive = useCallback(
+        (id: string, updates: Partial<DesignElement>) => {
+            setState((prev) => ({
+                ...prev,
+                elements: prev.elements.map((el) =>
+                    el.id === id
+                        ? ({ ...el, ...updates } as DesignElement)
+                        : el,
+                ),
+            }));
         },
-      ];
-    } else if (templateKey === "varsity") {
-      templateElements = [
-        {
-          id: generateId(),
-          type: "text",
-          name: "College Arc",
-          text: "TAILOREASE ATHLETICS",
-          fontSize: 18,
-          fontFamily: "Oswald",
-          fontStyle: "normal",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#fbbf24",
-          align: "center",
-          letterSpacing: 2,
-          x: 115,
-          y: 110,
-          width: 170,
-          height: 40,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
-          stroke: "#000000",
-          strokeWidth: 1,
+        [],
+    );
+
+    const deleteElement = useCallback(
+        (id: string) => {
+            const next = state.elements.filter((el) => el.id !== id);
+            pushHistory(next);
+            setState((prev) => ({ ...prev, selectedId: null }));
         },
-        placed("trophy", 170, 155),
-        {
-          id: generateId(),
-          type: "text",
-          name: "Number",
-          text: "98",
-          fontSize: 42,
-          fontFamily: "Bebas Neue",
-          fontStyle: "normal",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#ffffff",
-          align: "center",
-          letterSpacing: 1,
-          x: 150,
-          y: 215,
-          width: 100,
-          height: 50,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [state.elements, pushHistory],
+    );
+
+    const selectElement = useCallback((id: string | null) => {
+        setState((prev) => ({ ...prev, selectedId: id }));
+    }, []);
+
+    // ── View Mode & Product Toggles ──────────────────────────────────────────
+    const setViewMode = useCallback((mode: ViewMode) => {
+        setState((prev) => ({ ...prev, viewMode: mode }));
+    }, []);
+
+    const setProductType = useCallback((type: ProductType) => {
+        setState((prev) => ({ ...prev, productType: type }));
+    }, []);
+
+    const setPrintZone = useCallback((zone: PrintZone) => {
+        setState((prev) => ({ ...prev, printZone: zone }));
+    }, []);
+
+    const setShirtColor = useCallback((color: string) => {
+        setState((prev) => ({ ...prev, shirtColor: color }));
+    }, []);
+
+    // Setting a part to the body colour drops it, so it follows the body again.
+    const setPartColor = useCallback((part: PartKey, color: string) => {
+        setState((prev) =>
+            part === 'body'
+                ? { ...prev, shirtColor: color }
+                : {
+                      ...prev,
+                      partColors: cleanPartColors(
+                          { ...prev.partColors, [part]: color },
+                          prev.shirtColor,
+                      ),
+                  },
+        );
+    }, []);
+
+    /** Swap the whole look at once: colours and artwork. Undo brings the artwork back, not the colours. */
+    const applyLook = useCallback(
+        (look: {
+            shirtColor: string;
+            partColors: PartColors;
+            elements: DesignElement[];
+        }) => {
+            pushHistory(look.elements);
+            setState((prev) => ({
+                ...prev,
+                shirtColor: look.shirtColor,
+                partColors: cleanPartColors(look.partColors, look.shirtColor),
+                selectedId: null,
+            }));
         },
-      ];
-    } else if (templateKey === "cyberpunk") {
-      templateElements = [
-        {
-          id: generateId(),
-          type: "shape",
-          name: "Background Box",
-          shapeType: "rect",
-          fill: "#181825",
-          stroke: "#f43f5e",
-          strokeWidth: 2,
-          x: 125,
-          y: 120,
-          width: 150,
-          height: 120,
-          rotation: 0,
-          opacity: 0.9,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
-          cornerRadius: 4,
+        [pushHistory],
+    );
+
+    const setActiveView = useCallback((view: ShirtView) => {
+        setState((prev) => ({ ...prev, selectedId: null, activeView: view }));
+    }, []);
+
+    // ── Layer ordering ───────────────────────────────────────────────────────
+    const bringForward = useCallback(
+        (id: string) => {
+            const idx = state.elements.findIndex((el) => el.id === id);
+
+            if (idx === state.elements.length - 1) {
+                return;
+            }
+
+            const next = [...state.elements];
+            [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+            pushHistory(next);
         },
-        {
-          id: generateId(),
-          type: "text",
-          name: "Cyber Text",
-          text: "CYBER CITY",
-          fontSize: 22,
-          fontFamily: "Montserrat",
-          fontStyle: "normal",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#38bdf8",
-          align: "center",
-          letterSpacing: 3,
-          x: 130,
-          y: 140,
-          width: 140,
-          height: 30,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [state.elements, pushHistory],
+    );
+
+    const sendBackward = useCallback(
+        (id: string) => {
+            const idx = state.elements.findIndex((el) => el.id === id);
+
+            if (idx === 0) {
+                return;
+            }
+
+            const next = [...state.elements];
+            [next[idx], next[idx - 1]] = [next[idx - 1], next[idx]];
+            pushHistory(next);
         },
-        placed("flame", 175, 170, 50),
-      ];
-    } else if (templateKey === "vintage") {
-      templateElements = [
-        {
-          id: generateId(),
-          type: "shape",
-          name: "Circle Frame",
-          shapeType: "circle",
-          fill: "transparent",
-          stroke: "#fbbf24",
-          strokeWidth: 3,
-          x: 150,
-          y: 120,
-          width: 100,
-          height: 100,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [state.elements, pushHistory],
+    );
+
+    const bringToFront = useCallback(
+        (id: string) => {
+            const idx = state.elements.findIndex((el) => el.id === id);
+
+            if (idx === -1 || idx === state.elements.length - 1) {
+                return;
+            }
+
+            const next = [...state.elements];
+            const [el] = next.splice(idx, 1);
+            next.push(el);
+            pushHistory(next);
         },
-        placed("target", 170, 140),
-        {
-          id: generateId(),
-          type: "text",
-          name: "Explore Text",
-          text: "WILD EXPLORER",
-          fontSize: 15,
-          fontFamily: "Playfair Display",
-          fontStyle: "italic",
-          fontWeight: "bold",
-          textDecoration: "",
-          fill: "#fef3c7",
-          align: "center",
-          letterSpacing: 2,
-          x: 125,
-          y: 230,
-          width: 150,
-          height: 30,
-          rotation: 0,
-          opacity: 1,
-          locked: false,
-          visible: true,
-          scaleX: 1,
-          scaleY: 1,
+        [state.elements, pushHistory],
+    );
+
+    const sendToBack = useCallback(
+        (id: string) => {
+            const idx = state.elements.findIndex((el) => el.id === id);
+
+            if (idx === -1 || idx === 0) {
+                return;
+            }
+
+            const next = [...state.elements];
+            const [el] = next.splice(idx, 1);
+            next.unshift(el);
+            pushHistory(next);
         },
-      ];
-    }
+        [state.elements, pushHistory],
+    );
 
-    const readyElements = templateElements
-      .filter((element): element is DesignElement => element !== null)
-      .map((element) => ({ ...element, panel: element.panel ?? viewRef.current }));
+    const reorderElements = useCallback(
+        (newElements: DesignElement[]) => {
+            pushHistory(newElements);
+        },
+        [pushHistory],
+    );
 
-    if (readyElements.length > 0) {
-      pushHistory(readyElements);
-      setState((prev) => ({ ...prev, selectedId: readyElements[0]?.id ?? null }));
-    }
-  }, [pushHistory]);
+    // ── Duplicate & Flips ─────────────────────────────────────────────────────
+    const duplicateElement = useCallback(
+        (id: string) => {
+            const el = state.elements.find((e) => e.id === id);
 
-  // ── Update Elements ──────────────────────────────────────────────────────
-  const updateElement = useCallback(
-    (id: string, updates: Partial<DesignElement>) => {
-      const next = state.elements.map((el) =>
-        el.id === id ? ({ ...el, ...updates } as DesignElement) : el
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+            if (!el) {
+                return;
+            }
 
-  const updateElementLive = useCallback((id: string, updates: Partial<DesignElement>) => {
-    setState((prev) => ({
-      ...prev,
-      elements: prev.elements.map((el) =>
-        el.id === id ? ({ ...el, ...updates } as DesignElement) : el
-      ),
-    }));
-  }, []);
+            const clone: DesignElement = {
+                ...el,
+                id: generateId(),
+                x: el.x + 15,
+                y: el.y + 15,
+                name: el.name + ' copy',
+            };
+            const next = [...state.elements, clone];
+            pushHistory(next);
+            setState((prev) => ({ ...prev, selectedId: clone.id }));
+        },
+        [state.elements, pushHistory],
+    );
 
-  const deleteElement = useCallback(
-    (id: string) => {
-      const next = state.elements.filter((el) => el.id !== id);
-      pushHistory(next);
-      setState((prev) => ({ ...prev, selectedId: null }));
-    },
-    [state.elements, pushHistory]
-  );
+    const flipHorizontal = useCallback(
+        (id: string) => {
+            const el = state.elements.find((e) => e.id === id);
 
-  const selectElement = useCallback((id: string | null) => {
-    setState((prev) => ({ ...prev, selectedId: id }));
-  }, []);
+            if (!el) {
+                return;
+            }
 
-  // ── View Mode & Product Toggles ──────────────────────────────────────────
-  const setViewMode = useCallback((mode: ViewMode) => {
-    setState((prev) => ({ ...prev, viewMode: mode }));
-  }, []);
+            const next = state.elements.map((e) =>
+                e.id === id
+                    ? ({ ...e, scaleX: (e.scaleX || 1) * -1 } as DesignElement)
+                    : e,
+            );
+            pushHistory(next);
+        },
+        [state.elements, pushHistory],
+    );
 
-  const setProductType = useCallback((type: ProductType) => {
-    setState((prev) => ({ ...prev, productType: type }));
-  }, []);
+    const flipVertical = useCallback(
+        (id: string) => {
+            const el = state.elements.find((e) => e.id === id);
 
-  const setPrintZone = useCallback((zone: PrintZone) => {
-    setState((prev) => ({ ...prev, printZone: zone }));
-  }, []);
+            if (!el) {
+                return;
+            }
 
-  const setShirtColor = useCallback((color: string) => {
-    setState((prev) => ({ ...prev, shirtColor: color }));
-  }, []);
+            const next = state.elements.map((e) =>
+                e.id === id
+                    ? ({ ...e, scaleY: (e.scaleY || 1) * -1 } as DesignElement)
+                    : e,
+            );
+            pushHistory(next);
+        },
+        [state.elements, pushHistory],
+    );
 
-  const setActiveView = useCallback((view: ShirtView) => {
-    setState((prev) => ({ ...prev, selectedId: null, activeView: view }));
-  }, []);
+    const toggleLock = useCallback(
+        (id: string) => {
+            const next = state.elements.map((el) =>
+                el.id === id
+                    ? ({ ...el, locked: !el.locked } as DesignElement)
+                    : el,
+            );
+            pushHistory(next);
+        },
+        [state.elements, pushHistory],
+    );
 
-  // ── Layer ordering ───────────────────────────────────────────────────────
-  const bringForward = useCallback(
-    (id: string) => {
-      const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === state.elements.length - 1) return;
+    const toggleVisibility = useCallback(
+        (id: string) => {
+            const next = state.elements.map((el) =>
+                el.id === id
+                    ? ({ ...el, visible: !el.visible } as DesignElement)
+                    : el,
+            );
+            pushHistory(next);
+        },
+        [state.elements, pushHistory],
+    );
 
-      const next = [...state.elements];
-      [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+    const alignElement = useCallback(
+        (
+            id: string,
+            alignment:
+                | 'left'
+                | 'centerH'
+                | 'right'
+                | 'top'
+                | 'centerV'
+                | 'bottom',
+        ) => {
+            const zone = activeFrame(panelRef);
 
-  const sendBackward = useCallback(
-    (id: string) => {
-      const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === 0) return;
+            if (!zone) {
+                return;
+            }
 
-      const next = [...state.elements];
-      [next[idx], next[idx - 1]] = [next[idx - 1], next[idx]];
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+            const next = state.elements.map((el) => {
+                if (el.id !== id) {
+                    return el;
+                }
 
-  const bringToFront = useCallback(
-    (id: string) => {
-      const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === -1 || idx === state.elements.length - 1) return;
+                const updated = { ...el };
 
-      const next = [...state.elements];
-      const [el] = next.splice(idx, 1);
-      next.push(el);
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+                switch (alignment) {
+                    case 'left':
+                        updated.x = zone.x;
+                        break;
+                    case 'centerH':
+                        updated.x = zone.x + (zone.width - el.width) / 2;
+                        break;
+                    case 'right':
+                        updated.x = zone.x + zone.width - el.width;
+                        break;
+                    case 'top':
+                        updated.y = zone.y;
+                        break;
+                    case 'centerV':
+                        updated.y = zone.y + (zone.height - el.height) / 2;
+                        break;
+                    case 'bottom':
+                        updated.y = zone.y + zone.height - el.height;
+                        break;
+                }
 
-  const sendToBack = useCallback(
-    (id: string) => {
-      const idx = state.elements.findIndex((el) => el.id === id);
-      if (idx === -1 || idx === 0) return;
+                return updated as DesignElement;
+            });
+            pushHistory(next);
+        },
+        [state.elements, pushHistory, panelRef],
+    );
 
-      const next = [...state.elements];
-      const [el] = next.splice(idx, 1);
-      next.unshift(el);
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+    const nudgeElement = useCallback(
+        (id: string, dx: number, dy: number) => {
+            const next = state.elements.map((el) =>
+                el.id === id
+                    ? ({ ...el, x: el.x + dx, y: el.y + dy } as DesignElement)
+                    : el,
+            );
+            pushHistory(next);
+        },
+        [state.elements, pushHistory],
+    );
 
-  const reorderElements = useCallback(
-    (newElements: DesignElement[]) => {
-      pushHistory(newElements);
-    },
-    [pushHistory]
-  );
+    /** Select the top layer on the current piece. */
+    const selectAll = useCallback(() => {
+        setState((prev) => {
+            const onPiece = prev.elements.filter((element) =>
+                elementOnPanel(element, prev.activeView),
+            );
 
-  // ── Duplicate & Flips ─────────────────────────────────────────────────────
-  const duplicateElement = useCallback(
-    (id: string) => {
-      const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
+            return onPiece.length > 0
+                ? { ...prev, selectedId: onPiece[onPiece.length - 1].id }
+                : prev;
+        });
+    }, []);
 
-      const clone: DesignElement = {
-        ...el,
-        id: generateId(),
-        x: el.x + 15,
-        y: el.y + 15,
-        name: el.name + " copy",
-      };
-      const next = [...state.elements, clone];
-      pushHistory(next);
-      setState((prev) => ({ ...prev, selectedId: clone.id }));
-    },
-    [state.elements, pushHistory]
-  );
+    /** Tab / Shift+Tab through the layers on the current piece. */
+    const cycleSelection = useCallback((direction: 1 | -1) => {
+        setState((prev) => {
+            const onPiece = prev.elements.filter(
+                (element) =>
+                    element.visible && elementOnPanel(element, prev.activeView),
+            );
 
-  const flipHorizontal = useCallback(
-    (id: string) => {
-      const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
-      const next = state.elements.map((e) =>
-        e.id === id ? ({ ...e, scaleX: (e.scaleX || 1) * -1 } as DesignElement) : e
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+            if (onPiece.length === 0) {
+                return prev;
+            }
 
-  const flipVertical = useCallback(
-    (id: string) => {
-      const el = state.elements.find((e) => e.id === id);
-      if (!el) return;
-      const next = state.elements.map((e) =>
-        e.id === id ? ({ ...e, scaleY: (e.scaleY || 1) * -1 } as DesignElement) : e
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+            const index = onPiece.findIndex(
+                (element) => element.id === prev.selectedId,
+            );
+            const next =
+                index === -1
+                    ? direction === 1
+                        ? 0
+                        : onPiece.length - 1
+                    : (index + direction + onPiece.length) % onPiece.length;
 
-  const toggleLock = useCallback(
-    (id: string) => {
-      const next = state.elements.map((el) =>
-        el.id === id ? ({ ...el, locked: !el.locked } as DesignElement) : el
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+            return { ...prev, selectedId: onPiece[next].id };
+        });
+    }, []);
 
-  const toggleVisibility = useCallback(
-    (id: string) => {
-      const next = state.elements.map((el) =>
-        el.id === id ? ({ ...el, visible: !el.visible } as DesignElement) : el
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+    /** Put a copy of an element on another piece, optionally mirrored left to right (for sleeves). */
+    const copyToPanel = useCallback(
+        (id: string, targetId: ShirtView, mirror = false) => {
+            const element = state.elements.find((item) => item.id === id);
+            const template = templateRef?.current;
+            const target = template ? panelById(template, targetId) : null;
 
-  const alignElement = useCallback(
-    (id: string, alignment: "left" | "centerH" | "right" | "top" | "centerV" | "bottom") => {
-      const zone = DEFAULT_ZONE;
-      const next = state.elements.map((el) => {
-        if (el.id !== id) return el;
-        const updated = { ...el };
-        switch (alignment) {
-          case "left":
-            updated.x = zone.x;
-            break;
-          case "centerH":
-            updated.x = zone.x + (zone.width - el.width) / 2;
-            break;
-          case "right":
-            updated.x = zone.x + zone.width - el.width;
-            break;
-          case "top":
-            updated.y = zone.y;
-            break;
-          case "centerV":
-            updated.y = zone.y + (zone.height - el.height) / 2;
-            break;
-          case "bottom":
-            updated.y = zone.y + zone.height - el.height;
-            break;
+            if (!element || !template || !target) {
+                return;
+            }
+
+            const sourcePanel =
+                panelById(template, pieceIdOf(element)) ?? target;
+            const source = legacyToMm(element, sourcePanel);
+            const placed = clampIntoPanel(
+                {
+                    ...source,
+                    id: generateId(),
+                    panel: targetId,
+                    name: `${source.name} (${target.label})`,
+                    x: mirror
+                        ? sourcePanel.widthMm - source.x - source.width
+                        : source.x,
+                    rotation: mirror
+                        ? -(source.rotation || 0)
+                        : source.rotation,
+                },
+                target,
+            ) as DesignElement;
+
+            pushHistory([...state.elements, placed]);
+            setState((prev) => ({
+                ...prev,
+                activeView: targetId,
+                selectedId: placed.id,
+            }));
+        },
+        [state.elements, pushHistory, templateRef],
+    );
+
+    const clipboard = useRef<DesignElement | null>(null);
+
+    const copySelected = useCallback(() => {
+        const element = state.elements.find(
+            (item) => item.id === state.selectedId,
+        );
+
+        if (element) {
+            clipboard.current = element;
         }
-        return updated as DesignElement;
-      });
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
 
-  const nudgeElement = useCallback(
-    (id: string, dx: number, dy: number) => {
-      const next = state.elements.map((el) =>
-        el.id === id ? ({ ...el, x: el.x + dx, y: el.y + dy } as DesignElement) : el
-      );
-      pushHistory(next);
-    },
-    [state.elements, pushHistory]
-  );
+        return Boolean(element);
+    }, [state.elements, state.selectedId]);
 
-  const selectAll = useCallback(() => {
-    if (state.elements.length > 0) {
-      setState((prev) => ({ ...prev, selectedId: prev.elements[prev.elements.length - 1]?.id ?? null }));
-    }
-  }, [state.elements]);
+    const pasteClipboard = useCallback(() => {
+        const copied = clipboard.current;
+        const panel = panelRef?.current;
 
-  const setZoom = useCallback((zoom: number) => {
-    setState((prev) => ({ ...prev, zoom: Math.max(0.25, Math.min(4, zoom)) }));
-  }, []);
+        if (!copied || !panel) {
+            return false;
+        }
 
-  const zoomIn = useCallback(() => {
-    setState((prev) => ({ ...prev, zoom: Math.min(4, prev.zoom + 0.15) }));
-  }, []);
+        const template = templateRef?.current;
+        const sourcePanel = template
+            ? (panelById(template, pieceIdOf(copied)) ?? panel)
+            : panel;
+        const source = legacyToMm(copied, sourcePanel);
+        const placed = clampIntoPanel(
+            {
+                ...source,
+                id: generateId(),
+                panel: viewRef.current,
+                name: `${source.name} copy`,
+                x: source.x + 10,
+                y: source.y + 10,
+            },
+            panel,
+        ) as DesignElement;
 
-  const zoomOut = useCallback(() => {
-    setState((prev) => ({ ...prev, zoom: Math.max(0.25, prev.zoom - 0.15) }));
-  }, []);
+        clipboard.current = placed;
+        pushHistory([...state.elements, placed]);
+        setState((prev) => ({ ...prev, selectedId: placed.id }));
 
-  const fitToCanvas = useCallback(() => {
-    setState((prev) => ({ ...prev, zoom: 1, panX: 0, panY: 0 }));
-  }, []);
+        return true;
+    }, [state.elements, pushHistory, panelRef, templateRef]);
 
-  const toggleGrid = useCallback(() => {
-    setState((prev) => ({ ...prev, showGrid: !prev.showGrid }));
-  }, []);
+    /** Size an element to a named placement zone and centre it there. */
+    const placeInZone = useCallback(
+        (id: string, zone: PlacementZone) => {
+            const element = state.elements.find((item) => item.id === id);
+            const panel = panelRef?.current;
 
-  const toggleSnap = useCallback(() => {
-    setState((prev) => ({ ...prev, snapEnabled: !prev.snapEnabled }));
-  }, []);
+            if (!element || !panel) {
+                return;
+            }
 
-  const renameElement = useCallback(
-    (id: string, name: string) => {
-      const next = state.elements.map((el) =>
-        el.id === id ? ({ ...el, name } as DesignElement) : el
-      );
-      setState((prev) => ({ ...prev, elements: next }));
-    },
-    [state.elements]
-  );
+            const normalised = legacyToMm(element, panel);
+            const fitted = fitIntoZone(normalised, zone);
+            pushHistory(
+                state.elements.map((item) =>
+                    item.id === id
+                        ? ({
+                              ...normalised,
+                              ...fitted,
+                              rotation: 0,
+                          } as DesignElement)
+                        : item,
+                ),
+            );
+        },
+        [state.elements, pushHistory, panelRef],
+    );
 
-  const updateLive3dTexture = useCallback((dataUrl: string) => {
-    setState((prev) => ({ ...prev, live3dDataUrl: dataUrl }));
-  }, []);
+    const setZoom = useCallback((zoom: number) => {
+        setState((prev) => ({
+            ...prev,
+            zoom: Math.max(0.25, Math.min(6, zoom)),
+        }));
+    }, []);
 
-  const exportToDataURL = useCallback(
-    (mimeType: "image/jpeg" | "image/png" = "image/jpeg"): string | null => {
-      if (!stageRef.current) return null;
+    const zoomIn = useCallback(() => {
+        setState((prev) => ({ ...prev, zoom: Math.min(6, prev.zoom * 1.2) }));
+    }, []);
 
-      const stage = stageRef.current;
-      stage.find("Transformer").forEach((t: any) => t.hide());
-      const dataUrl = stage.toDataURL({ mimeType, quality: 0.95 });
-      stage.find("Transformer").forEach((t: any) => t.show());
+    const zoomOut = useCallback(() => {
+        setState((prev) => ({
+            ...prev,
+            zoom: Math.max(0.25, prev.zoom / 1.2),
+        }));
+    }, []);
 
-      return dataUrl;
-    },
-    []
-  );
+    const fitToCanvas = useCallback(() => {
+        setState((prev) => ({ ...prev, zoom: 1, panX: 0, panY: 0 }));
+    }, []);
 
-  const selectedElement = state.elements.find((el) => el.id === state.selectedId) ?? null;
+    const toggleGrid = useCallback(() => {
+        setState((prev) => ({ ...prev, showGrid: !prev.showGrid }));
+    }, []);
 
-  return {
-    state,
-    stageRef,
-    selectedElement,
-    addText,
-    addShape,
-    addSticker,
-    addImage,
-    addLine,
-    loadFullTemplate,
-    updateElement,
-    updateElementLive,
-    deleteElement,
-    selectElement,
-    renameElement,
-    setViewMode,
-    setProductType,
-    setPrintZone,
-    setShirtColor,
-    setActiveView,
-    bringForward,
-    sendBackward,
-    bringToFront,
-    sendToBack,
-    reorderElements,
-    duplicateElement,
-    flipHorizontal,
-    flipVertical,
-    toggleLock,
-    toggleVisibility,
-    alignElement,
-    nudgeElement,
-    selectAll,
-    setZoom,
-    zoomIn,
-    zoomOut,
-    fitToCanvas,
-    toggleGrid,
-    toggleSnap,
-    updateLive3dTexture,
-    undo,
-    redo,
-    exportToDataURL,
-    canUndo: state.historyIndex > 0,
-    canRedo: state.historyIndex < state.history.length - 1,
-  };
+    const toggleSnap = useCallback(() => {
+        setState((prev) => ({ ...prev, snapEnabled: !prev.snapEnabled }));
+    }, []);
+
+    const renameElement = useCallback(
+        (id: string, name: string) => {
+            const next = state.elements.map((el) =>
+                el.id === id ? ({ ...el, name } as DesignElement) : el,
+            );
+            setState((prev) => ({ ...prev, elements: next }));
+        },
+        [state.elements],
+    );
+
+    const migrateElements = useCallback((template: GarmentTemplate) => {
+        setState((prev) => {
+            if (prev.elements.every((element) => element.units === 'mm')) {
+                return prev;
+            }
+
+            const convert = (list: DesignElement[]) =>
+                toMillimetres(list, template);
+
+            return {
+                ...prev,
+                elements: convert(prev.elements),
+                history: prev.history.map(convert),
+            };
+        });
+    }, []);
+
+    const updateLive3dTexture = useCallback((dataUrl: string) => {
+        setState((prev) => ({ ...prev, live3dDataUrl: dataUrl }));
+    }, []);
+
+    const exportToDataURL = useCallback(
+        (
+            mimeType: 'image/jpeg' | 'image/png' = 'image/jpeg',
+        ): string | null => {
+            if (!stageRef.current) {
+                return null;
+            }
+
+            const stage = stageRef.current;
+            stage.find('Transformer').forEach((t: any) => t.hide());
+            const dataUrl = stage.toDataURL({ mimeType, quality: 0.95 });
+            stage.find('Transformer').forEach((t: any) => t.show());
+
+            return dataUrl;
+        },
+        [],
+    );
+
+    const selectedElement =
+        state.elements.find((el) => el.id === state.selectedId) ?? null;
+
+    return {
+        state,
+        stageRef,
+        selectedElement,
+        addText,
+        addTeamKit,
+        addShape,
+        addSticker,
+        addImage,
+        addLine,
+        loadFullTemplate,
+        updateElement,
+        updateElementLive,
+        deleteElement,
+        selectElement,
+        renameElement,
+        setViewMode,
+        setProductType,
+        setPrintZone,
+        setShirtColor,
+        setPartColor,
+        applyLook,
+        setActiveView,
+        bringForward,
+        sendBackward,
+        bringToFront,
+        sendToBack,
+        reorderElements,
+        duplicateElement,
+        flipHorizontal,
+        flipVertical,
+        toggleLock,
+        toggleVisibility,
+        alignElement,
+        nudgeElement,
+        selectAll,
+        cycleSelection,
+        copyToPanel,
+        copySelected,
+        pasteClipboard,
+        placeInZone,
+        setZoom,
+        zoomIn,
+        zoomOut,
+        fitToCanvas,
+        toggleGrid,
+        toggleSnap,
+        updateLive3dTexture,
+        migrateElements,
+        undo,
+        redo,
+        exportToDataURL,
+        canUndo: state.historyIndex > 0,
+        canRedo: state.historyIndex < state.history.length - 1,
+    };
 }

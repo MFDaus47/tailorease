@@ -1,18 +1,35 @@
 <?php
 
+use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ChipCallbackController;
 use App\Http\Controllers\DesignController;
+use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FileController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrderCancellationController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderRefundController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StickerController;
 use App\Http\Controllers\TailorOrderController;
+use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\WhatsAppWebhookController;
+use App\Support\Privacy;
 use Illuminate\Support\Facades\Route;
-use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
+use Inertia\Inertia;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', [ProductController::class, 'home'])->name('home');
+Route::get('cuts/{product}', [ProductController::class, 'show'])->name('cuts.show');
+Route::get('help/{page}', fn (string $page) => Inertia::render('Info', ['page' => $page]))->whereIn('page', ['faq', 'terms', 'refunds', 'size-guide', 'visit'])->name('help');
+Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
+
+// CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
+Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
+// The WhatsApp gateway calls this itself; a secret in the URL is its only gate.
+Route::post('whatsapp/webhook', WhatsAppWebhookController::class)->middleware('throttle:120,1')->name('whatsapp.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [OrderController::class, 'dashboard'])->name('dashboard');
@@ -23,40 +40,64 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('notifications/{notification}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
     Route::get('order-form', [OrderController::class, 'create'])->name('order-form');
-    Route::post('orders', [OrderController::class, 'store'])->name('orders.store');
+    Route::post('orders', [OrderController::class, 'store'])->middleware('throttle:orders')->name('orders.store');
     Route::get('orders/{order}/edit', [OrderController::class, 'edit'])->name('orders.edit');
-    Route::put('orders/{order}', [OrderController::class, 'update'])->name('orders.update');
+    Route::put('orders/{order}', [OrderController::class, 'update'])->middleware('throttle:orders')->name('orders.update');
     Route::get('order-tracking/{order}', [OrderController::class, 'show'])->name('order-tracking');
+    Route::post('orders/{order}/cancel', OrderCancellationController::class)->middleware('throttle:orders')->name('orders.cancel');
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
-    Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->name('orders.payments.store');
+    Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->middleware('throttle:payments')->name('orders.payments.store');
+    Route::post('orders/{order}/payments/chip', [PaymentController::class, 'chip'])->middleware('throttle:payments')->name('orders.payments.chip');
+    Route::get('orders/{order}/payments/chip-return', [PaymentController::class, 'chipReturn'])->middleware('throttle:payments')->name('orders.payments.chip-return');
+    Route::post('orders/{order}/payments/chip-cancel', [PaymentController::class, 'chipCancel'])->middleware('throttle:payments')->name('orders.payments.chip-cancel');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
-    Route::post('orders/{order}/messages', [MessageController::class, 'store'])->name('orders.messages.store');
+    Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');
+    Route::get('designs/{design}/files/{key}', [FileController::class, 'design'])->where('key', '[a-z_]+')->name('designs.files');
+    Route::get('designs/previews/{name}', [FileController::class, 'preview'])->where('name', '[0-9a-f-]{36}\.png')->name('designs.previews');
+    Route::get('designs/images/{name}', [FileController::class, 'designImage'])->where('name', '[0-9a-f-]{36}\.(png|jpg|webp|gif)')->name('designs.images');
+    Route::get('orders/{order}/invoice.pdf', [DocumentController::class, 'invoice'])->name('orders.invoice');
+    Route::get('payments/{payment}/receipt.pdf', [DocumentController::class, 'receipt'])->name('payments.receipt-pdf');
+    Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])->name('payments.receipt');
+    Route::post('orders/{order}/messages', [MessageController::class, 'store'])->middleware('throttle:messages')->name('orders.messages.store');
 
-    Route::inertia('print-lab', 'PrintLab')->name('print-lab');
     Route::get('designer', [DesignController::class, 'editor'])->name('designerPage');
-    Route::post('designs', [DesignController::class, 'store'])->name('designs.store');
-    Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->name('designs.rasterize');
-
-    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+    Route::post('designs', [DesignController::class, 'store'])->middleware('throttle:designs')->name('designs.store');
+    Route::post('designs/rasterize', [OrderController::class, 'rasterize'])->middleware('throttle:rasterize')->name('designs.rasterize');
 
     Route::middleware('tailor')->group(function () {
+        Route::inertia('print-lab', 'PrintLab')->name('print-lab');
+        Route::get('orders/{order}/print.ai', [FileController::class, 'ai'])->middleware('throttle:20,1')->name('orders.ai');
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
         Route::post('incoming/{order}/accept', [TailorOrderController::class, 'accept'])->name('incoming.accept');
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');
         Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
         Route::post('all-orders/{order}/status', [TailorOrderController::class, 'updateStatus'])->name('all-orders.update-status');
+        Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
+        Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
+        Route::post('payments/{payment}/verify', [PaymentController::class, 'verify'])->name('payments.verify');
+        Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
         Route::get('all-orders/export', [TailorOrderController::class, 'export'])->name('all-orders.export');
         Route::get('kanban', [TailorOrderController::class, 'kanban'])->name('kanban');
         Route::get('manage-catalog', [ProductController::class, 'manage'])->name('manage-catalog');
         Route::post('products', [ProductController::class, 'store'])->name('products.store');
         Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::post('products/{product}/availability', [ProductController::class, 'availability'])->name('products.availability');
-        Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
+        Route::post('products/{product}/archive', [ProductController::class, 'archive'])->name('products.archive');
+        Route::post('products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
         Route::post('stickers', [StickerController::class, 'store'])->name('stickers.store');
         Route::put('stickers/{sticker}', [StickerController::class, 'update'])->name('stickers.update');
         Route::post('stickers/{sticker}/active', [StickerController::class, 'active'])->name('stickers.active');
+        Route::get('calendar', [CalendarController::class, 'index'])->name('calendar');
         Route::get('reports', [ReportController::class, 'index'])->name('reports');
+        Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('users/{user}/role', [UserManagementController::class, 'role'])->name('users.role');
+            Route::post('users/{user}/disable', [UserManagementController::class, 'disable'])->name('users.disable');
+            Route::post('users/{user}/enable', [UserManagementController::class, 'enable'])->name('users.enable');
+            Route::post('users/{user}/verification', [UserManagementController::class, 'verification'])->name('users.verification');
+        });
         Route::get('tailor/dashboard', [TailorOrderController::class, 'dashboard'])->name('tailor.dashboard');
     });
 });

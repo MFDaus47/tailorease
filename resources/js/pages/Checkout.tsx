@@ -1,6 +1,20 @@
 import { router } from '@inertiajs/react';
+import {
+    Banknote,
+    Check,
+    ChevronDown,
+    Copy,
+    Landmark,
+    Lock,
+    QrCode,
+    ShieldCheck,
+} from 'lucide-react';
 import { useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { METHOD_LABELS } from '@/components/orders/PaymentsCard';
+import type { Payment } from '@/components/orders/PaymentsCard';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
+import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 
 type Order = {
@@ -11,171 +25,448 @@ type Order = {
     status: string;
     deposit: number;
     remaining: number;
+    owed: number;
     total: number;
 };
 
-const BANKS = ['Maybank', 'CIMB', 'Public Bank', 'RHB'];
+type Instructions = {
+    bank_name: string;
+    account_name: string;
+    account_number: string;
+    duitnow_id: string;
+};
 
-function money(value: number) {
-    return `RM${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+type Props = {
+    order: Order;
+    kind: 'deposit' | 'balance' | null;
+    amount: number;
+    methods: string[];
+    instructions: Instructions;
+    pending: Payment | null;
+    chipEnabled: boolean;
+    chipUrl: string | null;
+    errors?: Record<string, string>;
+};
 
-function formatCard(value: string) {
-    return value.replace(/\D/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ').trim();
-}
+const METHOD_ICON: Record<string, React.ReactNode> = {
+    bank_transfer: <Landmark size={16} aria-hidden />,
+    duitnow: <QrCode size={16} aria-hidden />,
+    cash: <Banknote size={16} aria-hidden />,
+};
 
-function formatExpiry(value: string) {
-    const digits = value.replace(/\D/g, '').slice(0, 4);
-
-    if (digits.length <= 2) {
-        return digits;
-    }
-
-    return `${digits.slice(0, 2)} / ${digits.slice(2)}`;
-}
-
-export default function Checkout({ order }: { order: Order }) {
-    const root = useRef<HTMLDivElement>(null);
-    const kind = order.status === 'ready' ? 'balance' : 'deposit';
-    const amount = kind === 'balance' ? order.remaining : order.deposit;
-    const allowed = order.status === 'accepted' || order.status === 'ready';
-    const [method, setMethod] = useState<'card' | 'bank'>('card');
-    const [cardName, setCardName] = useState('');
-    const [cardNumber, setCardNumber] = useState('');
-    const [expiry, setExpiry] = useState('');
-    const [cvc, setCvc] = useState('');
-    const [bank, setBank] = useState(BANKS[0]);
-    const [error, setError] = useState('');
-    const [submitting, setSubmitting] = useState(false);
-
-    useGSAP(() => {
-        if (motionReduced()) {
-            return;
-        }
-
-        gsap.from('[data-pay-section]', {
-            y: 8,
-            opacity: 0,
-            duration: 0.3,
-            stagger: 0.05,
-            ease: 'power2.out',
-            clearProps: 'transform,opacity',
-        });
-    }, { scope: root });
-
-    const pay = () => {
-        if (!allowed || submitting) {
-            return;
-        }
-
-        if (method === 'card') {
-            const digits = cardNumber.replace(/\D/g, '');
-            const expiryDigits = expiry.replace(/\D/g, '');
-
-            if (cardName.trim().length < 2 || digits.length < 16 || expiryDigits.length < 4 || cvc.length < 3) {
-                setError('Enter the card name, number, expiry, and CVC to continue.');
-
-                return;
-            }
-        }
-
-        setError('');
-        setSubmitting(true);
-        router.post(`/orders/${order.id}/payments`, { kind }, {
-            onFinish: () => setSubmitting(false),
-        });
-    };
+function CopyRow({ label, value }: { label: string; value: string }) {
+    const [done, setDone] = useState(false);
 
     return (
-        <div ref={root} className="mx-auto max-w-3xl space-y-5">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
+            <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="truncate font-mono text-sm text-foreground">
+                    {value}
+                </p>
+            </div>
+            <button
+                type="button"
+                onClick={() => {
+                    navigator.clipboard?.writeText(value);
+                    setDone(true);
+                    toast.success(`${label} copied`);
+                    setTimeout(() => setDone(false), 1500);
+                }}
+                aria-label={`Copy ${label}`}
+                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-input px-3 text-xs font-medium hover:bg-muted"
+            >
+                {done ? <Check size={14} /> : <Copy size={14} />}
+                <span className="hidden sm:inline">
+                    {done ? 'Copied' : 'Copy'}
+                </span>
+            </button>
+        </div>
+    );
+}
+
+export default function Checkout({
+    order,
+    kind,
+    amount,
+    methods,
+    instructions,
+    pending,
+    chipEnabled,
+    chipUrl,
+    errors = {},
+}: Props) {
+    const root = useRef<HTMLDivElement>(null);
+    const [method, setMethod] = useState(methods[0] ?? 'bank_transfer');
+    const [reference, setReference] = useState('');
+    const [receipt, setReceipt] = useState<File | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [showOther, setShowOther] = useState(!chipEnabled);
+
+    useGSAP(
+        () => {
+            if (motionReduced()) {
+                return;
+            }
+
+            gsap.from('[data-pay-section]', {
+                y: 8,
+                opacity: 0,
+                duration: 0.3,
+                stagger: 0.05,
+                ease: 'power2.out',
+                clearProps: 'transform,opacity',
+            });
+        },
+        { scope: root },
+    );
+
+    const submit = () => {
+        if (!kind || submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        router.post(
+            `/orders/${order.id}/payments`,
+            {
+                kind,
+                method,
+                reference: method === 'cash' ? '' : reference,
+                receipt,
+            },
+            {
+                forceFormData: true,
+                onFinish: () => setSubmitting(false),
+            },
+        );
+    };
+
+    const payOnline = () => {
+        if (submitting) {
+            return;
+        }
+
+        setSubmitting(true);
+        router.post(
+            `/orders/${order.id}/payments/chip`,
+            {},
+            { onFinish: () => setSubmitting(false) },
+        );
+    };
+
+    const heading = kind === 'balance' ? 'Pay the balance' : 'Pay the deposit';
+    const manualLabel =
+        method === 'cash'
+            ? "Tell the shop I'll pay cash"
+            : `I paid ${formatRM(amount)}`;
+
+    return (
+        <div ref={root} className="mx-auto max-w-4xl space-y-6">
             <div data-pay-section>
-                <h1 className="text-xl font-bold text-foreground">{kind === 'balance' ? 'Pay balance' : 'Pay deposit'}</h1>
-                <p className="mt-0.5 text-sm text-muted-foreground">{orderNumber(order)} · {orderTitle(order)}</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                    {orderNumber(order)} · {orderTitle(order)}
+                </p>
+                <h1 className="page-title">{heading}</h1>
             </div>
 
             <div className="grid gap-5 lg:grid-cols-5">
                 <div data-pay-section className="space-y-4 lg:col-span-3">
-                    <div className="rounded-lg border border-border bg-card p-5">
-                        <p className="text-sm font-semibold text-foreground">Payment method</p>
-                        <div className="mt-3 grid grid-cols-2 gap-2">
-                            {(['card', 'bank'] as const).map((option) => (
+                    {pending?.method === 'chip' ? (
+                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm">
+                            <p className="font-display text-lg font-semibold">
+                                Your online payment is not finished
+                            </p>
+                            <p className="mt-1 text-muted-foreground">
+                                {formatRM(pending.amount)} is waiting on CHIP.
+                                If you already paid, check again and the order
+                                moves on by itself. An unfinished payment
+                                expires after 30 minutes.
+                            </p>
+                            <div className="mt-4 flex flex-wrap gap-2">
+                                {chipUrl && (
+                                    <a
+                                        href={chipUrl}
+                                        className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                                    >
+                                        Continue to CHIP
+                                    </a>
+                                )}
                                 <button
-                                    key={option}
                                     type="button"
-                                    onClick={() => setMethod(option)}
-                                    className={`rounded-lg border px-3 py-2.5 text-sm font-medium ${method === option ? 'border-foreground bg-muted text-foreground' : 'border-border text-muted-foreground'}`}
+                                    onClick={() =>
+                                        router.get(
+                                            `/orders/${order.id}/payments/chip-return`,
+                                        )
+                                    }
+                                    className="min-h-11 rounded-md border border-input bg-card px-4 text-sm font-semibold"
                                 >
-                                    {option === 'card' ? 'Card' : 'Online banking'}
+                                    I paid, check now
                                 </button>
-                            ))}
-                        </div>
-
-                        {method === 'card' ? (
-                            <div className="mt-4 space-y-3">
-                                <label className="block text-xs font-medium text-foreground">
-                                    Name on card
-                                    <input value={cardName} onChange={(event) => setCardName(event.target.value)} autoComplete="cc-name" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-                                </label>
-                                <label className="block text-xs font-medium text-foreground">
-                                    Card number
-                                    <input value={cardNumber} onChange={(event) => setCardNumber(formatCard(event.target.value))} inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-                                </label>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <label className="block text-xs font-medium text-foreground">
-                                        Expiry
-                                        <input value={expiry} onChange={(event) => setExpiry(formatExpiry(event.target.value))} inputMode="numeric" autoComplete="cc-exp" placeholder="MM / YY" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-                                    </label>
-                                    <label className="block text-xs font-medium text-foreground">
-                                        CVC
-                                        <input value={cvc} onChange={(event) => setCvc(event.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="cc-csc" placeholder="123" className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-                                    </label>
-                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.post(
+                                            `/orders/${order.id}/payments/chip-cancel`,
+                                        )
+                                    }
+                                    className="min-h-11 rounded-md px-4 text-sm text-muted-foreground underline"
+                                >
+                                    Cancel and pay another way
+                                </button>
                             </div>
-                        ) : (
-                            <label className="mt-4 block text-xs font-medium text-foreground">
-                                Bank
-                                <select value={bank} onChange={(event) => setBank(event.target.value)} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none">
-                                    {BANKS.map((name) => <option key={name}>{name}</option>)}
-                                </select>
-                            </label>
-                        )}
-                        <p className="mt-4 text-xs text-muted-foreground">Card details stay in this browser. Confirming records the payment in TailorEase and does not send a charge to a gateway.</p>
-                        {error && <p className="mt-3 text-sm text-red-700">{error}</p>}
-                    </div>
+                        </div>
+                    ) : pending ? (
+                        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-5 text-sm">
+                            <p className="font-display text-lg font-semibold">
+                                Waiting for the shop to confirm
+                            </p>
+                            <p className="mt-1 text-muted-foreground">
+                                You sent {formatRM(pending.amount)} by{' '}
+                                {METHOD_LABELS[pending.method] ??
+                                    pending.method}
+                                {pending.reference
+                                    ? ` (ref ${pending.reference})`
+                                    : ''}
+                                . The order moves on once the tailor confirms
+                                the money arrived.
+                            </p>
+                        </div>
+                    ) : !kind ? (
+                        <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
+                            This order is not ready for a payment yet.
+                        </div>
+                    ) : (
+                        <>
+                            {chipEnabled && (
+                                <section className="relative overflow-hidden rounded-xl border-2 border-primary bg-card p-6">
+                                    <span className="absolute top-0 right-0 rounded-bl-lg bg-primary px-3 py-1 text-[11px] font-semibold tracking-wide text-primary-foreground uppercase">
+                                        Fastest
+                                    </span>
+                                    <h2 className="font-display text-xl font-semibold">
+                                        Pay online
+                                    </h2>
+                                    <p className="mt-1 text-sm text-muted-foreground">
+                                        Online banking (FPX), card, DuitNow QR
+                                        or e-wallet. Your order moves on the
+                                        moment it goes through, with nothing to
+                                        upload and no waiting for the shop.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={payOnline}
+                                        disabled={submitting}
+                                        className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
+                                    >
+                                        <Lock size={16} aria-hidden />
+                                        {submitting
+                                            ? 'Opening CHIP…'
+                                            : `Pay ${formatRM(amount)} online`}
+                                    </button>
+                                    <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                                        <ShieldCheck size={13} aria-hidden />
+                                        Secured by CHIP.
+                                    </p>
+                                </section>
+                            )}
+
+                            {chipEnabled && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOther((v) => !v)}
+                                    aria-expanded={showOther}
+                                    className="flex min-h-11 w-full items-center justify-between rounded-lg border border-border bg-card px-4 text-sm font-medium"
+                                >
+                                    Other ways to pay: bank, DuitNow or cash
+                                    <ChevronDown
+                                        size={16}
+                                        aria-hidden
+                                        className={`transition-transform ${showOther ? 'rotate-180' : ''}`}
+                                    />
+                                </button>
+                            )}
+
+                            {showOther && (
+                                <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+                                    <div
+                                        role="tablist"
+                                        className="grid grid-cols-3 gap-2"
+                                    >
+                                        {methods.map((option) => (
+                                            <button
+                                                key={option}
+                                                type="button"
+                                                role="tab"
+                                                aria-selected={
+                                                    method === option
+                                                }
+                                                onClick={() =>
+                                                    setMethod(option)
+                                                }
+                                                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border px-2 text-xs font-medium transition ${method === option ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
+                                            >
+                                                {METHOD_ICON[option]}
+                                                {METHOD_LABELS[option] ??
+                                                    option}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    {method === 'bank_transfer' && (
+                                        <div className="space-y-2">
+                                            <p className="text-sm text-muted-foreground">
+                                                Transfer {formatRM(amount)} to:
+                                            </p>
+                                            <CopyRow
+                                                label="Bank"
+                                                value={instructions.bank_name}
+                                            />
+                                            <CopyRow
+                                                label="Account name"
+                                                value={
+                                                    instructions.account_name
+                                                }
+                                            />
+                                            <CopyRow
+                                                label="Account number"
+                                                value={
+                                                    instructions.account_number
+                                                }
+                                            />
+                                        </div>
+                                    )}
+                                    {method === 'duitnow' && (
+                                        <div className="space-y-2">
+                                            <p className="text-sm text-muted-foreground">
+                                                Send {formatRM(amount)} with
+                                                DuitNow to:
+                                            </p>
+                                            <CopyRow
+                                                label="DuitNow ID"
+                                                value={instructions.duitnow_id}
+                                            />
+                                            {/* TODO(reezal): add the shop's DuitNow QR image here. */}
+                                        </div>
+                                    )}
+                                    {method === 'cash' && (
+                                        <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
+                                            Bring {formatRM(amount)} to the
+                                            shop. Tap the button below so the
+                                            tailor knows to expect you; the
+                                            order moves on once they confirm the
+                                            cash.
+                                        </p>
+                                    )}
+
+                                    {method !== 'cash' && (
+                                        <div className="space-y-3 border-t border-border pt-4">
+                                            <p className="text-xs text-muted-foreground">
+                                                Put{' '}
+                                                <span className="font-mono text-foreground">
+                                                    {orderNumber(order)}
+                                                </span>{' '}
+                                                in the payment note so the
+                                                tailor can match it, then tell
+                                                us what you paid.
+                                            </p>
+                                            <label className="block text-xs font-medium text-foreground">
+                                                Transaction reference (required)
+                                                <input
+                                                    required
+                                                    value={reference}
+                                                    onChange={(event) =>
+                                                        setReference(
+                                                            event.target.value,
+                                                        )
+                                                    }
+                                                    maxLength={100}
+                                                    className="mt-1 min-h-11 w-full rounded-md border border-input bg-[var(--field)] px-3 text-sm"
+                                                />
+                                                {errors.reference && (
+                                                    <span className="mt-1 block text-xs text-destructive">
+                                                        {errors.reference}
+                                                    </span>
+                                                )}
+                                            </label>
+                                            <label className="block text-xs font-medium text-foreground">
+                                                Receipt (photo or PDF, optional)
+                                                <input
+                                                    type="file"
+                                                    accept="image/png,image/jpeg,application/pdf"
+                                                    onChange={(event) =>
+                                                        setReceipt(
+                                                            event.target
+                                                                .files?.[0] ??
+                                                                null,
+                                                        )
+                                                    }
+                                                    className="mt-1 block w-full text-sm"
+                                                />
+                                                {errors.receipt && (
+                                                    <span className="mt-1 block text-xs text-destructive">
+                                                        {errors.receipt}
+                                                    </span>
+                                                )}
+                                            </label>
+                                        </div>
+                                    )}
+                                    {errors.method && (
+                                        <p className="text-sm text-destructive">
+                                            {errors.method}
+                                        </p>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={submit}
+                                        disabled={submitting}
+                                        className="min-h-11 w-full rounded-lg border border-primary bg-card px-4 text-sm font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+                                    >
+                                        {submitting ? 'Sending…' : manualLabel}
+                                    </button>
+                                </section>
+                            )}
+                        </>
+                    )}
                 </div>
 
-                <div data-pay-section className="rounded-lg border border-border bg-card p-5 lg:col-span-2">
-                    <p className="text-sm font-semibold text-foreground">Amount due</p>
-                    <p className="mt-2 text-2xl font-semibold text-foreground">{money(amount)}</p>
-                    <div className="mt-4 space-y-2 text-sm">
+                <aside
+                    data-pay-section
+                    className="h-fit rounded-xl border border-border bg-card p-5 lg:sticky lg:top-6 lg:col-span-2"
+                >
+                    <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                        Amount due now
+                    </p>
+                    <p className="mt-1 font-display text-4xl font-bold">
+                        {formatRM(amount)}
+                    </p>
+                    <dl className="mt-5 space-y-2 border-t border-border pt-4 text-sm">
                         <div className="flex justify-between gap-3">
-                            <span className="text-muted-foreground">Order total</span>
-                            <span>{money(order.total)}</span>
+                            <dt className="text-muted-foreground">
+                                Order total
+                            </dt>
+                            <dd>{formatRM(order.total)}</dd>
                         </div>
                         <div className="flex justify-between gap-3">
-                            <span className="text-muted-foreground">Deposit</span>
-                            <span>{money(order.deposit)}</span>
+                            <dt className="text-muted-foreground">Deposit</dt>
+                            <dd>{formatRM(order.deposit)}</dd>
                         </div>
                         <div className="flex justify-between gap-3">
-                            <span className="text-muted-foreground">Balance</span>
-                            <span>{money(order.remaining)}</span>
+                            <dt className="text-muted-foreground">
+                                Still to pay
+                            </dt>
+                            <dd>{formatRM(order.owed)}</dd>
                         </div>
-                        <div className="flex justify-between gap-3 border-t border-border pt-2 font-medium">
-                            <span>{kind === 'balance' ? 'Paying now' : 'Deposit now'}</span>
-                            <span>{money(amount)}</span>
-                        </div>
-                    </div>
-                    {allowed ? (
-                        <button type="button" onClick={pay} disabled={submitting} className="mt-5 w-full rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50">
-                            {submitting ? 'Recording…' : `Pay ${money(amount)}`}
-                        </button>
-                    ) : (
-                        <p className="mt-5 text-sm text-amber-700">This order is not ready for that payment.</p>
-                    )}
-                    <button type="button" onClick={() => router.visit(`/order-tracking/${order.id}`)} className="mt-2 w-full rounded-lg border border-border py-2.5 text-sm">
+                    </dl>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            router.visit(`/order-tracking/${order.id}`)
+                        }
+                        className="mt-5 min-h-11 w-full rounded-lg border border-border text-sm hover:bg-muted"
+                    >
                         Back to order
                     </button>
-                </div>
+                </aside>
             </div>
         </div>
     );
