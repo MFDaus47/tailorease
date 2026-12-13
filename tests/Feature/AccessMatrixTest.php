@@ -95,6 +95,12 @@ function accessRows(): array
         'orders.checkout' => ['get', 'orders.checkout', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.store' => ['post', 'orders.payments.store', $order, [], 'no', 'ok', 'no', 'no'],
         'chip.callback' => ['post', 'chip.callback', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
+        // Public like chip.callback, but only with the shared secret in the URL (WhatsAppInboundTest covers a wrong one).
+        'whatsapp.webhook' => ['post', 'whatsapp.webhook', function () {
+            config(['whatsapp.webhook_secret' => 'matrix-secret']);
+
+            return ['token' => 'matrix-secret'];
+        }, [], 'ok', 'ok', 'ok', 'ok'],
         'orders.payments.chip' => ['post', 'orders.payments.chip', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.chip-return' => ['get', 'orders.payments.chip-return', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.chip-cancel' => ['post', 'orders.payments.chip-cancel', $order, [], 'no', 'ok', 'no', 'no'],

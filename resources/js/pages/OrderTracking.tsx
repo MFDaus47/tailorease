@@ -52,6 +52,7 @@ type Message = {
     sender: 'customer' | 'tailor';
     text: string;
     time: string;
+    via?: 'web' | 'whatsapp';
 };
 
 type OrderItem = {
@@ -261,6 +262,7 @@ export default function OrderTracking() {
         { scope: pageRef },
     );
 
+    // Every 2 seconds, so a WhatsApp reply shows up without a refresh. Pauses while the tab is hidden.
     usePoll(
         2000,
         { only: ['messages', 'order', 'payments', 'viewer'] },
@@ -890,6 +892,8 @@ export default function OrderTracking() {
                                                     className={`mt-1 text-xs ${mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}
                                                 >
                                                     {msg.time}
+                                                    {msg.via === 'whatsapp' &&
+                                                        ' · via WhatsApp'}
                                                 </p>
                                             </div>
                                         </div>

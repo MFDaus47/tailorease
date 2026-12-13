@@ -13,7 +13,7 @@ const en = [
     ],
     [
         'Who can see it',
-        'You, and the tailor who runs the shop. Our email provider sees your address when we send you a message. Nobody else.',
+        'You, and the tailor who runs the shop. Our email provider sees your address when we send you a message. If you switch on WhatsApp messages in Settings, the text of order messages also travels through WhatsApp, and you can switch it off again at any time. Nobody else.',
     ],
     [
         'How long we keep it',
@@ -36,7 +36,7 @@ const ms = [
     ],
     [
         'Siapa yang boleh melihatnya',
-        'Anda, dan tukang jahit yang mengendalikan kedai. Penyedia e-mel kami melihat alamat anda apabila kami menghantar mesej. Tiada orang lain.',
+        'Anda, dan tukang jahit yang mengendalikan kedai. Penyedia e-mel kami melihat alamat anda apabila kami menghantar mesej. Jika anda membuka mesej WhatsApp dalam Tetapan, teks mesej tempahan juga melalui WhatsApp, dan anda boleh menutupnya pada bila-bila masa. Tiada orang lain.',
     ],
     [
         'Tempoh simpanan',

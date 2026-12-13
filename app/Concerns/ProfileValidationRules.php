@@ -23,6 +23,7 @@ trait ProfileValidationRules
             'organisation' => ['nullable', 'string', 'max:120'],
             // Absent means unchanged, so forms that do not show the switch cannot turn mail off.
             'email_notifications' => ['sometimes', 'boolean'],
+            'whatsapp_notifications' => ['sometimes', 'boolean'],
         ];
     }
 

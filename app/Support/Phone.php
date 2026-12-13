@@ -21,4 +21,24 @@ class Phone
 
         return $clean === '' || $clean === null ? null : $clean;
     }
+
+    /** The WhatsApp chat id for a stored number (`60123456789@c.us`), or null if it is not a Malaysian mobile. */
+    public static function whatsappId(?string $phone): ?string
+    {
+        if ($phone === null || ! preg_match(self::PATTERN, $phone)) {
+            return null;
+        }
+
+        $digits = ltrim($phone, '+');
+
+        return (str_starts_with($digits, '0') ? '60'.substr($digits, 1) : $digits).'@c.us';
+    }
+
+    /** The last `$n` digits, so 012…, +6012… and 6012…@c.us all compare equal. Null if there are fewer. */
+    public static function lastDigits(?string $phone, int $n = 9): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $phone) ?? '';
+
+        return strlen($digits) < $n ? null : substr($digits, -$n);
+    }
 }

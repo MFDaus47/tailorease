@@ -44,7 +44,7 @@ class Notifier
             });
     }
 
-    private static function mail(string $userId, string $type, string $title, string $body, ?string $orderId): void
+    public static function mail(string $userId, string $type, string $title, string $body, ?string $orderId): void
     {
         $user = User::query()->find($userId);
 

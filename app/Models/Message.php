@@ -14,6 +14,8 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string $user_id
  * @property string $body
  * @property string $sender_role
+ * @property string|null $channel 'web' (or absent) or 'whatsapp'
+ * @property string|null $wa_id The gateway's message id; unique, so a repeated delivery is dropped
  * @property Carbon|null $created_at
  */
 class Message extends Model
@@ -26,6 +28,8 @@ class Message extends Model
         'user_id',
         'body',
         'sender_role',
+        'channel',
+        'wa_id',
     ];
 
     /** @return BelongsTo<User, $this> */

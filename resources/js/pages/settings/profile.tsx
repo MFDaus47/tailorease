@@ -145,6 +145,35 @@ export default function Profile({
                                 </div>
                             </div>
 
+                            <div className="flex items-start gap-3">
+                                <input
+                                    type="hidden"
+                                    name="whatsapp_notifications"
+                                    value="0"
+                                />
+                                <input
+                                    id="whatsapp_notifications"
+                                    type="checkbox"
+                                    name="whatsapp_notifications"
+                                    value="1"
+                                    defaultChecked={
+                                        auth.user.whatsapp_notifications ===
+                                        true
+                                    }
+                                    className="mt-1 h-4 w-4 accent-primary"
+                                />
+                                <div>
+                                    <Label htmlFor="whatsapp_notifications">
+                                        Message me on WhatsApp about my orders
+                                    </Label>
+                                    <p className="mt-0.5 text-xs text-muted-foreground">
+                                        Replies from the shop arrive on WhatsApp
+                                        too, and you can answer there. If you do
+                                        not answer, we email you.
+                                    </p>
+                                </div>
+                            </div>
+
                             {mustVerifyEmail &&
                                 auth.user.email_verified_at === null && (
                                     <div>

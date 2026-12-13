@@ -16,6 +16,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\StickerController;
 use App\Http\Controllers\TailorOrderController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\WhatsAppWebhookController;
 use App\Support\Privacy;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -26,6 +27,7 @@ Route::get('cuts/{product}', [ProductController::class, 'show'])->name('cuts.sho
 
 // CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
 Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
+Route::post('whatsapp/webhook', WhatsAppWebhookController::class)->middleware('throttle:120,1')->name('whatsapp.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [OrderController::class, 'dashboard'])->name('dashboard');

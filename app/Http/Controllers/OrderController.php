@@ -137,6 +137,7 @@ class OrderController extends Controller
                 'id' => (string) $message->id,
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
+                'via' => (string) ($message->channel ?? 'web'),
                 'time' => Shop::format($message->created_at, 'M d, g:i A'),
             ])
             ->all();
