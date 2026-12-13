@@ -27,6 +27,7 @@ Route::get('cuts/{product}', [ProductController::class, 'show'])->name('cuts.sho
 
 // CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
 Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
+// The WhatsApp gateway calls this itself; a secret in the URL is its only gate.
 Route::post('whatsapp/webhook', WhatsAppWebhookController::class)->middleware('throttle:120,1')->name('whatsapp.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -72,10 +73,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
         Route::post('all-orders/{order}/status', [TailorOrderController::class, 'updateStatus'])->name('all-orders.update-status');
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
         Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
         Route::post('payments/{payment}/verify', [PaymentController::class, 'verify'])->name('payments.verify');
         Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
-        Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
         Route::get('all-orders/export', [TailorOrderController::class, 'export'])->name('all-orders.export');
         Route::get('kanban', [TailorOrderController::class, 'kanban'])->name('kanban');
         Route::get('manage-catalog', [ProductController::class, 'manage'])->name('manage-catalog');
@@ -87,10 +88,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('stickers', [StickerController::class, 'store'])->name('stickers.store');
         Route::put('stickers/{sticker}', [StickerController::class, 'update'])->name('stickers.update');
         Route::post('stickers/{sticker}/active', [StickerController::class, 'active'])->name('stickers.active');
+        Route::get('calendar', [CalendarController::class, 'index'])->name('calendar');
         Route::get('reports', [ReportController::class, 'index'])->name('reports');
         Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
         Route::middleware('throttle:30,1')->group(function () {
-        Route::get('calendar', [CalendarController::class, 'index'])->name('calendar');
             Route::post('users/{user}/role', [UserManagementController::class, 'role'])->name('users.role');
             Route::post('users/{user}/disable', [UserManagementController::class, 'disable'])->name('users.disable');
             Route::post('users/{user}/enable', [UserManagementController::class, 'enable'])->name('users.enable');

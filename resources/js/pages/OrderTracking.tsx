@@ -97,8 +97,8 @@ type Order = {
     cancellationReason?: string | null;
     cancelledBy?: 'customer' | 'tailor' | null;
     refundDue?: number;
-    forfeited?: number;
     refundedAt?: string | null;
+    forfeited?: number;
     history?: HistoryEntry[];
     hasDesign: boolean;
     items?: OrderItem[] | null;
@@ -438,9 +438,9 @@ export default function OrderTracking() {
                     </button>
                     <div className="min-w-0 flex-1">
                         <p className="font-mono text-xs text-muted-foreground">
-                            {reference} · placed {order.date}
+                            {reference} Â· placed {order.date}
                             {viewer.role === 'tailor' && order.customer
-                                ? ` · ${order.customer}`
+                                ? ` Â· ${order.customer}`
                                 : ''}
                         </p>
                         <h1 className="font-display text-2xl leading-tight font-bold">
@@ -474,9 +474,9 @@ export default function OrderTracking() {
                             <p className="font-display text-xl font-semibold">
                                 {waiting.text}
                                 {viewer.canPayDeposit &&
-                                    ` · ${formatRM(Math.max(0, order.deposit - (order.paid ?? 0)))}`}
+                                    ` Â· ${formatRM(Math.max(0, order.deposit - (order.paid ?? 0)))}`}
                                 {viewer.canPayBalance &&
-                                    ` · ${formatRM(order.owed ?? 0)}`}
+                                    ` Â· ${formatRM(order.owed ?? 0)}`}
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -577,7 +577,7 @@ export default function OrderTracking() {
                         <dd className="font-mono text-lg">
                             {order.status === 'cancelled' ||
                             order.status === 'rejected'
-                                ? '—'
+                                ? 'â€”'
                                 : formatRM(order.owed ?? 0)}
                         </dd>
                     </div>
@@ -660,13 +660,11 @@ export default function OrderTracking() {
                                                 {formatRM(
                                                     Number(order.refundDue),
                                                 )}
-                                            </p>
-                                        )}
                                                 {order.refundedAt
                                                     ? ` on ${order.refundedAt}`
                                                     : ''}
-                                        {Number(order.forfeited ?? 0) > 0 && (
-                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                            </p>
+                                        )}
                                         {viewer.role === 'tailor' &&
                                             Number(order.refundDue ?? 0) > 0 &&
                                             !order.refundedAt && (
@@ -692,6 +690,8 @@ export default function OrderTracking() {
                                                     Mark refund as paid
                                                 </button>
                                             )}
+                                        {Number(order.forfeited ?? 0) > 0 && (
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
                                                 Payment kept by the shop:{' '}
                                                 {formatRM(
                                                     Number(order.forfeited),
@@ -821,7 +821,7 @@ export default function OrderTracking() {
                                     >
                                         <span className="font-medium text-foreground">
                                             {entry.from
-                                                ? `${STATUS_LABEL[entry.from] ?? entry.from} → `
+                                                ? `${STATUS_LABEL[entry.from] ?? entry.from} â†’ `
                                                 : ''}
                                             {STATUS_LABEL[entry.to] ?? entry.to}
                                             <span className="ml-1.5 font-normal text-muted-foreground">
@@ -893,7 +893,7 @@ export default function OrderTracking() {
                                                 >
                                                     {msg.time}
                                                     {msg.via === 'whatsapp' &&
-                                                        ' · via WhatsApp'}
+                                                        ' Â· via WhatsApp'}
                                                 </p>
                                             </div>
                                         </div>
@@ -950,7 +950,7 @@ export default function OrderTracking() {
                                                 {item.product_name}
                                             </p>
                                             <span className="text-xs font-semibold text-primary">
-                                                {item.total_quantity}×
+                                                {item.total_quantity}Ã—
                                             </span>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
@@ -969,7 +969,7 @@ export default function OrderTracking() {
                                                             {size}
                                                         </span>
                                                         <span className="text-primary">
-                                                            ×{qty}
+                                                            Ã—{qty}
                                                         </span>
                                                     </span>
                                                 ))}
@@ -993,7 +993,7 @@ export default function OrderTracking() {
                                     <p className="font-medium text-foreground">
                                         {order.customer}
                                         {order.organisation
-                                            ? ` · ${order.organisation}`
+                                            ? ` Â· ${order.organisation}`
                                             : ''}
                                     </p>
                                     {order.customerPhone && (

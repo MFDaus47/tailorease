@@ -30,6 +30,7 @@ type Props = {
     overdue: Row[];
     dueSoon: Row[];
     owed: Row[];
+    refunds: (Row & { refundDue: number })[];
     stats: { statusCounts: Record<string, number> };
 };
 
@@ -168,6 +169,7 @@ export default function TailorDashboard({
     overdue,
     dueSoon,
     owed,
+    refunds,
     stats,
 }: Props) {
     const [rejectTarget, setRejectTarget] = useState<string | null>(null);
@@ -199,7 +201,8 @@ export default function TailorDashboard({
         !payments.length &&
         !overdue.length &&
         !dueSoon.length &&
-        !owed.length;
+        !owed.length &&
+        !refunds.length;
 
     return (
         <div className="mx-auto max-w-4xl space-y-8">
@@ -269,6 +272,47 @@ export default function TailorDashboard({
                     <ul className="space-y-2">
                         {owed.map((order) => (
                             <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {refunds.length > 0 && (
+                <Section title="Refunds to send" count={refunds.length}>
+                    <ul className="space-y-2">
+                        {refunds.map((order) => (
+                            <Ticket
+                                key={order.id}
+                                order={{ ...order, owed: 0 }}
+                                action={
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <span className="font-mono text-sm font-medium">
+                                            {formatRM(order.refundDue)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            className="btn-secondary"
+                                            onClick={() => {
+                                                if (
+                                                    window.confirm(
+                                                        `Mark ${formatRM(order.refundDue)} as sent to ${order.customer}? They will be told.`,
+                                                    )
+                                                ) {
+                                                    router.post(
+                                                        `/orders/${order.id}/refund-paid`,
+                                                        {},
+                                                        {
+                                                            preserveScroll: true,
+                                                        },
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            Mark as sent
+                                        </button>
+                                    </div>
+                                }
+                            />
                         ))}
                     </ul>
                 </Section>

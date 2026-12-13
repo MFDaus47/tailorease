@@ -81,6 +81,11 @@ class TailorOrderController extends Controller
                 ->filter(fn (array $order) => $order['owed'] > 0)
                 ->values()
                 ->all(),
+            // Cancelled orders where the shop said "refund" and has not sent the money yet.
+            'refunds' => Order::with('customer')->where('status', 'cancelled')->where('refund_due_sen', '>', 0)->whereNull('refunded_at')
+                ->orderBy('updated_at')->limit(30)->get()
+                ->map(fn (Order $order) => ['refundDue' => Money::toRm((int) $order->refund_due_sen), ...OrderFormatter::forTailor($order)])
+                ->values()->all(),
             'stats' => $this->dashboardStats(),
         ]);
     }

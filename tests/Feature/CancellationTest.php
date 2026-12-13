@@ -187,3 +187,18 @@ test('a refund cannot be marked paid when none is owed', function () {
 
     expect($order->fresh()->refunded_at)->toBeNull();
 });
+
+test('the tailor dashboard lists refunds still to send, and drops them once sent', function () {
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->create(['status' => 'cancelled', 'refund_due_sen' => 5000]);
+    Order::factory()->create(['status' => 'cancelled', 'refund_due_sen' => 0]);
+
+    $this->actingAs($tailor)->get(route('tailor.dashboard'))->assertInertia(fn ($page) => $page
+        ->has('refunds', 1)
+        ->where('refunds.0.id', (string) $order->id)
+        ->where('refunds.0.refundDue', 50));
+
+    $this->actingAs($tailor)->post(route('orders.refund-paid', $order));
+
+    $this->actingAs($tailor)->get(route('tailor.dashboard'))->assertInertia(fn ($page) => $page->has('refunds', 0));
+});
