@@ -58,7 +58,7 @@ test('the lines, totals, paid and outstanding are right', function () {
     expect($html)->toContain('Aisyah Rahman')->toContain('Kelab Bola')->toContain('0123456789')
         ->toContain('1 Jalan Ampang, KL')->toContain($order->number)
         ->toContain(number_format(((int) $order->total_sen) / 100, 2))
-        ->toContain(config('tailorease.shop.name'));
+        ->toContain(e(config('tailorease.shop.name')));
 });
 
 test('a delivery fee is a line of its own', function () {
