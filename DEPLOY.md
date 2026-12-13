@@ -28,6 +28,15 @@ To try the whole stack on your own computer, set `SERVER_NAME=localhost` and `AP
 ## Updating
 `git pull`, then the same `up -d --build` command. Migrations run before the new web server starts.
 
+### Automatic deploys (GitHub Actions)
+`.github/workflows/deploy.yml` deploys every push to `main` (or a manual run) to `/srv/apps/mfdaus` on the server:
+it uploads the tracked files over SSH, runs the `up -d --build` command, then waits for `/up` to answer 200.
+`.env.production` stays on the server and is never overwritten. Add these as repository secrets (GitHub, Settings, Secrets and variables, Actions):
+- `DEPLOY_USER`: the SSH user on the server (must be able to run `docker`).
+- `DEPLOY_SSH_KEY`: a private key made only for this (`ssh-keygen -t ed25519 -f deploy_key -N ""`); put `deploy_key.pub` in that user's `~/.ssh/authorized_keys`.
+- `DEPLOY_KNOWN_HOSTS`: the output of `ssh-keyscan -t ed25519 72.60.208.141`, checked against the server's real fingerprint.
+Files deleted from the repo are not deleted on the server.
+
 ## Backups
 `backup:run` runs every night at 02:30 Malaysian time (the scheduler service). It stores two files in the bucket
 under `backups/YYYY-MM-DD/`: `database.archive.gz` (a `mongodump`) and `files.tar.gz` (every uploaded design, preview
