@@ -6,18 +6,68 @@ import {
     madeFraction,
     payNow,
     threadIndex,
+    threadStops,
     waitingOn,
 } from './order-status';
 
 describe('waitingOn', () => {
     it('tells each side what to do', () => {
-        expect(waitingOn('accepted', 'customer')).toEqual({
+        expect(waitingOn({ status: 'accepted' }, 'customer')).toEqual({
             who: 'you',
             text: 'Pay the deposit',
         });
-        expect(waitingOn('accepted', 'tailor').who).toBe('other');
-        expect(waitingOn('pending', 'tailor').who).toBe('you');
-        expect(waitingOn('completed', 'customer').who).toBe('done');
+        expect(waitingOn({ status: 'accepted' }, 'tailor').who).toBe('other');
+        expect(waitingOn({ status: 'pending' }, 'tailor').who).toBe('you');
+        expect(waitingOn({ status: 'completed' }, 'customer').who).toBe('done');
+    });
+
+    it('passes the turn to the shop once the customer has sent a payment', () => {
+        const sent = { status: 'accepted', paymentPending: 'shop' } as const;
+
+        expect(waitingOn(sent, 'customer').who).toBe('other');
+        expect(waitingOn(sent, 'customer').text).toContain('confirm');
+        expect(waitingOn(sent, 'tailor').who).toBe('you');
+    });
+
+    it('leaves an unfinished online payment with the customer', () => {
+        const started = {
+            status: 'ready',
+            owed: 175,
+            paymentPending: 'online',
+        } as const;
+
+        expect(waitingOn(started, 'customer')).toEqual({
+            who: 'you',
+            text: 'Finish your online payment',
+        });
+        expect(waitingOn(started, 'tailor').who).toBe('other');
+    });
+
+    it('does not ask for a balance that is already paid', () => {
+        expect(waitingOn({ status: 'ready', owed: 175 }, 'customer').text).toBe(
+            'Collect it and pay the balance',
+        );
+        expect(waitingOn({ status: 'ready', owed: 0 }, 'customer').text).toBe(
+            'Collect it from the shop',
+        );
+    });
+
+    it('never tells a customer to collect an order that is delivered', () => {
+        const delivery = { fulfilment: 'delivery' };
+
+        for (const status of ['ready', 'completed']) {
+            for (const owed of [0, 175]) {
+                for (const role of ['customer', 'tailor'] as const) {
+                    expect(
+                        waitingOn({ ...delivery, status, owed }, role).text,
+                    ).not.toMatch(/collect/i);
+                }
+            }
+        }
+
+        expect(
+            waitingOn({ ...delivery, status: 'ready', owed: 0 }, 'tailor').who,
+        ).toBe('you');
     });
 });
 
@@ -61,6 +111,15 @@ describe('thread', () => {
         expect(threadIndex('nonsense')).toBe(-1);
     });
 
+    it('ends with delivery for an order that is delivered', () => {
+        expect(threadStops('pickup').at(-1)?.label).toBe('Collected');
+        expect(threadStops('delivery').map((stop) => stop.status)).toEqual(
+            THREAD.map((stop) => stop.status),
+        );
+        expect(threadStops('delivery').at(-2)?.label).toBe('Ready to deliver');
+        expect(threadStops('delivery').at(-1)?.label).toBe('Delivered');
+    });
+
     it('makes the garment grow stage by stage and never past finished', () => {
         const steps = THREAD.map((stop) => madeFraction(stop.status));
         expect(steps).toEqual([...steps].sort((a, b) => a - b));
@@ -78,5 +137,12 @@ describe('payNow', () => {
         expect(payNow({ ...order, status: 'accepted', paid: 175 })).toBe(0);
         expect(payNow({ ...order, status: 'ready', owed: 175 })).toBe(175);
         expect(payNow({ ...order, status: 'in_production' })).toBe(0);
+    });
+
+    it('is nothing while the shop checks a payment, but an online one can still be finished', () => {
+        const accepted = { ...order, status: 'accepted' };
+
+        expect(payNow({ ...accepted, paymentPending: 'shop' })).toBe(0);
+        expect(payNow({ ...accepted, paymentPending: 'online' })).toBe(175);
     });
 });

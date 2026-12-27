@@ -85,7 +85,7 @@ function Ticket({ order, action }: { order: Row; action?: React.ReactNode }) {
                 </span>
             </Link>
             <div className="flex w-40 flex-col items-start gap-1 text-sm">
-                <StatusPill status={order.status} role="tailor" />
+                <StatusPill order={order} role="tailor" />
                 <DueBadge due={order.due_date} status={order.status} />
             </div>
             {order.owed > 0 && (

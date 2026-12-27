@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 import type { ButtonMarkState } from '@/components/atelier/ButtonMark';
-import { THREAD, threadIndex } from '@/lib/order-status';
+import { threadIndex, threadStops } from '@/lib/order-status';
 import type { OrderStatus } from '@/lib/order-status';
 import { cn } from '@/lib/utils';
 
@@ -12,11 +12,14 @@ import { cn } from '@/lib/utils';
  */
 export function ThreadProgress({
     status,
+    fulfilment,
     orientation = 'horizontal',
     details,
     className,
 }: {
     status: string;
+    /** `delivery` ends at the customer's door instead of the shop's counter. */
+    fulfilment?: string;
     orientation?: 'horizontal' | 'vertical';
     /** Vertical only: a line under each stop, keyed by status. */
     details?: Partial<Record<OrderStatus, ReactNode>>;
@@ -35,7 +38,7 @@ export function ThreadProgress({
             aria-label="Order progress"
             className={cn(vertical ? 'grid' : 'grid grid-cols-7', className)}
         >
-            {THREAD.map((stop, index) => {
+            {threadStops(fulfilment).map((stop, index) => {
                 const state: ButtonMarkState =
                     index < here ? 'sewn' : index === here ? 'now' : 'todo';
                 const reached = index <= here;

@@ -21,6 +21,8 @@ export type StageOrder = CopyOrder & {
     status: OrderStatus;
     total: number;
     modelPath?: string | null;
+    /** The cloth colour picked in the studio, when the order has a studio design. */
+    designColor?: string | null;
 };
 
 /**
@@ -35,7 +37,7 @@ export function OrderStage({
     /** The time each status was reached, already formatted. */
     reachedAt: Partial<Record<OrderStatus, string>>;
 }) {
-    const { text } = waitingOn(order.status, 'customer');
+    const { text } = waitingOn(order, 'customer');
     const copy = orderCopy(order);
     const pay = payNow(order);
     const garment = garmentFor(order.modelPath, order.product);
@@ -63,7 +65,8 @@ export function OrderStage({
                     <Garment3D
                         model={garment.model}
                         poster={garment.poster}
-                        colour={garment.colour}
+                        posterOffColour={Boolean(order.designColor)}
+                        colour={order.designColor || garment.colour}
                         mode={building ? 'build' : 'sway'}
                         progress={madeFraction(order.status)}
                         zoom={1.1}
@@ -113,6 +116,7 @@ export function OrderStage({
                             </h3>
                             <ThreadProgress
                                 status={order.status}
+                                fulfilment={order.fulfilment}
                                 orientation="vertical"
                                 details={reachedAt}
                             />

@@ -3,6 +3,7 @@
 use App\Models\Product;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Process\Process;
 
 function numbersProduct(): Product
 {
@@ -99,4 +100,13 @@ function accessElements(): array
 function accessPreview(): string
 {
     return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+}
+
+/** For tests that need a drawing tool from the Docker image. */
+function toolExists(string $name): bool
+{
+    $process = new Process(['which', $name]);
+    $process->run();
+
+    return $process->isSuccessful();
 }

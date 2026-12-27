@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { cn } from '@/lib/utils';
 
 type Handle = {
@@ -12,6 +13,8 @@ type Props = {
     model: string | null;
     /** A render of the same model. It shows first, and stays if 3D cannot run. */
     poster?: string | null;
+    /** The poster is in another colour than the garment, so it is kept for when 3D cannot run. */
+    posterOffColour?: boolean;
     colour: string;
     /** sway: swings slowly either side of a three-quarter view, so no frame is a bad angle. build: sewn from the hem up to `progress` (0 to 1), the rest drawn as stitch lines. */
     mode?: 'sway' | 'build';
@@ -64,6 +67,7 @@ const loaded = new Map<string, Promise<unknown>>();
 export function Garment3D({
     model,
     poster,
+    posterOffColour = false,
     colour,
     mode = 'sway',
     progress = 1,
@@ -79,6 +83,8 @@ export function Garment3D({
     const handle = useRef<Handle | null>(null);
     const latest = useRef({ progress, colour });
     const [ready, setReady] = useState(false);
+    // Whether a live view can still be expected, so nothing else has to stand in for it.
+    const [live, setLive] = useState(() => model !== null && !lowEnd());
 
     useEffect(() => {
         latest.current = { progress, colour };
@@ -120,6 +126,8 @@ export function Garment3D({
                     throw new Error('no context');
                 }
             } catch {
+                setLive(false);
+
                 return;
             }
 
@@ -138,6 +146,10 @@ export function Garment3D({
             if (!gltf || cancelled) {
                 loaded.delete(model);
                 renderer.dispose();
+
+                if (!cancelled) {
+                    setLive(false);
+                }
 
                 return;
             }
@@ -390,7 +402,11 @@ export function Garment3D({
         };
 
         const run = () => {
-            start().catch(() => undefined);
+            start().catch(() => {
+                if (!cancelled) {
+                    setLive(false);
+                }
+            });
         };
 
         if (eager) {
@@ -423,7 +439,10 @@ export function Garment3D({
             aria-label={label}
             className={cn('relative select-none', className)}
         >
-            {poster && (
+            {!live && !poster && (
+                <ButtonMark className="absolute inset-0 m-auto size-2/5 opacity-80" />
+            )}
+            {poster && !(posterOffColour && live) && (
                 <img
                     src={poster}
                     alt=""
