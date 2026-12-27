@@ -207,8 +207,11 @@ class AiExport
                 file_put_contents("$dir/layer$i.svg", $layers[$name]);
                 $this->run(['rsvg-convert', '-f', 'pdf', '-o', "$dir/raw$i.pdf", "$dir/layer$i.svg"], $conf);
                 // pdfwrite turns the artwork's lettering into outlines; pictures stay at full size.
+                // Newer Ghostscript packs the PDF index into compressed streams by default, which the free
+                // FPDI parser cannot read, so both kinds are switched off. Older versions ignore the flags.
                 $this->run([
                     'gs', '-q', '-dBATCH', '-dNOPAUSE', '-dSAFER', '-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6',
+                    '-dWriteObjStms=false', '-dWriteXRefStm=false',
                     '-dNoOutputFonts', '-dAutoFilterColorImages=false', '-dColorImageFilter=/FlateEncode',
                     '-dDownsampleColorImages=false', '-dDownsampleGrayImages=false', '-dDownsampleMonoImages=false',
                     "-sOutputFile=$dir/out$i.pdf", "$dir/raw$i.pdf",
