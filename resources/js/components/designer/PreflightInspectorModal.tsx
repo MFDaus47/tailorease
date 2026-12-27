@@ -179,7 +179,8 @@ export async function inspect(
             });
         }
 
-        if (element.type === 'image') {
+        // The shop prints imported art from the customer's own file, so its light picture says nothing about it.
+        if (element.type === 'image' && !(element as ImageElement).origin) {
             const image = await loadImage((element as ImageElement).src);
 
             if (image) {

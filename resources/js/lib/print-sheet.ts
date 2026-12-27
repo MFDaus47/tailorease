@@ -1,7 +1,9 @@
 import type { PanelArt } from '@/lib/designer-upload';
 import { panelById } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel } from '@/lib/garment-template';
+import { maskOutline, shrinkMask } from '@/lib/mask-outline';
 import { flattenPath, polygonBounds } from '@/lib/outline-geometry';
+import type { ArtOrigin } from '@/types/designer';
 
 export type PieceRect = {
     x: number;
@@ -79,12 +81,12 @@ export async function splitSheet(
 
     return placed.flatMap(([id, piece, mirror]) => {
         const panel = panelById(template, id);
-        const src =
+        const art =
             panel && piece
                 ? drawPanelArt(images[piece.source], piece, panel, mirror)
                 : null;
 
-        return src ? [{ panel: id, src }] : [];
+        return art ? [{ panel: id, ...art }] : [];
     });
 }
 
@@ -605,37 +607,62 @@ function cutPiece(image: HTMLImageElement, piece: PieceRect) {
 /** The longest side of a panel picture. Uploaded pages are drawn at 72 DPI, so few pieces reach it. */
 const PANEL_ART_MAX = 2400;
 
+/** The rectangle a piece is drawn on, in millimetres, and where the cut line's box lies in it. */
+type Frame = {
+    widthMm: number;
+    heightMm: number;
+    bounds: { x: number; y: number; width: number; height: number };
+};
+
+function panelFrame(panel: Panel, margin = 0): Frame | null {
+    const bounds = polygonBounds(flattenPath(panel.outline));
+
+    return bounds && bounds.width > 0 && bounds.height > 0
+        ? {
+              widthMm: panel.widthMm + margin * 2,
+              heightMm: panel.heightMm + margin * 2,
+              bounds: {
+                  x: bounds.x + margin,
+                  y: bounds.y + margin,
+                  width: bounds.width,
+                  height: bounds.height,
+              },
+          }
+        : null;
+}
+
 /**
- * One piece as a picture of its whole pattern panel, at the detail the page was drawn with. The cut is
- * found on a small copy; inside it the pixels come straight from the page, and outside it the cloth
- * colour carries on. JPEG keeps the four pieces small enough for the saved print layout.
+ * One piece as a picture of its whole pattern panel and the bleed around it, at the detail the page was
+ * drawn with. The cut is found on a small copy; inside it the pixels come straight from the page, and
+ * outside it the cloth colour carries on. JPEG keeps the four pieces small enough for the saved print layout.
  */
 function drawPanelArt(
     image: HTMLImageElement,
-    piece: PieceRect,
+    piece: SheetPiece,
     panel: Panel,
     mirror: boolean,
-): string | null {
-    const bounds = polygonBounds(flattenPath(panel.outline));
+): { src: string; origin?: ArtOrigin } | null {
+    const frame = panelFrame(panel, panel.bleedMm);
     const cutout = cutPiece(image, piece);
 
-    if (!bounds || bounds.width <= 0 || bounds.height <= 0 || !cutout) {
+    if (!frame || !cutout) {
         return null;
     }
 
     const { work, keep, cut, scale } = cutout;
-    const longSide = Math.max(panel.widthMm, panel.heightMm);
+    const { bounds } = frame;
+    const longSide = Math.max(frame.widthMm, frame.heightMm);
     const density = Math.min(
         cut.width / scale / bounds.width,
         PANEL_ART_MAX / longSide,
     );
-    const width = Math.max(1, Math.round(panel.widthMm * density));
-    const height = Math.max(1, Math.round(panel.heightMm * density));
+    const width = Math.max(1, Math.round(frame.widthMm * density));
+    const height = Math.max(1, Math.round(frame.heightMm * density));
     const baseScale = Math.min(1, 1024 / Math.max(width, height));
     const base = placeInPanel(
         work,
         cut,
-        panel,
+        frame,
         Math.max(1, width * baseScale),
         Math.max(1, height * baseScale),
     );
@@ -698,7 +725,45 @@ function drawPanelArt(
     context.drawImage(base, 0, 0, width, height);
     context.drawImage(sharp, 0, 0);
 
-    return canvas.toDataURL('image/jpeg', 0.92);
+    return {
+        src: canvas.toDataURL('image/jpeg', 0.92),
+        origin: originOf(image, piece, cutout, frame, mirror),
+    };
+}
+
+/** How the page lies on a panel picture, and the cut line as a shape, both as fractions of the picture. */
+function originOf(
+    image: HTMLImageElement,
+    piece: SheetPiece,
+    { work, keep, cut, scale }: NonNullable<ReturnType<typeof cutPiece>>,
+    { bounds, widthMm, heightMm }: Frame,
+    mirror: boolean,
+): ArtOrigin | undefined {
+    // One pixel further in, so the file's own cut line is never inside the shape, even where the small copy blurred it.
+    const inside = shrinkMask(keep, work.width, work.height);
+    const outline = maskOutline(inside, work.width, work.height);
+
+    if (outline.length === 0) {
+        return undefined;
+    }
+
+    // Fractions of the picture covered by one pixel of the small copy the cut was found on.
+    const stepX = bounds.width / widthMm / cut.width;
+    const stepY = bounds.height / heightMm / cut.height;
+    const x = (at: number) => bounds.x / widthMm + (at - cut.x) * stepX;
+    const y = (at: number) => bounds.y / heightMm + (at - cut.y) * stepY;
+
+    return {
+        page: piece.source,
+        place: [
+            x(-piece.x * scale),
+            y(-piece.y * scale),
+            image.naturalWidth * scale * stepX,
+            image.naturalHeight * scale * stepY,
+        ],
+        mirror,
+        clip: outline.map(([col, row]) => [x(col + 0.5), y(row + 0.5)]),
+    };
 }
 
 function drawWearable(
@@ -720,7 +785,8 @@ function drawWearable(
     }
 
     const { work, cut } = cutout;
-    const placed = panel ? placeInPanel(work, cut, panel, width, height) : null;
+    const frame = panel ? panelFrame(panel) : null;
+    const placed = frame ? placeInPanel(work, cut, frame, width, height) : null;
 
     if (placed) {
         context.save();
@@ -791,16 +857,10 @@ function drawWearable(
 function placeInPanel(
     work: HTMLCanvasElement,
     cut: { x: number; y: number; width: number; height: number },
-    panel: Panel,
+    { bounds, widthMm, heightMm }: Frame,
     width: number,
     height: number,
 ): HTMLCanvasElement | null {
-    const bounds = polygonBounds(flattenPath(panel.outline));
-
-    if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
-        return null;
-    }
-
     const tile = document.createElement('canvas');
     tile.width = Math.round(width);
     tile.height = Math.round(height);
@@ -810,15 +870,15 @@ function placeInPanel(
         return null;
     }
 
-    const left = Math.round((bounds.x / panel.widthMm) * tile.width);
-    const top = Math.round((bounds.y / panel.heightMm) * tile.height);
+    const left = Math.round((bounds.x / widthMm) * tile.width);
+    const top = Math.round((bounds.y / heightMm) * tile.height);
     const boxWidth = Math.max(
         1,
-        Math.round((bounds.width / panel.widthMm) * tile.width),
+        Math.round((bounds.width / widthMm) * tile.width),
     );
     const boxHeight = Math.max(
         1,
-        Math.round((bounds.height / panel.heightMm) * tile.height),
+        Math.round((bounds.height / heightMm) * tile.height),
     );
     context.imageSmoothingQuality = 'high';
     context.drawImage(

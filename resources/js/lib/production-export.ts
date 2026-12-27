@@ -15,6 +15,7 @@ import type { ProductionDesign } from '@/lib/production-doc';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
 import { renderSheet } from '@/lib/sheet-paint';
 import type {
+    ArtOrigin,
     DesignElement,
     LineElement,
     ShapeElement,
@@ -374,6 +375,18 @@ function panelMarkup(
     return `<rect x="${-bleed}" y="${-bleed}" width="${panel.widthMm + bleed * 2}" height="${panel.heightMm + bleed * 2}" fill="${escapeXml(shirtColor)}" />${shapes}`;
 }
 
+/** Tells the server's .ai export which page of the customer's file to print instead of this picture. */
+function originalMarkup(origin?: ArtOrigin): string {
+    if (!origin) {
+        return '';
+    }
+
+    const f = (value: number) => value.toFixed(6);
+    const clip = origin.clip.map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
+
+    return ` data-original="${origin.page} ${origin.place.map(f).join(' ')} ${origin.mirror ? 1 : 0}" data-original-clip="${clip}"`;
+}
+
 let shadowCounter = 0;
 
 /** SVG for one millimetre element. It pivots, flips, and wraps exactly like the editor does. */
@@ -416,7 +429,7 @@ function elementMarkup(source: DesignElement): string {
     }
 
     if (element.type === 'image' && isEmbeddable(element.src)) {
-        return `<image xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
+        return `<image xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${originalMarkup(element.origin)}${turn}${opacity} />`;
     }
 
     if (element.type === 'shape') {

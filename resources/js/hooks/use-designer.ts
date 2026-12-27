@@ -15,6 +15,7 @@ import { fitIntoZone } from '../lib/placement-zones';
 import type { PlacementZone } from '../lib/placement-zones';
 import { elementOnPanel } from '../lib/production-doc';
 import type {
+    ArtOrigin,
     DesignElement,
     DesignerState,
     TextElement,
@@ -428,7 +429,7 @@ export function useDesigner(
     );
 
     const addImage = useCallback(
-        (src: string, name: string) => {
+        (src: string, name: string, origin?: ArtOrigin) => {
             const img = new window.Image();
             img.onload = () => {
                 const frame = activeFrame(panelRef);
@@ -453,6 +454,7 @@ export function useDesigner(
                     name,
                     units: 'mm',
                     src,
+                    ...(origin ? { origin } : {}),
                     x: pos.x,
                     y: pos.y,
                     width: w,
@@ -816,8 +818,11 @@ export function useDesigner(
     // ── Update Elements ──────────────────────────────────────────────────────
     const updateElement = useCallback(
         (id: string, updates: Partial<DesignElement>) => {
+            // An edited picture is no longer the page it was drawn from, so that page must not be printed.
+            const edited =
+                'src' in updates ? { ...updates, origin: undefined } : updates;
             const next = state.elements.map((el) =>
-                el.id === id ? ({ ...el, ...updates } as DesignElement) : el,
+                el.id === id ? ({ ...el, ...edited } as DesignElement) : el,
             );
             pushHistory(next);
         },

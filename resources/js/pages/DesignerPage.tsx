@@ -26,7 +26,11 @@ import { useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
-import { panelArtElements, uploadedPages } from '../lib/designer-upload';
+import {
+    panelArtElements,
+    uploadedPages,
+    wholePage,
+} from '../lib/designer-upload';
 import {
     loadGarmentTemplate,
     modelForProduct,
@@ -217,10 +221,23 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         void splitSheet(pages, template)
             .catch(() => null)
             .then((art) => {
+                // Without the file itself, the pictures are all there is, and the print check has to say so.
+                const kept = searchParams.has('original');
+
                 if (art && art.length > 0) {
-                    placeUploadedSheet(panelArtElements(art, template), trim);
+                    const pieces = kept
+                        ? art
+                        : art.map(({ panel, src }) => ({ panel, src }));
+                    placeUploadedSheet(
+                        panelArtElements(pieces, template),
+                        trim,
+                    );
                 } else {
-                    addImage(pages[0], 'Uploaded artwork');
+                    addImage(
+                        pages[0],
+                        'Uploaded artwork',
+                        kept ? wholePage(0) : undefined,
+                    );
                 }
             });
     }, [searchParams, template, activePanel, addImage, placeUploadedSheet]);
@@ -625,6 +642,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 preview: previewUrl,
                 preview_layout: 'sheet',
                 print_svg: printSvg,
+                original: searchParams.get('original'),
                 order_id: searchParams.get('order'),
                 return: props.returnTo ?? '/order-form',
             },

@@ -1,8 +1,8 @@
 import type { GarmentTemplate, Panel, PanelId } from '@/lib/garment-template';
-import type { DesignElement, ImageElement } from '@/types/designer';
+import type { ArtOrigin, DesignElement, ImageElement } from '@/types/designer';
 
-/** One piece of an uploaded print file, cut out and laid on its pattern panel. */
-export type PanelArt = { panel: PanelId; src: string };
+/** One piece of an uploaded print file, cut out and laid on its pattern panel and the bleed around it. */
+export type PanelArt = { panel: PanelId; src: string; origin?: ArtOrigin };
 
 /** Only pictures this site serves are placed, so a link cannot pull an outside picture into the designer. */
 const PAGE_PATH =
@@ -23,8 +23,24 @@ export function uploadedPages(params: URLSearchParams): string[] {
         .filter((path) => PAGE_PATH.test(path));
 }
 
+/** A picture of a whole page, such as a single logo, comes from all of that page. */
+export function wholePage(page: number): ArtOrigin {
+    return {
+        page,
+        place: [0, 0, 1, 1],
+        mirror: false,
+        clip: [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+        ],
+    };
+}
+
 /**
- * Each piece fills its whole panel, because the picture already has the art where the cut line is.
+ * Each piece fills its whole panel and the bleed, because the picture already has the art where the cut
+ * line is.
  * They are locked: they are the cloth the customer adds to, and a stray drag would move the whole
  * print off the pattern.
  */
@@ -32,7 +48,7 @@ export function panelArtElements(
     art: PanelArt[],
     template: GarmentTemplate,
 ): ImageElement[] {
-    return art.flatMap(({ panel: id, src }) => {
+    return art.flatMap(({ panel: id, src, origin }) => {
         const panel = template.panels.find((item) => item.id === id);
 
         return panel
@@ -44,16 +60,17 @@ export function panelArtElements(
                       units: 'mm' as const,
                       panel: id,
                       src,
-                      x: 0,
-                      y: 0,
-                      width: panel.widthMm,
-                      height: panel.heightMm,
+                      x: -panel.bleedMm,
+                      y: -panel.bleedMm,
+                      width: panel.widthMm + panel.bleedMm * 2,
+                      height: panel.heightMm + panel.bleedMm * 2,
                       rotation: 0,
                       opacity: 1,
                       locked: true,
                       visible: true,
                       scaleX: 1,
                       scaleY: 1,
+                      ...(origin ? { origin } : {}),
                   },
               ]
             : [];

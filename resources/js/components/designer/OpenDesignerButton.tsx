@@ -12,6 +12,8 @@ interface OpenDesignerButtonProps {
     modelPath?: string | null;
     /** The drawn pages of an uploaded print file, for the designer to lay on the garment. */
     rasterUrls?: string[];
+    /** The file those pages were drawn from: its name on the server, or `order` for the one on the order. */
+    original?: string | null;
     /** Collar and placket colour chosen on the form. Used with `rasterUrls`. */
     trimColor?: string;
     /** Where the designer sends the customer after Save. The server keeps only local paths. */
@@ -36,6 +38,7 @@ export default function OpenDesignerButton({
     designName = 'Untitled design',
     modelPath,
     rasterUrls = [],
+    original,
     trimColor,
     returnTo,
     label,
@@ -78,6 +81,10 @@ export default function OpenDesignerButton({
 
         if (rasterUrls.length > 0) {
             params.set('raster', pagesParam(rasterUrls));
+
+            if (original) {
+                params.set('original', original);
+            }
 
             if (trimColor) {
                 params.set('trim', trimColor);

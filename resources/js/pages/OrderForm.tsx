@@ -664,6 +664,8 @@ export default function OrderForm({
             ? [orderToEdit.design_vector_raster_path]
             : [],
     );
+    // The file those pages were drawn from. The designer keeps it, so the shop prints from it.
+    const [original, setOriginal] = useState<string | null>('order');
     const [shirtLayout, setShirtLayout] = useState<PrintLayout>(
         studioSheet ? 'sheet' : 'full',
     );
@@ -951,6 +953,7 @@ export default function OrderForm({
                     );
                     setDesignFile(rasterFile);
                     setRasterUrls(preview.pageUrls);
+                    setOriginal(preview.original);
                     await showOnShirt(
                         objectUrl(preview.blob),
                         preview.pageUrls,
@@ -1314,6 +1317,7 @@ export default function OrderForm({
         designName: firstProduct?.name ?? 'Order design',
         modelPath,
         rasterUrls,
+        original,
         trimColor,
         returnTo,
         onBeforeOpen: stashForDesigner,
@@ -1765,9 +1769,11 @@ export default function OrderForm({
                                         Place text, logos and stickers on each
                                         piece of the garment and watch it on a
                                         3D shirt.
-                                        {fileName
-                                            ? ' Saving a design replaces the file above.'
-                                            : ''}
+                                        {rasterUrls.length > 0
+                                            ? ' Your file opens on the shirt, and the shop prints it in full quality with what you add.'
+                                            : fileName
+                                              ? ' Saving a design replaces the file above.'
+                                              : ''}
                                     </p>
                                     <OpenDesignerButton
                                         {...designerProps}
