@@ -8,6 +8,9 @@ return [
     'min_lead_days' => 5,
     'max_lead_days' => 180,
 
+    // How long after production starts a customer may still ask to change quantities.
+    'amendment_window_hours' => 48,
+
     // Printed on quotations, invoices and receipts. Set these in .env before going live.
     'shop' => [
         'name' => env('SHOP_NAME', 'Tailor-Ease'),

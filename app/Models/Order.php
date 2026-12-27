@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Exceptions\InvalidOrderTransition;
 use App\Exceptions\StaleOrderTransition;
+use App\Support\Amendments;
 use App\Support\OrderNumber;
 use App\Support\OrderNumbers;
 use App\Support\OrderStatus;
@@ -42,6 +43,8 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property mixed $dispatch_photos
  * @property Carbon|null $dispatched_at
  * @property string|null $dispatch_unpaid_reason
+ * @property string|null $open_amendment_id
+ * @property Carbon|null $amended_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $product_id
@@ -132,6 +135,7 @@ class Order extends Model
         'forfeited_sen' => 'integer',
         'refunded_at' => 'datetime',
         'dispatched_at' => 'datetime',
+        'amended_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -219,9 +223,16 @@ class Order extends Model
             $extra['pickup_code'] = null;
         }
 
-        $changed = static::query()
+        $query = static::query()
             ->where('_id', $this->getKey())
-            ->where('status', $from)
+            ->where('status', $from);
+
+        // An unanswered change request holds the order back, so nothing is made from old quantities.
+        if (in_array($to, Amendments::BLOCKED_MOVES, true)) {
+            $query->whereNull('open_amendment_id');
+        }
+
+        $changed = $query
             ->toBase()
             ->update([
                 '$set' => [...$extra, 'status' => $to, 'updated_at' => new UTCDateTime(now())],

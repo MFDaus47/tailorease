@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Http\Controllers\NotificationController;
 use App\Models\AppNotification;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Support\Shop;
 use Illuminate\Http\Request;
@@ -73,6 +74,7 @@ class HandleInertiaRequests extends Middleware
             'counts' => $user?->role === 'tailor' ? [
                 'incoming' => Order::query()->where('status', 'pending')->count(),
                 'payments' => Payment::query()->awaitingTailor()->count(),
+                'changes' => OrderAmendment::query()->where('status', OrderAmendment::PENDING)->count(),
             ] : null,
             'notifications' => $notifications,
             'unreadNotifications' => $user

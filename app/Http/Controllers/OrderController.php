@@ -6,9 +6,11 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Rules\IsUploadKind;
+use App\Support\Amendments;
 use App\Support\ChipPayments;
 use App\Support\Documents;
 use App\Support\Money;
@@ -71,7 +73,7 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $this->withModels($orders),
+            'orders' => $this->withDesign($this->withModels($orders)),
             // For the garment each order is drawn with, and the "make another" shelf.
             'products' => ProductController::shelf(),
         ]);
@@ -97,7 +99,8 @@ class OrderController extends Controller
     }
 
     /**
-     * The shirt colour and picture kind of each studio design, so the order page can show it on a 3D shirt.
+     * The shirt colour and picture kind of each studio design, so a page can put the artwork
+     * on the 3D shirt.
      *
      * @param  array<int, array<string, mixed>>  $orders
      * @return array<int, array<string, mixed>>
@@ -155,15 +158,51 @@ class OrderController extends Controller
                 ->map(fn (Payment $payment) => PaymentFormatter::present($payment))
                 ->all(),
             'viewer' => $this->viewer($request, $order),
-        ]);
+            'amendments' => OrderAmendment::query()
+                ->where('order_id', (string) $order->id)
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (OrderAmendment $amendment) => Amendments::present($amendment))
+                ->all(),
+            'amendable' => $this->amendable($request, $order),
             // Only the customer sees their code. The tailor types what they are shown.
             'pickupCode' => (string) $order->customer_id === (string) $request->user()->id && $order->status === 'ready'
                 ? $order->pickup_code
                 : null,
             'paymentQr' => $this->paymentQr($request, $order),
+        ]);
     }
 
-    public function myOrders(Request $request): Response
+    /**
+     * What the change-request form needs, or null when this person cannot send one now.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function amendable(Request $request, Order $order): ?array
+    {
+        if ((string) $order->customer_id !== (string) $request->user()->id || $request->user()->isTailor() || Amendments::problem($order) !== null) {
+            return null;
+        }
+
+        $closes = Amendments::closesAt($order);
+
+        return [
+            'closesAt' => $closes ? Shop::format($closes, 'd M Y, g:i a') : null,
+            // Sen, so the page adds up exactly as the server does.
+            'lines' => array_map(fn (array $line) => [
+                'product' => $line['product_name'],
+                'sizes' => array_map(
+                    fn (string $size, int $price) => ['size' => $size, 'quantity' => $line['sizes'][$size], 'priceSen' => $price],
+                    array_map(strval(...), array_keys($line['prices'])),
+                    array_values($line['prices']),
+                ),
+            ], Amendments::lines($order)),
+            'deliveryFeeSen' => (int) $order->delivery_fee_sen,
+            'totalSen' => (int) $order->total_sen,
+            'paidSen' => Amendments::paidSen($order),
+        ];
+    }
+
     /**
      * The QR for an unpaid online payment, for the tailor's screen.
      *
@@ -182,6 +221,7 @@ class OrderController extends Controller
             : null;
     }
 
+    public function myOrders(Request $request): Response
     {
         $filters = OrderFilters::fromRequest($request);
         $orders = $filters->apply(Order::with('customer')->where('customer_id', (string) $request->user()->id))
@@ -190,7 +230,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all()),
+            'orders' => $this->withDesign($this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all())),
             'pagination' => OrderFilters::pageInfo($orders),
             'filters' => $filters->toArray(),
         ]);
@@ -861,13 +901,13 @@ class OrderController extends Controller
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
-            'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             'canShowPaymentQr' => $isTailor && ChipPayments::enabled() && (
                 ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit', exceptChip: true))
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance', exceptChip: true))
             ),
             'canDispatch' => $isTailor && $status === 'ready' && $order->fulfilment === 'delivery',
             'canConfirmReceived' => $owns && ! $isTailor && $status === 'ready' && (bool) $order->dispatched_at,
+            'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
             'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
                 ? OrderStatus::next($status)

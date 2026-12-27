@@ -20,7 +20,7 @@ type SidebarItemData = {
     path: string;
     icon: React.ReactNode;
     label: string;
-    count?: 'incoming' | 'payments';
+    count?: 'incoming' | 'payments' | 'changes';
 };
 
 type SidebarGroup = { label?: string; items: SidebarItemData[] };
@@ -87,6 +87,7 @@ const tailorGroups: SidebarGroup[] = [
                 path: '/kanban',
                 icon: <Layers size={17} />,
                 label: 'Production board',
+                count: 'changes',
             },
             {
                 path: '/all-orders',
@@ -135,6 +136,7 @@ export default function Sidebar({ user }: SidebarProps) {
     const counts = (props as any).counts as {
         incoming: number;
         payments: number;
+        changes: number;
     } | null;
 
     if (!user) {

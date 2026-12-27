@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { BigFigure } from '@/components/atelier/BigFigure';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { Garment3D } from '@/components/atelier/Garment3D';
+import { GarmentShot } from '@/components/atelier/GarmentShot';
 import { OrderSwatch } from '@/components/atelier/OrderSwatch';
 import type { SwatchOrder } from '@/components/atelier/OrderSwatch';
 import { ProductTile } from '@/components/atelier/ProductTile';
@@ -13,7 +14,7 @@ import { garmentFor } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 import { orderCopy } from '@/lib/order-copy';
 import type { Copy } from '@/lib/order-copy';
-import { orderNumber, orderTitle } from '@/lib/order-label';
+import { orderNumber, orderPreviewSrc, orderTitle } from '@/lib/order-label';
 import {
     STATUS_LABEL,
     THREAD,
@@ -183,6 +184,10 @@ export default function CustomerDashboard({
         lead ? lead.modelPath : sample?.modelPath,
         lead?.product ?? sample?.name,
     );
+    const leadDesign = lead ? orderPreviewSrc(lead) : null;
+    const leadColour = leadDesign
+        ? (lead?.designColor ?? '#ffffff')
+        : garment.colour;
 
     const copy: Copy = lead
         ? orderCopy(lead)
@@ -303,20 +308,33 @@ export default function CustomerDashboard({
                             aria-hidden
                             className="border-line absolute inset-x-[20%] bottom-[7%] h-[9%] rounded-[50%] border border-dashed"
                         />
-                        <Garment3D
-                            model={garment.model}
-                            poster={garment.poster}
-                            colour={garment.colour}
-                            mode={building ? 'build' : 'sway'}
-                            progress={lead ? madeFraction(lead.status) : 1}
-                            label={
-                                lead
-                                    ? `${orderTitle(lead)}, shown as far as it has been made`
-                                    : 'A garment turning slowly'
-                            }
-                            zoom={1.1}
-                            className="absolute inset-0"
-                        />
+                        {lead && leadDesign ? (
+                            <GarmentShot
+                                modelPath={lead.modelPath}
+                                product={lead.product}
+                                colour={leadColour}
+                                designUrl={leadDesign}
+                                sheet={Boolean(lead.designSheet)}
+                                label={`${orderTitle(lead)} garment`}
+                                fill
+                                className="absolute inset-0"
+                            />
+                        ) : (
+                            <Garment3D
+                                model={garment.model}
+                                poster={garment.poster}
+                                colour={garment.colour}
+                                mode={building ? 'build' : 'sway'}
+                                progress={lead ? madeFraction(lead.status) : 1}
+                                label={
+                                    lead
+                                        ? `${orderTitle(lead)}, shown as far as it has been made`
+                                        : 'A garment turning slowly'
+                                }
+                                zoom={1.1}
+                                className="absolute inset-0"
+                            />
+                        )}
                         {lead && (
                             <>
                                 <Callout

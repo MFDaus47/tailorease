@@ -1,9 +1,10 @@
 import { usePage } from '@inertiajs/react';
+import { GarmentShot } from '@/components/atelier/GarmentShot';
 import { SwatchCard } from '@/components/atelier/SwatchCard';
 import { formatMytDate } from '@/lib/datetime';
 import { garmentFor } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
-import { orderNumber, orderTitle } from '@/lib/order-label';
+import { orderNumber, orderPreviewSrc, orderTitle } from '@/lib/order-label';
 import {
     STATUS_LABEL,
     WHO_CLASS,
@@ -27,13 +28,18 @@ export type SwatchOrder = {
     owed: number;
     due_date: string | null;
     status: OrderStatus;
-    /** The 3D model of the order's product; it gives the cloth its colour. */
+    /** The 3D model of the order's product. */
     modelPath?: string | null;
+    designPreview?: string | null;
+    designVectorRaster?: string | null;
+    designColor?: string | null;
+    /** True when the preview is a studio print sheet: front and back on top, sleeves below. */
+    designSheet?: boolean;
 };
 
 /**
- * An order as a swatch of cloth in its garment's colour: what it is, when it is due, what to pay and
- * who it is waiting on. The whole card opens the order.
+ * An order as a card: a still of the 3D garment, with the artwork on the shirt when there is a design.
+ * Below that: what it is, when it is due, what to pay and who it is waiting on. The whole card opens the order.
  */
 export function OrderSwatch({
     order,
@@ -48,10 +54,24 @@ export function OrderSwatch({
     const pay = payNow(order);
     const stillOwed =
         !['rejected', 'cancelled'].includes(order.status) && order.owed > 0;
+    const garment = garmentFor(order.modelPath, order.product);
+    const designUrl = orderPreviewSrc(order);
+    const colour = designUrl
+        ? (order.designColor ?? '#ffffff')
+        : garment.colour;
 
     return (
         <SwatchCard
-            colour={garmentFor(order.modelPath, order.product).colour}
+            media={
+                <GarmentShot
+                    modelPath={order.modelPath}
+                    product={order.product}
+                    colour={colour}
+                    designUrl={designUrl}
+                    sheet={Boolean(order.designSheet)}
+                    label={`${orderTitle(order)} garment`}
+                />
+            }
             tilt={tilt}
             href={`/order-tracking/${order.id}`}
             className="h-full"

@@ -17,6 +17,16 @@ import { useEffect, useRef, useState } from 'react';
 import { OrderStage } from '@/components/atelier/OrderStage';
 import CancelOrderDialog from '@/components/orders/CancelOrderDialog';
 import type { Settlement } from '@/components/orders/CancelOrderDialog';
+import {
+    ChangeHistory,
+    ChangeRequestPanel,
+    RequestChange,
+    isOpen,
+} from '@/components/orders/ChangeRequest';
+import type {
+    Amendable,
+    ChangeRequest,
+} from '@/components/orders/ChangeRequest';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
@@ -123,6 +133,7 @@ type Order = {
     trackingNumber?: string | null;
     dispatchedAt?: string | null;
     dispatchPhotos?: string[];
+    changeRequest?: 'pending' | 'awaiting_customer' | null;
 };
 
 type Viewer = {
@@ -237,7 +248,11 @@ export default function OrderTracking() {
         viewer,
         pickupCode = null,
         paymentQr = null,
+        amendments = [],
+        amendable = null,
     } = usePage<{
+        amendments?: ChangeRequest[];
+        amendable?: Amendable | null;
         order?: Order;
         messages?: Message[];
         payments?: Payment[];
@@ -288,6 +303,8 @@ export default function OrderTracking() {
                 'viewer',
                 'pickupCode',
                 'paymentQr',
+                'amendments',
+                'amendable',
             ],
         },
         { keepAlive: false },
@@ -457,12 +474,20 @@ export default function OrderTracking() {
     // A delivery order that is ready waits for the shop to send it, then for it to arrive.
     const delivering =
         order.status === 'ready' && order.fulfilment === 'delivery';
+    const openRequest = amendments.find(isOpen);
+    // An open request holds back the next production step until it is settled.
+    const held =
+        !!openRequest &&
+        (viewer.advanceTo === 'in_production' ||
+            viewer.advanceTo === 'quality_check');
     const waiting =
-        delivering && viewer.role === 'tailor'
-            ? order.dispatchedAt
-                ? { who: 'other' as const, text: 'Sent. Waiting to arrive' }
-                : { who: 'you' as const, text: 'Send the parcel' }
-            : waitingOn(order.status, viewer.role);
+        openRequest?.status === 'pending' && viewer.role === 'tailor'
+            ? { who: 'you' as const, text: 'Answer the change request' }
+            : delivering && viewer.role === 'tailor'
+              ? order.dispatchedAt
+                  ? { who: 'other' as const, text: 'Sent. Waiting to arrive' }
+                  : { who: 'you' as const, text: 'Send the parcel' }
+              : waitingOn(order.status, viewer.role);
     const handover = (
         <HandoverCard
             order={order}
@@ -499,6 +524,15 @@ export default function OrderTracking() {
                 </div>
 
                 {viewer.role === 'customer' && handover}
+
+                {viewer.role === 'customer' && openRequest && (
+                    <ChangeRequestPanel
+                        key={`${openRequest.id}-${openRequest.status}`}
+                        request={openRequest}
+                        role="customer"
+                        delivery={order.fulfilment === 'delivery'}
+                    />
+                )}
 
                 {viewer.role === 'customer' ? (
                     <OrderStage
@@ -594,7 +628,7 @@ export default function OrderTracking() {
                                     <button
                                         type="button"
                                         onClick={advance}
-                                        disabled={deciding}
+                                        disabled={deciding || held}
                                         className="min-h-11 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                                     >
                                         Move to {STATUS_LABEL[viewer.advanceTo]}
@@ -603,6 +637,19 @@ export default function OrderTracking() {
                             )}
                         </div>
                     </div>
+                )}
+
+                {viewer.role === 'tailor' && openRequest && (
+                    <ChangeRequestPanel
+                        key={`${openRequest.id}-${openRequest.status}`}
+                        request={openRequest}
+                        role="tailor"
+                        delivery={order.fulfilment === 'delivery'}
+                    />
+                )}
+
+                {amendable && (
+                    <RequestChange orderId={order.id} amendable={amendable} />
                 )}
 
                 {viewer.role === 'tailor' && (
@@ -896,6 +943,10 @@ export default function OrderTracking() {
                     <PaymentsCard
                         payments={payments}
                         canVerify={viewer.canVerifyPayments}
+                    />
+
+                    <ChangeHistory
+                        requests={amendments.filter((r) => !isOpen(r))}
                     />
 
                     {viewer.role === 'tailor' && history.length > 0 && (

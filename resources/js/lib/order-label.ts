@@ -58,6 +58,22 @@ export function isImagePreview(path?: string | null): boolean {
     );
 }
 
+/** The picture that identifies an order: the stored preview, or the raster drawn from a vector file. */
+export function orderPreviewSrc(order: {
+    designPreview?: string | null;
+    designVectorRaster?: string | null;
+}): string | null {
+    if (isImagePreview(order.designPreview)) {
+        return order.designPreview ?? null;
+    }
+
+    if (isImagePreview(order.designVectorRaster)) {
+        return order.designVectorRaster ?? null;
+    }
+
+    return null;
+}
+
 export function fileNameFromPath(path?: string | null): string {
     if (!path) {
         return 'Design file';

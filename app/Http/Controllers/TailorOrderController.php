@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Support\Amendments;
 use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderCsv;
@@ -142,6 +143,10 @@ class TailorOrderController extends Controller
         // The deposit moves the order when its payment is verified, never by hand.
         if ($next === 'deposit_paid') {
             return $this->refuse('Verify the deposit payment to mark the deposit paid.');
+        }
+
+        if (filled($order->open_amendment_id) && in_array($next, Amendments::BLOCKED_MOVES, true)) {
+            return $this->refuse('Answer the change request on this order first.');
         }
 
         $note = null;

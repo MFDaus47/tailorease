@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use Illuminate\Support\Carbon;
 use MongoDB\BSON\UTCDateTime;
@@ -185,6 +186,10 @@ class OrderFormatter
                 array_keys(array_values((array) $order->dispatch_photos)),
             ),
             'history' => self::history($order),
+            // `pending` waits for the tailor, `awaiting_customer` for the customer, null when nothing is open.
+            'changeRequest' => filled($order->open_amendment_id)
+                ? OrderAmendment::query()->find($order->open_amendment_id)?->status
+                : null,
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,

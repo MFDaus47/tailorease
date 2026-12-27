@@ -8,6 +8,7 @@ use App\Http\Controllers\FileController;
 use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OrderAmendmentController;
 use App\Http\Controllers\OrderCancellationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderRefundController;
@@ -49,6 +50,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('orders/{order}', [OrderController::class, 'update'])->middleware('throttle:orders')->name('orders.update');
     Route::get('order-tracking/{order}', [OrderController::class, 'show'])->name('order-tracking');
     Route::post('orders/{order}/cancel', OrderCancellationController::class)->middleware('throttle:orders')->name('orders.cancel');
+    Route::post('orders/{order}/amendments', [OrderAmendmentController::class, 'store'])->middleware('throttle:orders')->name('orders.amendments.store');
+    Route::middleware('throttle:30,1,amendments')->group(function () {
+        Route::post('amendments/{amendment}/accept', [OrderAmendmentController::class, 'accept'])->name('amendments.accept');
+        Route::post('amendments/{amendment}/decline', [OrderAmendmentController::class, 'decline'])->name('amendments.decline');
+        Route::post('amendments/{amendment}/withdraw', [OrderAmendmentController::class, 'withdraw'])->name('amendments.withdraw');
+    });
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->middleware('throttle:payments')->name('orders.payments.store');
     Route::post('orders/{order}/payments/chip', [PaymentController::class, 'chip'])->middleware('throttle:payments')->name('orders.payments.chip');
@@ -79,6 +86,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('all-orders', [TailorOrderController::class, 'allOrders'])->name('all-orders');
         Route::post('all-orders/{order}/status', [TailorOrderController::class, 'updateStatus'])->name('all-orders.update-status');
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('amendments/{amendment}/approve', [OrderAmendmentController::class, 'approve'])->middleware('throttle:30,1,amendments')->name('amendments.approve');
+        Route::post('amendments/{amendment}/reject', [OrderAmendmentController::class, 'reject'])->middleware('throttle:30,1,amendments')->name('amendments.reject');
         Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
         Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
         Route::post('orders/{order}/payments/qr', [PaymentController::class, 'qr'])->middleware('throttle:20,1,qr')->name('payments.qr');

@@ -14,6 +14,7 @@ export type CopyOrder = {
     owed: number;
     fulfilment?: string;
     dispatchedAt?: string | null;
+    changeRequest?: 'pending' | 'awaiting_customer' | null;
 };
 
 export type Copy = {
@@ -27,6 +28,15 @@ export function orderCopy(order: CopyOrder): Copy {
     const title = orderTitle(order);
     const open = { label: 'Open order', href: `/order-tracking/${order.id}` };
     const pay = payNow(order);
+
+    // Nothing moves until the customer answers, so that comes before the status.
+    if (order.changeRequest === 'awaiting_customer') {
+        return {
+            headline: `${title} needs your answer.`,
+            say: 'The shop can make your change, with new terms. Accept or decline them.',
+            action: open,
+        };
+    }
 
     switch (order.status) {
         case 'pending':

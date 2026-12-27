@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react';
+import { garmentFor } from '@/lib/garments';
+import { cn } from '@/lib/utils';
+
+/**
+ * A still of the order's garment in 3D. The flat print file is never shown here: the artwork is mapped
+ * onto the shirt, then a picture is taken. Until that picture is ready, the product poster stands in.
+ */
+export function GarmentShot({
+    modelPath,
+    product,
+    colour,
+    designUrl,
+    sheet = false,
+    label,
+    fill = false,
+    className,
+}: {
+    modelPath?: string | null;
+    product: string;
+    colour: string;
+    designUrl?: string | null;
+    sheet?: boolean;
+    label: string;
+    /** Fill the parent instead of the card well. Used on the dashboard stage. */
+    fill?: boolean;
+    className?: string;
+}) {
+    const garment = garmentFor(modelPath, product);
+    const host = useRef<HTMLDivElement>(null);
+    const [shot, setShot] = useState<string | null>(null);
+    const [visible, setVisible] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        const el = host.current;
+
+        if (!el) {
+            return;
+        }
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry?.isIntersecting) {
+                    setVisible(true);
+                    observer.disconnect();
+                }
+            },
+            { rootMargin: '120px' },
+        );
+
+        observer.observe(el);
+
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (!visible) {
+            return;
+        }
+
+        let cancelled = false;
+
+        void import('@/lib/garment-shot')
+            .then(({ garmentShot }) =>
+                garmentShot({
+                    modelPath: garment.model,
+                    colour,
+                    designUrl,
+                    sheet,
+                }),
+            )
+            .then((url) => {
+                if (!cancelled) {
+                    setShot(url);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setFailed(true);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [visible, garment.model, colour, designUrl, sheet]);
+
+    const src = shot ?? garment.poster;
+    // The poster is a plain shirt, so while the still is being drawn it is greyed out: it must not
+    // read as this order's shirt.
+    const drawing = !shot && !failed;
+    // A studio backdrop in the shirt type's colour: light behind the garments so even a shirt of the
+    // same colour stands out, deeper towards the edges.
+    const backdrop = fill
+        ? undefined
+        : {
+              background: `radial-gradient(ellipse 80% 75% at 50% 42%, color-mix(in srgb, ${garment.colour} 30%, white), color-mix(in srgb, ${garment.colour} 92%, black) 100%)`,
+          };
+
+    return (
+        <div
+            ref={host}
+            style={backdrop}
+            className={cn(
+                'relative flex items-center justify-center overflow-hidden',
+                !fill && 'h-[240px] p-3',
+                className,
+            )}
+        >
+            {!fill && (
+                <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-2 border border-dashed border-white/40"
+                />
+            )}
+            {src ? (
+                <img
+                    src={src}
+                    alt={label}
+                    draggable={false}
+                    className={cn(
+                        'relative h-full w-full object-contain drop-shadow-[0_10px_8px_rgba(0,0,0,0.35)]',
+                        drawing &&
+                            'opacity-40 grayscale motion-safe:animate-pulse',
+                    )}
+                />
+            ) : null}
+        </div>
+    );
+}

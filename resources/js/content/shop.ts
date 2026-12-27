@@ -65,7 +65,8 @@ export const INFO_PAGES: Record<string, InfoPage> = {
             {
                 title: 'Can I change my order after sending it?',
                 body: [
-                    'Until you pay the deposit, yes: open the order and edit it. After that, message the shop on the order page and we will see what is still possible.',
+                    // TODO(reezal): confirm this wording, and whether cutting back after the cloth is cut should cost anything.
+                    'Before we accept it, open the order and edit it. After that, use "Request a change" on the order page to ask for different quantities, up to 48 hours after sewing starts. We may say no, or suggest a new date. The order only changes if it is agreed, and the new total cannot be less than what you have already paid. For anything else, message the shop on the order page.',
                 ],
             },
             {
@@ -132,6 +133,13 @@ export const INFO_PAGES: Record<string, InfoPage> = {
                 title: 'After the deposit',
                 body: [
                     'The shop decides case by case. If we have not started cutting cloth, we normally refund the deposit. Once production has started, the deposit is normally kept, because the cloth and the work are already used.',
+                ],
+            },
+            {
+                title: 'Ordering fewer pieces',
+                body: [
+                    // TODO(reezal): confirm that reducing an order is never refunded.
+                    'You can ask to reduce your quantities, but never to a total below what you have already paid, so a change does not create a refund.',
                 ],
             },
             {
