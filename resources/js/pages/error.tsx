@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 type ErrorProps = {
     status: number;
@@ -12,6 +13,12 @@ export default function ErrorPage({ status, title, message }: ErrorProps) {
         <>
             <Head title={title} />
             <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
+                <a href="/" className="mb-8 inline-flex items-center gap-2.5">
+                    <AppLogoIcon className="size-10 flex-none" />
+                    <span className="font-display text-2xl leading-none font-bold tracking-tight">
+                        Tailor-Ease
+                    </span>
+                </a>
                 <p className="text-6xl font-bold text-primary">{status}</p>
                 <h1 className="mt-4 text-2xl font-semibold text-foreground">
                     {title}

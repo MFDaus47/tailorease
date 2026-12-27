@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { Garment3D } from '@/components/atelier/Garment3D';
 import { ProductTile } from '@/components/atelier/ProductTile';
@@ -116,7 +117,7 @@ function useScrollThrough(ref: React.RefObject<HTMLElement | null>): number {
 function Brand() {
     return (
         <Link href="/" className="flex items-center gap-2.5">
-            <ButtonMark className="size-9 flex-none" />
+            <AppLogoIcon className="size-9 flex-none" />
             <span className="font-display text-2xl leading-none font-bold tracking-tight whitespace-nowrap">
                 Tailor-Ease
             </span>

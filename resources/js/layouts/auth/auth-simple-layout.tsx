@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ButtonMark } from '@/components/atelier/ButtonMark';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { Garment3D } from '@/components/atelier/Garment3D';
 import { garmentFor } from '@/lib/garments';
 import { home } from '@/routes';
@@ -38,7 +38,7 @@ export default function AuthSimpleLayout({
                     href={home()}
                     className="absolute top-8 left-10 z-10 flex items-center gap-2.5"
                 >
-                    <ButtonMark className="size-9" />
+                    <AppLogoIcon className="size-9" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease
                     </span>
@@ -69,7 +69,7 @@ export default function AuthSimpleLayout({
                     href={home()}
                     className="flex items-center gap-2.5 lg:hidden"
                 >
-                    <ButtonMark className="size-9" />
+                    <AppLogoIcon className="size-9" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease
                     </span>

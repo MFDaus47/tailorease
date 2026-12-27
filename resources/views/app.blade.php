@@ -30,7 +30,9 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="any">
+        <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
         <meta name="description" content="Design custom team wear and order it from a local tailor. Pick a cut, add your artwork, pay a deposit and follow every step.">
         <meta name="theme-color" content="#ebe4d2" media="(prefers-color-scheme: light)">
         <meta name="theme-color" content="#0f1c37" media="(prefers-color-scheme: dark)">
@@ -38,6 +40,10 @@
         <meta property="og:site_name" content="{{ config('app.name', 'Tailor-Ease') }}">
         <meta property="og:title" content="{{ config('app.name', 'Tailor-Ease') }}">
         <meta property="og:description" content="Design custom team wear and order it from a local tailor.">
+        <meta property="og:image" content="{{ url('/og-image.png') }}">
+        <meta property="og:image:alt" content="Tailor-Ease">
+        <meta name="twitter:card" content="summary">
+        <meta name="twitter:image" content="{{ url('/og-image.png') }}">
 
         @fonts
 

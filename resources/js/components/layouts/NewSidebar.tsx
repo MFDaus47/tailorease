@@ -14,7 +14,7 @@ import {
     CreditCard,
     Users,
 } from 'lucide-react';
-import { ButtonMark } from '@/components/atelier/ButtonMark';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 type SidebarItemData = {
     path: string;
@@ -152,7 +152,7 @@ export default function Sidebar({ user }: SidebarProps) {
         <aside className="flex h-full w-full flex-shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-screen md:w-60">
             <div className="border-b border-sidebar-border px-5 py-5">
                 <div className="flex items-center gap-2.5">
-                    <ButtonMark className="size-8 flex-none" />
+                    <AppLogoIcon className="size-8 flex-none" />
                     <div>
                         <span className="font-display text-xl leading-none font-bold">
                             Tailor-Ease

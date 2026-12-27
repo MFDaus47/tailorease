@@ -1,4 +1,5 @@
-import { Head } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 type Shop = { name: string; address: string; phone: string; email: string };
 
@@ -74,6 +75,15 @@ export default function Privacy({
             <Head title="Privacy notice" />
             <main className="mx-auto max-w-3xl space-y-10 px-6 py-12 text-[#1b1b18] dark:text-[#EDEDEC]">
                 <header>
+                    <Link
+                        href="/"
+                        className="mb-6 inline-flex min-h-11 items-center gap-2.5"
+                    >
+                        <AppLogoIcon className="size-9 flex-none" />
+                        <span className="font-display text-2xl leading-none font-bold tracking-tight">
+                            {shop.name}
+                        </span>
+                    </Link>
                     <h1 className="text-3xl font-semibold">
                         Privacy notice / Notis privasi
                     </h1>

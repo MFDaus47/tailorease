@@ -1,4 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { INFO_LINKS, INFO_PAGES, SHOP } from '@/content/shop';
 
 const box = 'rounded-2xl border border-border bg-card p-5';
@@ -14,9 +15,10 @@ export default function Info({ page }: { page: string }) {
             <main className="mx-auto max-w-3xl px-5 py-8 text-foreground">
                 <Link
                     href="/"
-                    className="inline-flex min-h-11 items-center text-sm font-semibold underline"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
                 >
-                    {name}
+                    <AppLogoIcon className="size-8 flex-none" />
+                    <span className="underline">{name}</span>
                 </Link>
 
                 <nav className="mt-2 flex flex-wrap gap-2" aria-label="Help">
