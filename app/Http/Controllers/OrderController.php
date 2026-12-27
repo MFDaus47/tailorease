@@ -104,12 +104,15 @@ class OrderController extends Controller
         $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
         $designs = $ids === []
             ? []
-            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout'])->keyBy(fn (Design $design) => (string) $design->id)->all();
+            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout', 'elements.type', 'elements.panels'])->keyBy(fn (Design $design) => (string) $design->id)->all();
 
         return array_map(fn (array $order) => [
             ...$order,
             'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
             'designSheet' => $design?->preview_layout === 'sheet',
+            'designPatternedSleeves' => collect($design->elements ?? [])->contains(
+                fn ($element) => is_array($element) && ($element['type'] ?? null) === 'background' && in_array('sleeve_left', (array) ($element['panels'] ?? []), true),
+            ),
         ], $orders);
     }
 
@@ -229,12 +232,14 @@ class OrderController extends Controller
                         ])."\n";
                         flush();
                     }, $directory);
+                    $original = $this->keepOriginal($file);
 
                     echo json_encode([
                         'event' => 'done',
                         'raster' => $this->previewUrl($raster['path']),
                         'pages' => $raster['pages'],
                         'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
+                        'original' => $original,
                     ])."\n";
                     flush();
                 } catch (\RuntimeException $exception) {
@@ -258,6 +263,7 @@ class OrderController extends Controller
                 'raster' => $this->previewUrl($raster['path']),
                 'pages' => $raster['pages'],
                 'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
+                'original' => $this->keepOriginal($file),
             ]);
         } catch (RasterizerBusy $exception) {
             // Plain JSON on purpose: abort() adds the exception, file and trace when debug is on.
@@ -494,7 +500,16 @@ class OrderController extends Controller
 
         $design = Design::query()->find((string) $validated['design_id']);
 
-        if (! $design || ! filled($design->print_path)) {
+        if (! $design) {
+            return;
+        }
+
+        // The customer's own file, when the design was started from one. The .ai takes its art from there.
+        $validated['design_vector_path'] = $design->original_path;
+        $validated['design_vector_raster_path'] = null;
+        $validated['design_vector_pages'] = null;
+
+        if (! filled($design->print_path)) {
             return;
         }
 
@@ -508,6 +523,15 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * Keeps an uploaded vector file next to its previews, so a design started from it can print from the file
+     * itself. Returns its name. `files:prune` removes it after a day if no design took it.
+     */
+    private function keepOriginal(UploadedFile $file): string
+    {
+        return basename($this->storePrivate($file, directory: DesignController::originalsOf((string) request()->user()?->id)));
+    }
+
     private function previewUrl(string $path): string
     {
         return '/designs/previews/'.basename($path);
@@ -517,7 +541,7 @@ class OrderController extends Controller
      * Keeps an upload on the private disk under a server-made name, with the extension of
      * what the file really is, and returns its path on that disk.
      */
-    private function storePrivate(UploadedFile $file, bool $compact = false): string
+    private function storePrivate(UploadedFile $file, bool $compact = false, string $directory = 'designs'): string
     {
         $extension = UploadKind::extensionFor($file);
 
@@ -528,10 +552,10 @@ class OrderController extends Controller
                 throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);
             }
 
-            return StoredFile::put('designs', 'svg', $clean);
+            return StoredFile::put($directory, 'svg', $clean);
         }
 
-        return (string) $file->storeAs('designs', Str::uuid().'.'.$extension, 'local');
+        return (string) $file->storeAs($directory, Str::uuid().'.'.$extension, 'local');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile

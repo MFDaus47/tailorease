@@ -3,6 +3,8 @@ export type VectorPreview = {
     url: string | null;
     pages: number;
     pageUrls: string[];
+    /** What the server calls the uploaded file itself, so a design started from it can print from it. */
+    original: string | null;
 };
 
 const VECTOR_EXTENSIONS = new Set(['ai', 'pdf', 'eps', 'svg']);
@@ -37,6 +39,7 @@ export async function rasterizeForPreview(
                 url: null,
                 pages: 1,
                 pageUrls: [],
+                original: null,
             };
         }
 
@@ -71,6 +74,7 @@ async function rasterizeOnServer(
         url: payload.raster,
         pages: payload.pages ?? (pageUrls.length > 0 ? pageUrls.length : 1),
         pageUrls: pageUrls.length > 0 ? pageUrls : [payload.raster],
+        original: payload.original ?? null,
     };
 }
 
@@ -132,6 +136,7 @@ function readRasterPayload(text: string): {
     raster?: string;
     pages?: number;
     rasters?: string[];
+    original?: string;
     message?: string;
 } {
     const lines = text
@@ -160,6 +165,7 @@ function readRasterPayload(text: string): {
             raster?: string;
             pages?: number;
             rasters?: string[];
+            original?: string;
             message?: string;
         };
     } catch {
@@ -176,6 +182,7 @@ function parseEvent(line: string): {
     done?: number;
     raster?: string;
     rasters?: string[];
+    original?: string;
     message?: string;
 } | null {
     try {
@@ -186,6 +193,7 @@ function parseEvent(line: string): {
             done?: number;
             raster?: string;
             rasters?: string[];
+            original?: string;
             message?: string;
         };
     } catch {

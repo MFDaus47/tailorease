@@ -3,6 +3,8 @@ import type {
     ShapeElement,
     TextElement,
 } from '../types/designer';
+import { backgroundElement } from './backgrounds/recipe';
+import type { BackgroundRecipe } from './backgrounds/recipe';
 import type { GarmentTemplate, Panel, PanelId } from './garment-template';
 import { safeFrame } from './panel-space';
 import type { PartColors } from './part-colors';
@@ -29,11 +31,87 @@ type Spec = {
     accent: string;
     font: string;
     layout: Layout;
+    /** A pattern printed under everything else. */
+    background?: Partial<BackgroundRecipe>;
 };
 
 // TODO(reezal): these are neutral starting looks with placeholder words ("TEAM NAME", "10").
 // Swap in the shop's own colourways and house styles when they are known.
 export const STUDIO_TEMPLATES: Spec[] = [
+    {
+        id: 'inferno',
+        name: 'Inferno',
+        blurb: 'Navy with rising flames',
+        body: '#0b1f4d',
+        ink: '#ffffff',
+        accent: '#2980b9',
+        font: 'Bebas Neue',
+        layout: 'chest',
+        background: {
+            pattern: 'flames',
+            colors: ['#24409a', '#1f7fd0'],
+            fade: 'up',
+            reach: 1,
+            worn: 0.45,
+        },
+    },
+    {
+        id: 'rival',
+        name: 'Rival',
+        blurb: 'Red to teal, side panels',
+        body: '#1a1450',
+        collar: '#c0392b',
+        ink: '#ffffff',
+        accent: '#12a5bf',
+        font: 'Oswald',
+        layout: 'chest',
+        background: {
+            pattern: 'brush',
+            colors: ['#ef2b2d', '#12a5bf'],
+            colorMode: 'blend',
+            fade: 'ends',
+            reach: 0.9,
+            sides: 'slashed',
+            sideColor: '#12a5bf',
+            trimColor: '#ef2b2d',
+        },
+    },
+    {
+        id: 'circuit',
+        name: 'Circuit',
+        blurb: 'Maze with stepped sides',
+        body: '#0d2147',
+        sleeves: '#8f1d14',
+        ink: '#ffffff',
+        accent: '#ffffff',
+        font: 'Oswald',
+        layout: 'chest',
+        background: {
+            pattern: 'maze',
+            colors: ['#1c4a7c', '#2b6cb0'],
+            trimColor: '#ffffff',
+            fade: 'none',
+            sides: 'stepped',
+            sideColor: '#8f1d14',
+            panels: ['front', 'back'],
+        },
+    },
+    {
+        id: 'garden',
+        name: 'Garden',
+        blurb: 'Leaves growing from the hem',
+        body: '#0a1172',
+        ink: '#ffffff',
+        accent: '#e01b1b',
+        font: 'Poppins',
+        layout: 'corner',
+        background: {
+            pattern: 'leaves',
+            colors: ['#e01b1b', '#ff6a3d'],
+            fade: 'up',
+            reach: 0.85,
+        },
+    },
     {
         id: 'clean',
         name: 'Clean',
@@ -215,7 +293,9 @@ function panelOf(template: GarmentTemplate, panel: PanelId): Panel | null {
 
 /** Turns a spec into elements for this garment. A piece the garment does not have is skipped. */
 export function buildLook(spec: Spec, template: GarmentTemplate): Look {
-    const elements: DesignElement[] = [];
+    const elements: DesignElement[] = spec.background
+        ? [backgroundElement(id(), spec.background)]
+        : [];
     const front = panelOf(template, 'front');
     const back = panelOf(template, 'back');
 
@@ -231,7 +311,8 @@ export function buildLook(spec: Spec, template: GarmentTemplate): Look {
                     'Team name',
                     'TEAM NAME',
                     { x: frame.x, y: frame.y + fh * 0.3, width: fw },
-                    fw * 0.16,
+                    // Kept clear of the side panels a background can have.
+                    fw * (spec.background ? 0.115 : 0.16),
                     spec,
                 ),
             );
@@ -357,7 +438,8 @@ export function buildLook(spec: Spec, template: GarmentTemplate): Look {
         for (const sleeveId of ['sleeve_left', 'sleeve_right'] as const) {
             const sleeve = panelOf(template, sleeveId);
 
-            if (sleeve && spec.layout !== 'corner') {
+            // A pattern is detail enough.
+            if (sleeve && spec.layout !== 'corner' && !spec.background) {
                 elements.push(
                     shape(
                         sleeveId,

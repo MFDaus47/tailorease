@@ -24,6 +24,12 @@ describe('studio templates', () => {
                 );
 
                 for (const element of look.elements) {
+                    // A background covers whole pieces, so it has no box of its own.
+                    if (element.type === 'background') {
+                        expect(element.panels).toContain('front');
+                        continue;
+                    }
+
                     const panel = template.panels.find(
                         (item) => item.id === element.panel,
                     );

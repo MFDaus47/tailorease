@@ -2,13 +2,20 @@ import { router } from '@inertiajs/react';
 import { Loader2, PenTool } from 'lucide-react';
 import { useState } from 'react';
 
+import { pagesParam } from '@/lib/designer-upload';
+
 interface OpenDesignerButtonProps {
     orderId?: string;
     designId?: string;
     designName?: string;
     /** Product GLB to preview in the designer's 3D view. */
     modelPath?: string | null;
-    rasterUrl?: string | null;
+    /** The drawn pages of an uploaded print file, for the designer to lay on the garment. */
+    rasterUrls?: string[];
+    /** The file those pages were drawn from: its name on the server, or `order` for the one on the order. */
+    original?: string | null;
+    /** Collar and placket colour chosen on the form. Used with `rasterUrls`. */
+    trimColor?: string;
     /** Where the designer sends the customer after Save. The server keeps only local paths. */
     returnTo?: string;
     label?: string;
@@ -30,7 +37,9 @@ export default function OpenDesignerButton({
     designId,
     designName = 'Untitled design',
     modelPath,
-    rasterUrl,
+    rasterUrls = [],
+    original,
+    trimColor,
     returnTo,
     label,
     variant = 'primary',
@@ -70,8 +79,16 @@ export default function OpenDesignerButton({
             params.set('model', modelPath);
         }
 
-        if (rasterUrl && rasterUrl.startsWith('/')) {
-            params.set('raster', rasterUrl);
+        if (rasterUrls.length > 0) {
+            params.set('raster', pagesParam(rasterUrls));
+
+            if (original) {
+                params.set('original', original);
+            }
+
+            if (trimColor) {
+                params.set('trim', trimColor);
+            }
         }
 
         router.visit(`/designer?${params.toString()}`, {

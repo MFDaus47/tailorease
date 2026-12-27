@@ -1,5 +1,7 @@
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
+import { backgroundElement } from '../lib/backgrounds/recipe';
+import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
 import { panelById } from '../lib/garment-template';
 import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
 import {
@@ -15,6 +17,7 @@ import { fitIntoZone } from '../lib/placement-zones';
 import type { PlacementZone } from '../lib/placement-zones';
 import { elementOnPanel } from '../lib/production-doc';
 import type {
+    ArtOrigin,
     DesignElement,
     DesignerState,
     TextElement,
@@ -37,6 +40,10 @@ function generateId() {
 function activeFrame(panelRef?: RefObject<Panel | null>) {
     return panelRef?.current ? safeFrame(panelRef.current) : null;
 }
+
+type ElementChange =
+    | DesignElement[]
+    | ((current: DesignElement[]) => DesignElement[]);
 
 /** What a ready-made text style changes from the plain default. "scale" multiplies the default size. */
 export type TextStyle = {
@@ -133,8 +140,15 @@ export function useDesigner(
     }, [state.activeView]);
 
     // ── History ──────────────────────────────────────────────────────────────
-    const pushHistory = useCallback((elements: DesignElement[]) => {
+    /** The background control that made the newest history step, while its drag may still be going on. */
+    const lastEdit = useRef({ control: '', at: 0 });
+
+    /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
+    const pushHistory = useCallback((change: ElementChange) => {
+        lastEdit.current.control = '';
         setState((prev) => {
+            const elements =
+                typeof change === 'function' ? change(prev.elements) : change;
             const newHistory = prev.history.slice(0, prev.historyIndex + 1);
             newHistory.push([...elements]);
 
@@ -148,6 +162,7 @@ export function useDesigner(
     }, []);
 
     const undo = useCallback(() => {
+        lastEdit.current.control = '';
         setState((prev) => {
             if (prev.historyIndex <= 0) {
                 return prev;
@@ -172,6 +187,7 @@ export function useDesigner(
     }, []);
 
     const redo = useCallback(() => {
+        lastEdit.current.control = '';
         setState((prev) => {
             if (prev.historyIndex >= prev.history.length - 1) {
                 return prev;
@@ -194,6 +210,53 @@ export function useDesigner(
             };
         });
     }, []);
+
+    /**
+     * Change the background, add it if there is none, or remove it with null. Dragging a slider sends many
+     * small changes; naming the `control` keeps them as one step, so a single undo takes the drag back.
+     */
+    const setBackground = useCallback(
+        (change: Partial<BackgroundRecipe> | null, control = '') => {
+            const now = Date.now();
+            const sameDrag =
+                control !== '' &&
+                lastEdit.current.control === control &&
+                now - lastEdit.current.at < 1200;
+            const newId = generateId();
+            lastEdit.current = { control, at: now };
+
+            setState((prev) => {
+                const current = prev.elements.find(
+                    (element) => element.type === 'background',
+                );
+                const others = prev.elements.filter(
+                    (element) => element.type !== 'background',
+                );
+                const elements = change
+                    ? [
+                          backgroundElement(current?.id ?? newId, {
+                              ...current,
+                              ...change,
+                          }),
+                          ...others,
+                      ]
+                    : others;
+                const kept = prev.history.slice(
+                    0,
+                    prev.historyIndex + (sameDrag ? 0 : 1),
+                );
+                kept.push(elements);
+
+                return {
+                    ...prev,
+                    elements,
+                    history: kept.slice(-50),
+                    historyIndex: Math.min(kept.length - 1, 49),
+                };
+            });
+        },
+        [],
+    );
 
     // ── Add Elements ─────────────────────────────────────────────────────────
     const addText = useCallback(
@@ -421,7 +484,7 @@ export function useDesigner(
     );
 
     const addImage = useCallback(
-        (src: string, name: string) => {
+        (src: string, name: string, origin?: ArtOrigin) => {
             const img = new window.Image();
             img.onload = () => {
                 const frame = activeFrame(panelRef);
@@ -446,6 +509,7 @@ export function useDesigner(
                     name,
                     units: 'mm',
                     src,
+                    ...(origin ? { origin } : {}),
                     x: pos.x,
                     y: pos.y,
                     width: w,
@@ -457,16 +521,26 @@ export function useDesigner(
                     scaleX: 1,
                     scaleY: 1,
                 };
-                const next = [
-                    ...state.elements,
-                    { ...el, panel: viewRef.current },
-                ];
-                pushHistory(next);
+                const panel = viewRef.current;
+                pushHistory((current) => [...current, { ...el, panel }]);
                 setState((prev) => ({ ...prev, selectedId: el.id }));
             };
             img.src = src;
         },
-        [state.elements, pushHistory, panelRef],
+        [pushHistory, panelRef],
+    );
+
+    /** Lays an uploaded print file under whatever is already there, with a plain colour for the trim. */
+    const placeUploadedSheet = useCallback(
+        (sheet: DesignElement[], trimColor: string) => {
+            pushHistory((current) => [...sheet, ...current]);
+            setState((prev) => ({
+                ...prev,
+                shirtColor: trimColor,
+                partColors: {},
+            }));
+        },
+        [pushHistory],
     );
 
     const addLine = useCallback(() => {
@@ -799,8 +873,11 @@ export function useDesigner(
     // ── Update Elements ──────────────────────────────────────────────────────
     const updateElement = useCallback(
         (id: string, updates: Partial<DesignElement>) => {
+            // An edited picture is no longer the page it was drawn from, so that page must not be printed.
+            const edited =
+                'src' in updates ? { ...updates, origin: undefined } : updates;
             const next = state.elements.map((el) =>
-                el.id === id ? ({ ...el, ...updates } as DesignElement) : el,
+                el.id === id ? ({ ...el, ...edited } as DesignElement) : el,
             );
             pushHistory(next);
         },
@@ -1108,8 +1185,10 @@ export function useDesigner(
     /** Select the top layer on the current piece. */
     const selectAll = useCallback(() => {
         setState((prev) => {
-            const onPiece = prev.elements.filter((element) =>
-                elementOnPanel(element, prev.activeView),
+            const onPiece = prev.elements.filter(
+                (element) =>
+                    element.type !== 'background' &&
+                    elementOnPanel(element, prev.activeView),
             );
 
             return onPiece.length > 0
@@ -1123,7 +1202,9 @@ export function useDesigner(
         setState((prev) => {
             const onPiece = prev.elements.filter(
                 (element) =>
-                    element.visible && elementOnPanel(element, prev.activeView),
+                    element.type !== 'background' &&
+                    element.visible &&
+                    elementOnPanel(element, prev.activeView),
             );
 
             if (onPiece.length === 0) {
@@ -1343,11 +1424,13 @@ export function useDesigner(
         state,
         stageRef,
         selectedElement,
+        setBackground,
         addText,
         addTeamKit,
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         loadFullTemplate,
         updateElement,

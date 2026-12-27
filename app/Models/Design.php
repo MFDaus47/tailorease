@@ -19,6 +19,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property string|null $preview_path
  * @property string|null $preview_layout
  * @property string|null $print_path
+ * @property string|null $original_path
  */
 class Design extends Model
 {
@@ -37,5 +38,6 @@ class Design extends Model
         'preview_path',
         'preview_layout',
         'print_path',
+        'original_path',
     ];
 }

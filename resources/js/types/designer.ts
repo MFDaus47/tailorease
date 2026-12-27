@@ -1,7 +1,14 @@
+import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
 import type { PanelId } from '../lib/garment-template';
 import type { PartColors } from '../lib/part-colors';
 
-export type ElementType = 'text' | 'image' | 'shape' | 'sticker' | 'line';
+export type ElementType =
+    | 'text'
+    | 'image'
+    | 'shape'
+    | 'sticker'
+    | 'line'
+    | 'background';
 
 export type ShapeType =
     | 'rect'
@@ -64,9 +71,25 @@ export interface TextElement extends BaseElement {
     textTransform?: 'none' | 'uppercase' | 'lowercase';
 }
 
+/**
+ * Where a picture came from in the customer's own Illustrator, PDF, EPS or SVG file. The picture is a
+ * light copy for the screen; the shop's print file uses the page itself (App\Support\ImportedArtwork).
+ */
+export type ArtOrigin = {
+    /** Page of the file, from 0. */
+    page: number;
+    /** The whole page's box as fractions of the picture: x, y, width, height. */
+    place: [number, number, number, number];
+    /** The picture is a mirror image of the page, as when one drawn sleeve is used for both arms. */
+    mirror: boolean;
+    /** The shape the page is cut to, in the same fractions, before any mirroring. */
+    clip: [number, number][];
+};
+
 export interface ImageElement extends BaseElement {
     type: 'image';
     src: string;
+    origin?: ArtOrigin;
 }
 
 export interface ShapeElement extends BaseElement {
@@ -96,12 +119,21 @@ export interface LineElement extends BaseElement {
     dash: number[];
 }
 
+/**
+ * A pattern printed across whole pieces, under everything else. It is one layer for the whole shirt:
+ * `panels` says which pieces carry it, and `panel`, `x`, `y`, `width` and `height` are not used.
+ */
+export interface BackgroundElement extends BaseElement, BackgroundRecipe {
+    type: 'background';
+}
+
 export type DesignElement =
     | TextElement
     | ImageElement
     | ShapeElement
     | StickerElement
-    | LineElement;
+    | LineElement
+    | BackgroundElement;
 
 export interface DesignZone {
     x: number;
