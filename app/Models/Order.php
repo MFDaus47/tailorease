@@ -7,6 +7,7 @@ use App\Exceptions\StaleOrderTransition;
 use App\Support\OrderNumber;
 use App\Support\OrderNumbers;
 use App\Support\OrderStatus;
+use App\Support\PickupCode;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,11 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property int|null $forfeited_sen
  * @property Carbon|null $refunded_at
  * @property string|null $refunded_by
+ * @property string|null $pickup_code
+ * @property string|null $tracking_number
+ * @property mixed $dispatch_photos
+ * @property Carbon|null $dispatched_at
+ * @property string|null $dispatch_unpaid_reason
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $product_id
@@ -102,6 +108,11 @@ class Order extends Model
         'status',
         'status_history',
         'rejection_reason',
+        'pickup_code',
+        'tracking_number',
+        'dispatch_photos',
+        'dispatched_at',
+        'dispatch_unpaid_reason',
     ];
 
     protected $attributes = [
@@ -120,6 +131,7 @@ class Order extends Model
         'refund_due_sen' => 'integer',
         'forfeited_sen' => 'integer',
         'refunded_at' => 'datetime',
+        'dispatched_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -131,6 +143,11 @@ class Order extends Model
 
             if (empty($order->status_history)) {
                 $order->status_history = [self::historyEntry(null, (string) ($order->status ?: 'pending'), (string) $order->customer_id, 'customer')];
+            }
+
+            // Seeders and imports can create an order that is already waiting at the counter.
+            if ($order->status === 'ready' && $order->fulfilment !== 'delivery' && ! filled($order->pickup_code)) {
+                $order->pickup_code = PickupCode::next();
             }
         });
 
@@ -194,6 +211,12 @@ class Order extends Model
 
         if (! OrderStatus::canTransition($from, $to)) {
             throw new InvalidOrderTransition($from, $to);
+        }
+
+        if ($to === 'ready' && $this->fulfilment !== 'delivery') {
+            $extra['pickup_code'] = PickupCode::next();
+        } elseif (in_array($to, ['completed', 'cancelled'], true)) {
+            $extra['pickup_code'] = null;
         }
 
         $changed = static::query()

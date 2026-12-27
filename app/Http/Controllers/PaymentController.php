@@ -136,6 +136,105 @@ class PaymentController extends Controller
         return redirect()->route('orders.checkout', $order);
     }
 
+    /**
+     * A tailor at the counter asks for a QR the customer, or whoever is collecting, can scan
+     * and pay. It is an ordinary CHIP payment for what the order is waiting for.
+     */
+    public function qr(Request $request, Order $order): RedirectResponse
+    {
+        Gate::authorize('recordPayment', $order);
+        $order = Order::with('customer')->findOrFail((string) $order->id);
+        $kind = $this->kindFor($order);
+
+        if (! ChipPayments::enabled() || ! $kind) {
+            return $this->toastError('Online payment is not available for this order right now.');
+        }
+
+        $live = $this->livePayment($order, $kind);
+
+        if ($live?->method === 'chip' && $live->status === Payment::PENDING) {
+            ChipPayments::sync($live);
+
+            // Still open (or just paid): the page shows it. Only an expired one is replaced.
+            if ($live->fresh()?->status !== Payment::REJECTED) {
+                return back();
+            }
+        }
+
+        if ($problem = $this->problem($order, $kind)) {
+            return $this->toastError($problem);
+        }
+
+        try {
+            $payment = Payment::create([
+                'order_id' => (string) $order->id,
+                'kind' => $kind,
+                'method' => 'chip',
+                'amount_sen' => $this->amountFor($order, $kind),
+                'status' => Payment::PENDING,
+                'submitted_by' => (string) $request->user()->id,
+            ]);
+        } catch (\Throwable $e) {
+            if (! str_contains($e->getMessage(), 'E11000')) {
+                throw $e;
+            }
+
+            return $this->toastError('A payment for this is already waiting or has been verified.');
+        }
+
+        try {
+            ChipPayments::start($payment, $order, route('pay.done'));
+        } catch (\Throwable $e) {
+            $payment->delete();
+            Log::error('chip.start_failed', ['order_id' => (string) $order->id, 'error' => $e->getMessage()]);
+
+            return $this->toastError('We could not reach CHIP. Try again, or take cash.');
+        }
+
+        return back();
+    }
+
+    /** Asks CHIP whether the QR on screen has been paid. */
+    public function qrCheck(Order $order): RedirectResponse
+    {
+        Gate::authorize('recordPayment', $order);
+
+        if ($payment = $this->pendingChip($order)) {
+            ChipPayments::sync($payment);
+        }
+
+        return back();
+    }
+
+    /** Drops an unpaid QR, so the money can be taken another way. */
+    public function qrCancel(Order $order): RedirectResponse
+    {
+        Gate::authorize('recordPayment', $order);
+
+        if ($payment = $this->pendingChip($order)) {
+            ChipPayments::sync($payment);
+
+            if ($payment->fresh()?->status === Payment::PENDING) {
+                ChipPayments::cancel($payment);
+                ChipPayments::reject($payment, 'Cancelled at the counter.');
+            }
+        }
+
+        return back();
+    }
+
+    private function pendingChip(Order $order): ?Payment
+    {
+        return Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->where('status', Payment::PENDING)->first();
+    }
+
+    private function toastError(string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return back();
+    }
+
     public function store(Request $request, Order $order): RedirectResponse
     {
         $order = $this->customerOrder($request, $order);

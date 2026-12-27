@@ -50,6 +50,8 @@ class FileController extends Controller
                     break;
                 }
             }
+        } elseif (str_starts_with($key, 'dispatch.')) {
+            $path = ((array) (((array) $order->dispatch_photos)[(int) substr($key, 9)] ?? []))['path'] ?? null;
         } else {
             $column = self::ORDER_KEYS[$key] ?? null;
             $path = $column ? $order->{$column} : null;

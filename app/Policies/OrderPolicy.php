@@ -42,6 +42,12 @@ class OrderPolicy
         return $this->ownCustomer($user, $order);
     }
 
+    /** Say a sent parcel arrived. */
+    public function receive(User $user, Order $order): Response
+    {
+        return $this->ownCustomer($user, $order);
+    }
+
     /** Write to the order's thread. */
     public function message(User $user, Order $order): Response
     {

@@ -178,6 +178,12 @@ class OrderFormatter
             'refundDue' => Money::toRm((int) $order->refund_due_sen),
             'forfeited' => Money::toRm((int) $order->forfeited_sen),
             'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'd M Y') : null,
+            'trackingNumber' => $order->tracking_number ?: null,
+            'dispatchedAt' => $order->dispatched_at ? Shop::format($order->dispatched_at, 'd M Y') : null,
+            'dispatchPhotos' => array_map(
+                fn (int $index) => '/orders/'.$order->id.'/files/dispatch.'.$index,
+                array_keys(array_values((array) $order->dispatch_photos)),
+            ),
             'history' => self::history($order),
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,

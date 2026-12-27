@@ -7,6 +7,7 @@ import {
     CreditCard,
     MessageSquare,
     Package,
+    QrCode,
     Scissors,
     Send,
     Star,
@@ -19,7 +20,10 @@ import type { Settlement } from '@/components/orders/CancelOrderDialog';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
+import HandoverCard from '@/components/orders/HandoverCard';
 import { DueBadge, StatusPill } from '@/components/orders/order-ui';
+import PaymentQrDialog from '@/components/orders/PaymentQrDialog';
+import type { PaymentQr } from '@/components/orders/PaymentQrDialog';
 import PaymentsCard from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
@@ -116,6 +120,9 @@ type Order = {
     designVector?: string | null;
     designLayout?: string | null;
     designPanels?: Array<{ id: string; label: string; path: string }> | null;
+    trackingNumber?: string | null;
+    dispatchedAt?: string | null;
+    dispatchPhotos?: string[];
 };
 
 type Viewer = {
@@ -130,6 +137,9 @@ type Viewer = {
     canCancel: boolean;
     cancelNeedsSettlement: boolean;
     advanceTo: OrderStatus | null;
+    canShowPaymentQr: boolean;
+    canDispatch: boolean;
+    canConfirmReceived: boolean;
 };
 
 const DEPOSIT_RECORDED: OrderStatus[] = [
@@ -225,12 +235,17 @@ export default function OrderTracking() {
         messages = [],
         payments = [],
         viewer,
+        pickupCode = null,
+        paymentQr = null,
     } = usePage<{
         order?: Order;
         messages?: Message[];
         payments?: Payment[];
         viewer?: Viewer;
+        pickupCode?: string | null;
+        paymentQr?: PaymentQr | null;
     }>().props;
+    const [qrOpen, setQrOpen] = useState(false);
     const [newMsg, setNewMsg] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState('');
@@ -265,7 +280,16 @@ export default function OrderTracking() {
     // Every 2 seconds, so a WhatsApp reply shows up without a refresh. Pauses while the tab is hidden.
     usePoll(
         2000,
-        { only: ['messages', 'order', 'payments', 'viewer'] },
+        {
+            only: [
+                'messages',
+                'order',
+                'payments',
+                'viewer',
+                'pickupCode',
+                'paymentQr',
+            ],
+        },
         { keepAlive: false },
     );
 
@@ -388,6 +412,14 @@ export default function OrderTracking() {
         }
     };
 
+    const showQr = () => {
+        router.post(
+            `/orders/${encodeURIComponent(order.id)}/payments/qr`,
+            {},
+            { preserveScroll: true, onSuccess: () => setQrOpen(true) },
+        );
+    };
+
     const reject = (reason: string, notes: string) => {
         setDeciding(true);
         router.post(
@@ -422,7 +454,23 @@ export default function OrderTracking() {
     };
 
     const items = getOrderItems(order);
-    const waiting = waitingOn(order.status, viewer.role);
+    // A delivery order that is ready waits for the shop to send it, then for it to arrive.
+    const delivering =
+        order.status === 'ready' && order.fulfilment === 'delivery';
+    const waiting =
+        delivering && viewer.role === 'tailor'
+            ? order.dispatchedAt
+                ? { who: 'other' as const, text: 'Sent. Waiting to arrive' }
+                : { who: 'you' as const, text: 'Send the parcel' }
+            : waitingOn(order.status, viewer.role);
+    const handover = (
+        <HandoverCard
+            order={order}
+            pickupCode={pickupCode}
+            canDispatch={viewer.canDispatch}
+            canConfirmReceived={viewer.canConfirmReceived}
+        />
+    );
 
     return (
         <div ref={pageRef} className="space-y-5">
@@ -449,6 +497,8 @@ export default function OrderTracking() {
                     </div>
                     <StatusPill status={order.status} role={viewer.role} />
                 </div>
+
+                {viewer.role === 'customer' && handover}
 
                 {viewer.role === 'customer' ? (
                     <OrderStage
@@ -555,6 +605,32 @@ export default function OrderTracking() {
                     </div>
                 )}
 
+                {viewer.role === 'tailor' && (
+                    <>
+                        {order.status === 'ready' && (order.owed ?? 0) > 0 && (
+                            <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-4">
+                                <p className="mr-auto text-sm font-semibold text-foreground">
+                                    {formatRM(order.owed ?? 0)} still to pay.{' '}
+                                    {order.dispatchedAt
+                                        ? 'The parcel has already been sent.'
+                                        : 'Take it before the order leaves the shop.'}
+                                </p>
+                                {viewer.canShowPaymentQr && (
+                                    <button
+                                        type="button"
+                                        onClick={showQr}
+                                        className="btn-secondary"
+                                    >
+                                        <QrCode size={15} aria-hidden /> Show
+                                        payment QR
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {handover}
+                    </>
+                )}
+
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-md border border-border bg-card p-4 sm:grid-cols-4">
                     <div>
                         <dt className="text-xs text-muted-foreground">Total</dt>
@@ -599,6 +675,16 @@ export default function OrderTracking() {
                     >
                         Download {viewer.documentTitle.toLowerCase()} (PDF)
                     </a>
+                    {/* At ready the balance notice above has the button. */}
+                    {viewer.canShowPaymentQr && order.status !== 'ready' && (
+                        <button
+                            type="button"
+                            onClick={showQr}
+                            className="btn-secondary"
+                        >
+                            <QrCode size={15} aria-hidden /> Show payment QR
+                        </button>
+                    )}
                     {viewer.canRecordCash && (
                         <button
                             type="button"
@@ -770,7 +856,11 @@ export default function OrderTracking() {
                                                         <p
                                                             className={`text-sm font-medium ${active ? 'text-primary' : done ? 'text-foreground' : 'text-muted-foreground'}`}
                                                         >
-                                                            {step.label}
+                                                            {step.key ===
+                                                                'ready' &&
+                                                            order.dispatchedAt
+                                                                ? 'Sent out'
+                                                                : step.label}
                                                         </p>
                                                         {reachedAt[
                                                             step.key
@@ -1103,6 +1193,18 @@ export default function OrderTracking() {
                 </div>
             </div>
 
+            {viewer.role === 'tailor' && (
+                <PaymentQrDialog
+                    open={qrOpen}
+                    onClose={() => setQrOpen(false)}
+                    orderId={order.id}
+                    qr={paymentQr}
+                    paid={
+                        payments.filter((p) => p.method === 'chip').at(-1)
+                            ?.status === 'verified'
+                    }
+                />
+            )}
             <CancelOrderDialog
                 open={cancelOpen}
                 byTailor={viewer.role === 'tailor'}

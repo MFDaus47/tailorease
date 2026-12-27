@@ -13,6 +13,7 @@ export type CopyOrder = {
     paid: number;
     owed: number;
     fulfilment?: string;
+    dispatchedAt?: string | null;
 };
 
 export type Copy = {
@@ -66,11 +67,14 @@ export function orderCopy(order: CopyOrder): Copy {
             };
         case 'ready':
             return {
-                headline: `${title} is ready.`,
-                say:
-                    order.fulfilment === 'delivery'
-                        ? 'Pay the balance and the shop delivers it.'
-                        : 'Pay the balance and collect it from the shop.',
+                headline: order.dispatchedAt
+                    ? `${title} is on its way.`
+                    : `${title} is ready.`,
+                say: order.dispatchedAt
+                    ? 'The shop has sent it. Confirm here when it arrives.'
+                    : order.fulfilment === 'delivery'
+                      ? 'Pay the balance and the shop delivers it.'
+                      : 'Pay the balance and collect it from the shop.',
                 action:
                     pay > 0
                         ? {

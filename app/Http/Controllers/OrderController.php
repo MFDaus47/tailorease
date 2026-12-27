@@ -9,13 +9,16 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Rules\IsUploadKind;
+use App\Support\ChipPayments;
 use App\Support\Documents;
+use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Support\OrderStatus;
 use App\Support\PaymentFormatter;
+use App\Support\QrCode;
 use App\Support\RasterizerBusy;
 use App\Support\Shop;
 use App\Support\StoredFile;
@@ -153,9 +156,32 @@ class OrderController extends Controller
                 ->all(),
             'viewer' => $this->viewer($request, $order),
         ]);
+            // Only the customer sees their code. The tailor types what they are shown.
+            'pickupCode' => (string) $order->customer_id === (string) $request->user()->id && $order->status === 'ready'
+                ? $order->pickup_code
+                : null,
+            'paymentQr' => $this->paymentQr($request, $order),
     }
 
     public function myOrders(Request $request): Response
+    /**
+     * The QR for an unpaid online payment, for the tailor's screen.
+     *
+     * @return array{image: string, kind: string, amount: float}|null
+     */
+    private function paymentQr(Request $request, Order $order): ?array
+    {
+        if ($request->user()?->getAttribute('role') !== 'tailor') {
+            return null;
+        }
+
+        $payment = Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->where('status', Payment::PENDING)->first();
+
+        return $payment && filled($payment->chip_checkout_url)
+            ? ['image' => QrCode::dataUri((string) $payment->chip_checkout_url), 'kind' => (string) $payment->kind, 'amount' => Money::toRm((int) $payment->amount_sen)]
+            : null;
+    }
+
     {
         $filters = OrderFilters::fromRequest($request);
         $orders = $filters->apply(Order::with('customer')->where('customer_id', (string) $request->user()->id))
@@ -836,6 +862,12 @@ class OrderController extends Controller
             ),
             'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
             'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
+            'canShowPaymentQr' => $isTailor && ChipPayments::enabled() && (
+                ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit', exceptChip: true))
+                || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance', exceptChip: true))
+            ),
+            'canDispatch' => $isTailor && $status === 'ready' && $order->fulfilment === 'delivery',
+            'canConfirmReceived' => $owns && ! $isTailor && $status === 'ready' && (bool) $order->dispatched_at,
             // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
             'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
                 ? OrderStatus::next($status)
@@ -845,8 +877,11 @@ class OrderController extends Controller
         ];
     }
 
-    private function hasLivePayment(Order $order, string $kind): bool
+    /** With `exceptChip`, an online payment nobody has paid yet does not count: it can be shown again. */
+    private function hasLivePayment(Order $order, string $kind, bool $exceptChip = false): bool
     {
-        return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
+        $payment = Payment::query()->where('active_key', $order->id.':'.$kind)->first();
+
+        return $payment !== null && ! ($exceptChip && $payment->method === 'chip' && $payment->status === Payment::PENDING);
     }
 }

@@ -315,6 +315,12 @@ class TailorOrderController extends Controller
             ? "{$reference} was rejected. {$reason}"
             : "{$reference} is now {$status}.";
 
+        if ($order->status === 'ready') {
+            $body = $order->fulfilment === 'delivery'
+                ? "{$reference} is ready. Pay any balance so the shop can send it."
+                : "{$reference} is ready to collect. Your pickup code is {$order->pickup_code}.";
+        }
+
         Notifier::to(
             (string) $order->customer_id,
             'order',

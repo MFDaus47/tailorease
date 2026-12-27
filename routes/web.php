@@ -5,6 +5,7 @@ use App\Http\Controllers\ChipCallbackController;
 use App\Http\Controllers\DesignController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FileController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderCancellationController;
@@ -25,6 +26,9 @@ Route::get('/', [ProductController::class, 'home'])->name('home');
 Route::get('cuts/{product}', [ProductController::class, 'show'])->name('cuts.show');
 Route::get('help/{page}', fn (string $page) => Inertia::render('Info', ['page' => $page]))->whereIn('page', ['faq', 'terms', 'refunds', 'size-guide', 'visit'])->name('help');
 Route::get('privacy', fn () => Inertia::render('privacy', ['shop' => config('tailorease.shop'), 'version' => Privacy::VERSION]))->name('privacy');
+
+// Where CHIP sends a phone that paid by scanning the shop's QR. It says nothing about any order.
+Route::get('pay/done', fn () => Inertia::render('PayDone'))->name('pay.done');
 
 // CHIP calls this itself, so it has no login and no CSRF token (see bootstrap/app.php).
 Route::post('chip/callback', ChipCallbackController::class)->middleware('throttle:120,1')->name('chip.callback');
@@ -52,7 +56,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{order}/payments/chip-cancel', [PaymentController::class, 'chipCancel'])->middleware('throttle:payments')->name('orders.payments.chip-cancel');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');
-    Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z_]+)?')->name('orders.files');
+    Route::get('orders/{order}/files/{key}', [FileController::class, 'order'])->where('key', '[a-z_]+(\.[a-z0-9_]+)?')->name('orders.files');
+    Route::post('orders/{order}/received', [HandoverController::class, 'received'])->middleware('throttle:orders')->name('orders.received');
     Route::get('designs/{design}/files/{key}', [FileController::class, 'design'])->where('key', '[a-z_]+')->name('designs.files');
     Route::get('designs/previews/{name}', [FileController::class, 'preview'])->where('name', '[0-9a-f-]{36}\.png')->name('designs.previews');
     Route::get('designs/images/{name}', [FileController::class, 'designImage'])->where('name', '[0-9a-f-]{36}\.(png|jpg|webp|gif)')->name('designs.images');
@@ -76,6 +81,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
         Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
+        Route::post('orders/{order}/payments/qr', [PaymentController::class, 'qr'])->middleware('throttle:20,1,qr')->name('payments.qr');
+        Route::post('orders/{order}/payments/qr/check', [PaymentController::class, 'qrCheck'])->middleware('throttle:60,1,qr-check')->name('payments.qr-check');
+        Route::post('orders/{order}/payments/qr/cancel', [PaymentController::class, 'qrCancel'])->middleware('throttle:20,1,qr')->name('payments.qr-cancel');
+        // Six digits can be guessed, so tries are limited.
+        Route::post('collect', [HandoverController::class, 'lookup'])->middleware('throttle:30,1,collect')->name('collect');
+        Route::post('orders/{order}/dispatch', [HandoverController::class, 'dispatch'])->middleware('throttle:20,1,dispatch')->name('orders.dispatch');
         Route::post('payments/{payment}/verify', [PaymentController::class, 'verify'])->name('payments.verify');
         Route::post('payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
         Route::get('all-orders/export', [TailorOrderController::class, 'export'])->name('all-orders.export');

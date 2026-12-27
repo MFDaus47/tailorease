@@ -35,8 +35,17 @@ export function OrderStage({
     /** The time each status was reached, already formatted. */
     reachedAt: Partial<Record<OrderStatus, string>>;
 }) {
-    const { text } = waitingOn(order.status, 'customer');
     const copy = orderCopy(order);
+    // A delivery order is never collected, so "ready" reads differently for it.
+    const delivery =
+        order.status === 'ready' && order.fulfilment === 'delivery';
+    const text = !delivery
+        ? waitingOn(order.status, 'customer').text
+        : order.dispatchedAt
+          ? 'On its way to you'
+          : order.owed > 0
+            ? 'Pay the balance'
+            : 'Waiting for the shop to send it';
     const pay = payNow(order);
     const garment = garmentFor(order.modelPath, order.product);
     const step = threadIndex(order.status);

@@ -150,6 +150,13 @@ function accessRows(): array
         'users.enable' => ['post', 'users.enable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'users.verification' => ['post', 'users.verification', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'tailor.dashboard' => ['get', 'tailor.dashboard', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'pay.done' => ['get', 'pay.done', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
+        'collect' => ['post', 'collect', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'orders.dispatch' => ['post', 'orders.dispatch', $order, [], 'no', 'no', 'no', 'ok'],
+        'orders.received' => ['post', 'orders.received', $order, [], 'no', 'ok', 'no', 'no'],
+        'payments.qr' => ['post', 'payments.qr', $order, [], 'no', 'no', 'no', 'ok'],
+        'payments.qr-check' => ['post', 'payments.qr-check', $order, [], 'no', 'no', 'no', 'ok'],
+        'payments.qr-cancel' => ['post', 'payments.qr-cancel', $order, [], 'no', 'no', 'no', 'ok'],
     ];
 }
 
