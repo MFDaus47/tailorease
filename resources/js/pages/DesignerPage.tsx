@@ -26,6 +26,7 @@ import { useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
+import { panelArtElements, uploadedPages } from '../lib/designer-upload';
 import {
     loadGarmentTemplate,
     modelForProduct,
@@ -36,6 +37,7 @@ import { pieceIdOf } from '../lib/panel-space';
 import { panelColor } from '../lib/part-colors';
 import type { PartColors } from '../lib/part-colors';
 import { zonesFor } from '../lib/placement-zones';
+import { splitSheet } from '../lib/print-sheet';
 import {
     designFromElements,
     elementOnPanel,
@@ -92,8 +94,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel)
             ? requestedModel
             : null;
-    const raster = searchParams.get('raster');
-    const rasterPlaced = useRef(false);
+    const uploadPlaced = useRef(false);
 
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState<{
@@ -129,6 +130,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         updateElement,
         updateElementLive,
@@ -194,23 +196,34 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         templateRef.current = template;
     }, [activePanel, template]);
 
-    // Artwork sent from the order form is centred on the piece, so it waits until the pattern has loaded.
+    // Artwork sent from the order form. A sheet of garment pieces is split the way the order form splits it,
+    // one picture per piece; anything else is a single picture, centred on the piece in view.
     useEffect(() => {
-        if (!raster || rasterPlaced.current || !activePanel) {
-            return;
-        }
+        const pages = uploadedPages(searchParams);
 
         if (
-            !raster.startsWith('/storage/') &&
-            !raster.startsWith('/designs/previews/') &&
-            !raster.startsWith('/templates/')
+            pages.length === 0 ||
+            uploadPlaced.current ||
+            !template ||
+            !activePanel
         ) {
             return;
         }
 
-        rasterPlaced.current = true;
-        addImage(raster, 'Uploaded artwork');
-    }, [addImage, raster, activePanel]);
+        uploadPlaced.current = true;
+        const trim =
+            searchParams.get('trim') === '#000000' ? '#000000' : '#ffffff';
+
+        void splitSheet(pages, template)
+            .catch(() => null)
+            .then((art) => {
+                if (art && art.length > 0) {
+                    placeUploadedSheet(panelArtElements(art, template), trim);
+                } else {
+                    addImage(pages[0], 'Uploaded artwork');
+                }
+            });
+    }, [searchParams, template, activePanel, addImage, placeUploadedSheet]);
     const patternViews = template
         ? template.panels.map((item) => ({ id: item.id, label: item.label }))
         : PANEL_VIEWS;

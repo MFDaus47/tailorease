@@ -38,6 +38,10 @@ function activeFrame(panelRef?: RefObject<Panel | null>) {
     return panelRef?.current ? safeFrame(panelRef.current) : null;
 }
 
+type ElementChange =
+    | DesignElement[]
+    | ((current: DesignElement[]) => DesignElement[]);
+
 /** What a ready-made text style changes from the plain default. "scale" multiplies the default size. */
 export type TextStyle = {
     name?: string;
@@ -133,8 +137,11 @@ export function useDesigner(
     }, [state.activeView]);
 
     // ── History ──────────────────────────────────────────────────────────────
-    const pushHistory = useCallback((elements: DesignElement[]) => {
+    /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
+    const pushHistory = useCallback((change: ElementChange) => {
         setState((prev) => {
+            const elements =
+                typeof change === 'function' ? change(prev.elements) : change;
             const newHistory = prev.history.slice(0, prev.historyIndex + 1);
             newHistory.push([...elements]);
 
@@ -457,16 +464,26 @@ export function useDesigner(
                     scaleX: 1,
                     scaleY: 1,
                 };
-                const next = [
-                    ...state.elements,
-                    { ...el, panel: viewRef.current },
-                ];
-                pushHistory(next);
+                const panel = viewRef.current;
+                pushHistory((current) => [...current, { ...el, panel }]);
                 setState((prev) => ({ ...prev, selectedId: el.id }));
             };
             img.src = src;
         },
-        [state.elements, pushHistory, panelRef],
+        [pushHistory, panelRef],
+    );
+
+    /** Lays an uploaded print file under whatever is already there, with a plain colour for the trim. */
+    const placeUploadedSheet = useCallback(
+        (sheet: DesignElement[], trimColor: string) => {
+            pushHistory((current) => [...sheet, ...current]);
+            setState((prev) => ({
+                ...prev,
+                shirtColor: trimColor,
+                partColors: {},
+            }));
+        },
+        [pushHistory],
     );
 
     const addLine = useCallback(() => {
@@ -1348,6 +1365,7 @@ export function useDesigner(
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         loadFullTemplate,
         updateElement,

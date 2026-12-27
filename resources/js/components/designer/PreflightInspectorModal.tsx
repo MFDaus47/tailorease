@@ -8,6 +8,7 @@ import {
 import { useEffect, useState } from 'react';
 import { loadImage } from '../../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../../lib/designer-fonts';
+import { coversPanel } from '../../lib/designer-upload';
 import { layoutText } from '../../lib/element-render';
 import type { GarmentTemplate, Panel } from '../../lib/garment-template';
 import { legacyToMm, panelFor } from '../../lib/panel-space';
@@ -158,7 +159,9 @@ export async function inspect(
         const name = source.name || source.type;
         const measured =
             element.type === 'text' ? inkBox(element as TextElement) : element;
-        const share = outsideShare(measured, panel);
+        const share = coversPanel(element, panel)
+            ? 0
+            : outsideShare(measured, panel);
 
         if (share >= 0.999) {
             findings.push({

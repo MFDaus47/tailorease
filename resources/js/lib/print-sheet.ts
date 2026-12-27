@@ -1,3 +1,4 @@
+import type { PanelArt } from '@/lib/designer-upload';
 import { panelById } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel } from '@/lib/garment-template';
 import { flattenPath, polygonBounds } from '@/lib/outline-geometry';
@@ -45,6 +46,52 @@ export async function composeSheetPreview(
     onProgress?: (done: number, total: number) => void,
     template: GarmentTemplate | null = null,
 ): Promise<string | null> {
+    const found = await findPieces(url, onProgress);
+
+    return found ? drawAtlas(found.images, found.pieces, template) : null;
+}
+
+/**
+ * The same pieces, each as its own picture of a pattern panel, for the designer to lay on that panel.
+ * Null when the file is not a sheet of garment pieces, for example a single logo.
+ */
+export async function splitSheet(
+    url: string | string[],
+    template: GarmentTemplate,
+): Promise<PanelArt[] | null> {
+    const found = await findPieces(url);
+
+    if (!found) {
+        return null;
+    }
+
+    const { images, pieces } = found;
+    const placed: [Panel['id'], SheetPiece | null, boolean][] = [
+        ['front', pieces.front, false],
+        ['back', pieces.back, false],
+        ['sleeve_left', pieces.sleeveLeft, false],
+        [
+            'sleeve_right',
+            pieces.sleeveRight,
+            pieces.sleeveRight === pieces.sleeveLeft,
+        ],
+    ];
+
+    return placed.flatMap(([id, piece, mirror]) => {
+        const panel = panelById(template, id);
+        const src =
+            panel && piece
+                ? drawPanelArt(images[piece.source], piece, panel, mirror)
+                : null;
+
+        return src ? [{ panel: id, src }] : [];
+    });
+}
+
+async function findPieces(
+    url: string | string[],
+    onProgress?: (done: number, total: number) => void,
+): Promise<{ images: HTMLImageElement[]; pieces: PrintPieces } | null> {
     const urls = (Array.isArray(url) ? url : [url]).filter(
         (item) => item.length > 0,
     );
@@ -68,11 +115,7 @@ export async function composeSheetPreview(
     onProgress?.(urls.length, urls.length);
     const pieces = choosePieces(images, located);
 
-    if (!pieces) {
-        return null;
-    }
-
-    return drawAtlas(images, pieces, template);
+    return pieces ? { images, pieces } : null;
 }
 
 function listPieces(
@@ -522,18 +565,7 @@ function neckDip(image: HTMLImageElement, piece: PieceRect): number {
  * inside the outer edge. What lies outside the line, including the line itself, is
  * replaced by the cloth next to it.
  */
-function drawWearable(
-    context: CanvasRenderingContext2D,
-    image: HTMLImageElement,
-    piece: PieceRect,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    mirror: boolean,
-    sleeve = false,
-    panel: Panel | null = null,
-): number {
+function cutPiece(image: HTMLImageElement, piece: PieceRect) {
     const scale = 960 / Math.max(piece.width, piece.height);
     const workWidth = Math.max(8, Math.round(piece.width * scale));
     const workHeight = Math.max(8, Math.round(piece.height * scale));
@@ -543,7 +575,7 @@ function drawWearable(
     const workContext = work.getContext('2d', { willReadFrequently: true });
 
     if (!workContext) {
-        return 1;
+        return null;
     }
 
     workContext.fillStyle = '#ffffff';
@@ -566,6 +598,128 @@ function drawWearable(
 
     workContext.putImageData(frame, 0, 0);
     const cut = keptBox(keep, workWidth, workHeight);
+
+    return { work, keep, cut, scale };
+}
+
+/** The longest side of a panel picture. Uploaded pages are drawn at 72 DPI, so few pieces reach it. */
+const PANEL_ART_MAX = 2400;
+
+/**
+ * One piece as a picture of its whole pattern panel, at the detail the page was drawn with. The cut is
+ * found on a small copy; inside it the pixels come straight from the page, and outside it the cloth
+ * colour carries on. JPEG keeps the four pieces small enough for the saved print layout.
+ */
+function drawPanelArt(
+    image: HTMLImageElement,
+    piece: PieceRect,
+    panel: Panel,
+    mirror: boolean,
+): string | null {
+    const bounds = polygonBounds(flattenPath(panel.outline));
+    const cutout = cutPiece(image, piece);
+
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0 || !cutout) {
+        return null;
+    }
+
+    const { work, keep, cut, scale } = cutout;
+    const longSide = Math.max(panel.widthMm, panel.heightMm);
+    const density = Math.min(
+        cut.width / scale / bounds.width,
+        PANEL_ART_MAX / longSide,
+    );
+    const width = Math.max(1, Math.round(panel.widthMm * density));
+    const height = Math.max(1, Math.round(panel.heightMm * density));
+    const baseScale = Math.min(1, 1024 / Math.max(width, height));
+    const base = placeInPanel(
+        work,
+        cut,
+        panel,
+        Math.max(1, width * baseScale),
+        Math.max(1, height * baseScale),
+    );
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    const sharp = document.createElement('canvas');
+    sharp.width = width;
+    sharp.height = height;
+    const sharpContext = sharp.getContext('2d');
+    const mask = document.createElement('canvas');
+    mask.width = work.width;
+    mask.height = work.height;
+    const maskContext = mask.getContext('2d');
+
+    if (!base || !context || !sharpContext || !maskContext) {
+        return null;
+    }
+
+    const alpha = maskContext.createImageData(mask.width, mask.height);
+
+    for (let index = 0; index < keep.length; index += 1) {
+        alpha.data[index * 4 + 3] = keep[index] ? 255 : 0;
+    }
+
+    maskContext.putImageData(alpha, 0, 0);
+
+    const target = [
+        bounds.x * density,
+        bounds.y * density,
+        bounds.width * density,
+        bounds.height * density,
+    ] as const;
+    sharpContext.imageSmoothingQuality = 'high';
+    sharpContext.drawImage(
+        mask,
+        cut.x,
+        cut.y,
+        cut.width,
+        cut.height,
+        ...target,
+    );
+    sharpContext.globalCompositeOperation = 'source-in';
+    sharpContext.drawImage(
+        image,
+        piece.x + cut.x / scale,
+        piece.y + cut.y / scale,
+        cut.width / scale,
+        cut.height / scale,
+        ...target,
+    );
+
+    if (mirror) {
+        context.translate(width, 0);
+        context.scale(-1, 1);
+    }
+
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(base, 0, 0, width, height);
+    context.drawImage(sharp, 0, 0);
+
+    return canvas.toDataURL('image/jpeg', 0.92);
+}
+
+function drawWearable(
+    context: CanvasRenderingContext2D,
+    image: HTMLImageElement,
+    piece: PieceRect,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    mirror: boolean,
+    sleeve = false,
+    panel: Panel | null = null,
+): number {
+    const cutout = cutPiece(image, piece);
+
+    if (!cutout) {
+        return 1;
+    }
+
+    const { work, cut } = cutout;
     const placed = panel ? placeInPanel(work, cut, panel, width, height) : null;
 
     if (placed) {
@@ -587,7 +741,7 @@ function drawWearable(
 
     const crop = sleeve
         ? cut
-        : { x: 0, y: 0, width: workWidth, height: workHeight };
+        : { x: 0, y: 0, width: work.width, height: work.height };
     context.save();
     context.beginPath();
     context.rect(x, y, width, height);

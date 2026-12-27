@@ -658,8 +658,11 @@ export default function OrderForm({
     const [vectorFile, setVectorFile] = useState<File | null>(null);
     const [vectorRemoved, setVectorRemoved] = useState(false);
     const [designRemoved, setDesignRemoved] = useState(false);
-    const [rasterUrl, setRasterUrl] = useState<string | null>(
-        design ? null : (orderToEdit?.design_vector_raster_path ?? null),
+    // Every drawn page of an uploaded vector file. Sleeves are often on a later page than the body.
+    const [rasterUrls, setRasterUrls] = useState<string[]>(
+        !design && orderToEdit?.design_vector_raster_path
+            ? [orderToEdit.design_vector_raster_path]
+            : [],
     );
     const [shirtLayout, setShirtLayout] = useState<PrintLayout>(
         studioSheet ? 'sheet' : 'full',
@@ -947,7 +950,7 @@ export default function OrderForm({
                         { type: 'image/png' },
                     );
                     setDesignFile(rasterFile);
-                    setRasterUrl(preview.url);
+                    setRasterUrls(preview.pageUrls);
                     await showOnShirt(
                         objectUrl(preview.blob),
                         preview.pageUrls,
@@ -980,7 +983,7 @@ export default function OrderForm({
                     setDesignUrl(null);
                     setShirtLayout('full');
                     setMapSleeves(false);
-                    setRasterUrl(null);
+                    setRasterUrls([]);
                     const message = error instanceof Error ? error.message : '';
                     setFileError(
                         message ||
@@ -999,7 +1002,7 @@ export default function OrderForm({
         setDesignFile(f);
         setVectorFile(null);
         setVectorRemoved(true);
-        setRasterUrl(null);
+        setRasterUrls([]);
 
         if (f.type.startsWith('image/')) {
             const slow = window.setTimeout(() => {
@@ -1083,7 +1086,7 @@ export default function OrderForm({
         setDesignRemoved(true);
         setVectorFile(null);
         setVectorRemoved(true);
-        setRasterUrl(null);
+        setRasterUrls([]);
     };
 
     // The designer is another page. Keep the form, and any uploaded file, so Back or Save returns to it intact.
@@ -1310,7 +1313,8 @@ export default function OrderForm({
         designId: studio?.id,
         designName: firstProduct?.name ?? 'Order design',
         modelPath,
-        rasterUrl,
+        rasterUrls,
+        trimColor,
         returnTo,
         onBeforeOpen: stashForDesigner,
     };
