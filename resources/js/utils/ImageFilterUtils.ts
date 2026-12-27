@@ -1,3 +1,7 @@
+import { clearColour, cutOut } from '../lib/cut-out';
+import type { Rgb } from '../lib/cut-out';
+import { loadImage } from '../lib/designer-atlas';
+
 /**
  * Image processing utilities for Studio Pro:
  * - Background removal
@@ -5,56 +9,50 @@
  * - Color tint / duotone
  */
 
-export function removeBackground(
+/** Large enough to print well, and small enough for a phone to work through. */
+const MAX_SIDE = 3000;
+
+/**
+ * Makes the plain background of a picture see-through. With `inside`, the colour that was removed before,
+ * it also goes from inside the logo. Gives back why not when there is nothing to remove.
+ */
+export async function removeBackground(
     imageSrc: string,
-    tolerance: number = 25,
-): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = 'Anonymous';
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
+    inside?: Rgb,
+): Promise<{ src: string; colour: Rgb } | 'clear' | 'busy'> {
+    const image = await loadImage(imageSrc);
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { willReadFrequently: true });
 
-            if (!ctx) {
-                return resolve(imageSrc);
-            }
+    if (!image || !context) {
+        throw new Error('The picture could not be read.');
+    }
 
-            ctx.drawImage(img, 0, 0);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imgData.data;
+    const scale = Math.min(
+        1,
+        MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight),
+    );
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const picture = context.getImageData(0, 0, canvas.width, canvas.height);
+    let colour = inside;
 
-            // Sample top-left corner pixel as background color
-            const bgR = data[0];
-            const bgG = data[1];
-            const bgB = data[2];
+    if (colour) {
+        clearColour(picture.data, colour);
+    } else {
+        const cut = cutOut(picture.data, canvas.width, canvas.height);
 
-            for (let i = 0; i < data.length; i += 4) {
-                const r = data[i];
-                const g = data[i + 1];
-                const b = data[i + 2];
+        if (cut.result !== 'removed') {
+            return cut.result;
+        }
 
-                // Check if pixel is within color distance tolerance of background color or near white
-                const distBg = Math.sqrt(
-                    (r - bgR) ** 2 + (g - bgG) ** 2 + (b - bgB) ** 2,
-                );
-                const distWhite = Math.sqrt(
-                    (r - 255) ** 2 + (g - 255) ** 2 + (b - 255) ** 2,
-                );
+        colour = cut.colour;
+    }
 
-                if (distBg < tolerance || distWhite < tolerance + 15) {
-                    data[i + 3] = 0; // Set transparent
-                }
-            }
+    context.putImageData(picture, 0, 0);
 
-            ctx.putImageData(imgData, 0, 0);
-            resolve(canvas.toDataURL('image/png'));
-        };
-        img.onerror = () => reject(new Error('Failed to load image'));
-        img.src = imageSrc;
-    });
+    return { src: canvas.toDataURL('image/png'), colour };
 }
 
 export function applyVintageDistress(
@@ -76,16 +74,20 @@ export function applyVintageDistress(
 
             ctx.drawImage(img, 0, 0);
 
-            // Generate procedural cracked distress scratches
+            // Scratches grow with the picture, or they are too fine to see on a large photo.
+            const unit = Math.max(
+                1,
+                Math.max(canvas.width, canvas.height) / 600,
+            );
             ctx.save();
             ctx.globalCompositeOperation = 'destination-out';
             ctx.strokeStyle = `rgba(0,0,0,${opacity})`;
-            ctx.lineWidth = 1.5;
+            ctx.lineWidth = 1.5 * unit;
 
             for (let i = 0; i < 45; i++) {
                 const startX = Math.random() * canvas.width;
                 const startY = Math.random() * canvas.height;
-                const len = 15 + Math.random() * 35;
+                const len = (15 + Math.random() * 35) * unit;
                 const angle = Math.random() * Math.PI * 2;
 
                 ctx.beginPath();
@@ -101,7 +103,7 @@ export function applyVintageDistress(
             for (let i = 0; i < 150; i++) {
                 const x = Math.random() * canvas.width;
                 const y = Math.random() * canvas.height;
-                const r = 0.8 + Math.random() * 1.5;
+                const r = (0.8 + Math.random() * 1.5) * unit;
                 ctx.beginPath();
                 ctx.arc(x, y, r, 0, Math.PI * 2);
                 ctx.fill();

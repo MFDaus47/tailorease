@@ -10,8 +10,10 @@ import {
 import type { ReactNode, RefObject } from 'react';
 import type { PerspectiveCamera } from 'three';
 import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
+import { canDraw3d } from '@/lib/webgl';
 import CameraController from '../apparel/CameraController';
 import type { Facing } from '../apparel/CameraController';
+import FlatShirt from '../apparel/FlatShirt';
 import ShirtModel from '../apparel/ShirtModel';
 import StudioLight from '../apparel/StudioLight';
 import type { Lighting } from '../apparel/StudioLight';
@@ -55,7 +57,6 @@ export default function Studio3DLiveView({
         side: wantedView ?? 'front',
     });
     const [light, setLight] = useState<Lighting>('city');
-    const [failed, setFailed] = useState(false);
 
     // Turn the shirt when the part being edited asks for the other side.
     const [seenView, setSeenView] = useState(wantedView);
@@ -68,22 +69,8 @@ export default function Studio3DLiveView({
         }
     }
 
-    if (failed) {
-        return (
-            <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 text-center">
-                <p className="max-w-sm text-sm font-medium text-foreground">
-                    This device can&rsquo;t show the shirt in 3D, so here are
-                    its pieces laid flat.
-                </p>
-                {designUrl && (
-                    <img
-                        src={designUrl}
-                        alt="The pieces of the shirt with the design on them"
-                        className="min-h-0 max-w-full rounded-lg object-contain"
-                    />
-                )}
-            </div>
-        );
+    if (!canDraw3d()) {
+        return <FlatShirt designUrl={designUrl} />;
     }
 
     return (
@@ -136,7 +123,7 @@ export default function Studio3DLiveView({
 
             {/* min-h-0 lets the view shrink again when the choices under it grow, or the hem is cut off. */}
             <div className="min-h-0 w-full flex-1">
-                <StudioBoundary onFail={() => setFailed(true)}>
+                <StudioBoundary fallback={<FlatShirt designUrl={designUrl} />}>
                     <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
                         <StudioRendererProbe />
                         <StudioLight map={light} />
@@ -230,9 +217,9 @@ function StudioRendererProbe() {
     return null;
 }
 
-/** Without WebGL the 3D view cannot start. The studio still works on the flat pieces. */
+/** When the shirt itself cannot be loaded, the studio still works on the flat pieces. */
 class StudioBoundary extends Component<
-    { children: ReactNode; onFail: () => void },
+    { children: ReactNode; fallback: ReactNode },
     { failed: boolean }
 > {
     state = { failed: false };
@@ -241,11 +228,7 @@ class StudioBoundary extends Component<
         return { failed: true };
     }
 
-    componentDidCatch() {
-        this.props.onFail();
-    }
-
     render() {
-        return this.state.failed ? null : this.props.children;
+        return this.state.failed ? this.props.fallback : this.props.children;
     }
 }

@@ -16,6 +16,7 @@ import { bleedPath } from '@/lib/outline-geometry';
 import { legacyToMm } from '@/lib/panel-space';
 import { panelColor } from '@/lib/part-colors';
 import type { PartColors } from '@/lib/part-colors';
+import { printPicture } from '@/lib/print-picture';
 import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
 import type { ProductionDesign } from '@/lib/production-doc';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
@@ -661,42 +662,57 @@ function svgBlob(svg: string): Blob {
 
 const embedded = new Map<string, string>();
 
+async function asData(src: string): Promise<string> {
+    if (src.startsWith('data:')) {
+        return src;
+    }
+
+    const known = embedded.get(src);
+
+    if (known) {
+        return known;
+    }
+
+    const response = await fetch(src);
+
+    if (!response.ok) {
+        throw new Error('A picture could not be read.');
+    }
+
+    const blob = await response.blob();
+    const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+    embedded.set(src, data);
+
+    return data;
+}
+
 /**
  * The print layout has to hold its pictures itself, because the .ai and .svg are opened away from the
  * site. A saved design keeps only each picture's address, so read those back in as data.
+ *
+ * With `dpi`, a picture that is finer than that at the size it has on the shirt is made smaller.
  */
-export async function embedImages<T extends { type: string }>(
-    elements: T[],
-): Promise<T[]> {
+export async function embedImages(
+    elements: DesignElement[],
+    dpi = Infinity,
+): Promise<DesignElement[]> {
     return Promise.all(
-        elements.map(async (element) => {
-            const src = (element as { src?: string }).src;
-
-            if (element.type !== 'image' || !src || src.startsWith('data:')) {
-                return element;
-            }
-
-            if (!embedded.has(src)) {
-                const response = await fetch(src);
-
-                if (!response.ok) {
-                    throw new Error('A picture could not be read.');
-                }
-
-                const blob = await response.blob();
-                embedded.set(
-                    src,
-                    await new Promise<string>((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(String(reader.result));
-                        reader.onerror = () => reject(reader.error);
-                        reader.readAsDataURL(blob);
-                    }),
-                );
-            }
-
-            return { ...element, src: embedded.get(src) };
-        }),
+        elements.map(async (element) =>
+            element.type === 'image' && element.src
+                ? {
+                      ...element,
+                      src: await printPicture(
+                          await asData(element.src),
+                          (element.width / 25.4) * dpi,
+                      ),
+                  }
+                : element,
+        ),
     );
 }
 

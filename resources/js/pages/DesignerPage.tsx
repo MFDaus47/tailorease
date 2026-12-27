@@ -83,6 +83,9 @@ type SavedDesign = {
     orderId: string | null;
 };
 
+/** The server takes a print layout of 12 MB. This leaves room for the rest of the form. */
+const MAX_LAYOUT = 11_000_000;
+
 const LEAVE = 'This design isn\u2019t saved yet. Leave anyway?';
 
 export default function DesignerPage({ onSave }: DesignerPageProps) {
@@ -645,7 +648,13 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             return;
         }
 
-        if (!state.elements.some((element) => element.visible)) {
+        if (
+            !state.elements.some(
+                (element) =>
+                    element.visible &&
+                    !(element.type === 'text' && element.text.trim() === ''),
+            )
+        ) {
             showToast(
                 'Add a pattern, some text or a picture before saving.',
                 'info',
@@ -675,16 +684,21 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             // If the shop layout cannot be built, the design still saves with its atlas, and the person is told.
             try {
                 await ensureFonts(textFamilies(state.elements));
-                const svg = buildElementLayoutSvg(
-                    template,
-                    await embedImages(state.elements),
-                    state.shirtColor,
-                    state.partColors,
-                );
 
-                // The server accepts 12 MB; stay under it with room for the form.
-                if (svg.length < 11000000) {
-                    printSvg = svg;
+                // Pictures go in as they were uploaded. Only when they do not all fit are they made smaller, and
+                // then no smaller than cloth can show.
+                for (const dpi of [Infinity, 300, 200, 150]) {
+                    const svg = buildElementLayoutSvg(
+                        template,
+                        await embedImages(state.elements, dpi),
+                        state.shirtColor,
+                        state.partColors,
+                    );
+
+                    if (svg.length < MAX_LAYOUT) {
+                        printSvg = svg;
+                        break;
+                    }
                 }
             } catch {
                 printSvg = undefined;
@@ -1262,6 +1276,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                 )
                             }
                             onRecolour={handleRecolour}
+                            onSay={showToast}
                             onDelete={deleteElement}
                             onDuplicate={duplicateElement}
                             onBringForward={bringForward}

@@ -2,6 +2,7 @@ import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { backgroundElement } from '../lib/backgrounds/recipe';
 import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
+import { clampZoom } from '../lib/canvas-zoom';
 import { inkOn, readsOn } from '../lib/contrast';
 import {
     addStep,
@@ -1307,18 +1308,18 @@ export function useDesigner(
     const setZoom = useCallback((zoom: number) => {
         setState((prev) => ({
             ...prev,
-            zoom: Math.max(0.25, Math.min(6, zoom)),
+            zoom: clampZoom(zoom),
         }));
     }, []);
 
     const zoomIn = useCallback(() => {
-        setState((prev) => ({ ...prev, zoom: Math.min(6, prev.zoom * 1.2) }));
+        setState((prev) => ({ ...prev, zoom: clampZoom(prev.zoom * 1.2) }));
     }, []);
 
     const zoomOut = useCallback(() => {
         setState((prev) => ({
             ...prev,
-            zoom: Math.max(0.25, prev.zoom / 1.2),
+            zoom: clampZoom(prev.zoom / 1.2),
         }));
     }, []);
 

@@ -2,8 +2,10 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Component, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
+import { canDraw3d } from '@/lib/webgl';
 import CameraController from './CameraController';
 import type { Facing } from './CameraController';
+import FlatShirt from './FlatShirt';
 import ShirtModel from './ShirtModel';
 import type { PrintFit, PrintLayout } from './ShirtModel';
 import StudioLight from './StudioLight';
@@ -40,6 +42,14 @@ export default function ShirtViewer({
 }: Props) {
     const [rotation] = useState(0);
     const [facing, setFacing] = useState<Facing>({ side: 'front' });
+
+    if (!canDraw3d()) {
+        return (
+            <div className="mt-4 w-full rounded-lg border bg-slate-50/50">
+                <FlatShirt designUrl={designUrl} />
+            </div>
+        );
+    }
 
     return (
         <div className="relative mt-4 w-full rounded-lg border bg-slate-50/50">

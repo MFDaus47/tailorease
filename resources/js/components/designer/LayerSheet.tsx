@@ -77,7 +77,7 @@ export default function LayerSheet({
     return (
         <section
             aria-label="Edit layer"
-            className="pointer-events-auto absolute inset-x-2 bottom-2 z-20 mx-auto flex max-h-[70%] max-w-xl flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:mx-0 md:max-h-none md:w-80"
+            className={`pointer-events-auto absolute inset-x-2 bottom-2 z-20 mx-auto flex max-h-[70%] max-w-xl flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-2xl md:inset-x-auto md:top-3 md:right-3 md:bottom-auto md:mx-0 md:max-h-[calc(100%-1.5rem)] md:w-80 ${fineTuneOpen ? 'hidden' : ''}`}
         >
             <div className="flex items-center justify-between gap-2">
                 <p className="truncate text-sm font-bold text-foreground">

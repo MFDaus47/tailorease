@@ -283,3 +283,33 @@ it('tells the order page when a pattern runs over the sleeves, so the 3D arms ar
     'sleeves on' => [['front', 'sleeve_left', 'sleeve_right'], true],
     'body only' => [['front', 'back'], false],
 ]);
+
+it('leaves out a text box that was emptied, and opens a design that was saved with one', function () {
+    $user = User::factory()->create();
+    $text = designPayload()['elements'][0];
+
+    $this->actingAs($user)
+        ->post(route('designs.store'), designPayload(['elements' => [$text, [...$text, 'id' => 'el_2', 'text' => '']]]))
+        ->assertRedirect();
+
+    $design = Design::query()->where('user_id', (string) $user->id)->firstOrFail();
+
+    expect($design->elements)->toHaveCount(1);
+
+    $design->update(['elements' => [[...$text, 'text' => null], $text]]);
+
+    $this->actingAs($user)
+        ->get(route('designerPage', ['design' => (string) $design->id]))
+        ->assertInertia(fn ($page) => $page->has('design.elements', 1)->where('design.elements.0.text', 'TAILOR'));
+});
+
+it('refuses a design with nothing but emptied text boxes', function () {
+    $user = User::factory()->create();
+    $text = designPayload()['elements'][0];
+
+    $this->actingAs($user)
+        ->post(route('designs.store'), designPayload(['elements' => [[...$text, 'text' => '  ']]]))
+        ->assertSessionHasErrors('elements');
+
+    expect(Design::query()->where('user_id', (string) $user->id)->exists())->toBeFalse();
+});
