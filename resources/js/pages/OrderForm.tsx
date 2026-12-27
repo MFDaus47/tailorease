@@ -406,7 +406,7 @@ function OrderItemCard({
                         >
                             <div className="flex w-16 items-center">
                                 <div
-                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'bg-muted0 border-ring text-white shadow-sm' : 'border-border bg-background text-muted-foreground'}`}
+                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-background text-muted-foreground'}`}
                                 >
                                     {size}
                                 </div>
