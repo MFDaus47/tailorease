@@ -29,6 +29,7 @@ export type DesignFileGroup = {
 };
 
 type DesignFiles = {
+    designId?: string | null;
     designPrint?: string | null;
     designFront?: string | null;
     designBack?: string | null;
@@ -73,7 +74,10 @@ export function designFileGroups(
 
     if (order.designVector) {
         groups.push({
-            title: 'Authoritative production file',
+            // A studio design is printed from its layout, which already has this file's art in it.
+            title: order.designId
+                ? 'Customer’s original file'
+                : 'Authoritative production file',
             files: [{ href: order.designVector, label: 'Uploaded vector' }],
         });
     }

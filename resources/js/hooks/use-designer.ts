@@ -15,6 +15,7 @@ import { fitIntoZone } from '../lib/placement-zones';
 import type { PlacementZone } from '../lib/placement-zones';
 import { elementOnPanel } from '../lib/production-doc';
 import type {
+    ArtOrigin,
     DesignElement,
     DesignerState,
     TextElement,
@@ -37,6 +38,10 @@ function generateId() {
 function activeFrame(panelRef?: RefObject<Panel | null>) {
     return panelRef?.current ? safeFrame(panelRef.current) : null;
 }
+
+type ElementChange =
+    | DesignElement[]
+    | ((current: DesignElement[]) => DesignElement[]);
 
 /** What a ready-made text style changes from the plain default. "scale" multiplies the default size. */
 export type TextStyle = {
@@ -133,8 +138,11 @@ export function useDesigner(
     }, [state.activeView]);
 
     // ── History ──────────────────────────────────────────────────────────────
-    const pushHistory = useCallback((elements: DesignElement[]) => {
+    /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
+    const pushHistory = useCallback((change: ElementChange) => {
         setState((prev) => {
+            const elements =
+                typeof change === 'function' ? change(prev.elements) : change;
             const newHistory = prev.history.slice(0, prev.historyIndex + 1);
             newHistory.push([...elements]);
 
@@ -421,7 +429,7 @@ export function useDesigner(
     );
 
     const addImage = useCallback(
-        (src: string, name: string) => {
+        (src: string, name: string, origin?: ArtOrigin) => {
             const img = new window.Image();
             img.onload = () => {
                 const frame = activeFrame(panelRef);
@@ -446,6 +454,7 @@ export function useDesigner(
                     name,
                     units: 'mm',
                     src,
+                    ...(origin ? { origin } : {}),
                     x: pos.x,
                     y: pos.y,
                     width: w,
@@ -457,16 +466,26 @@ export function useDesigner(
                     scaleX: 1,
                     scaleY: 1,
                 };
-                const next = [
-                    ...state.elements,
-                    { ...el, panel: viewRef.current },
-                ];
-                pushHistory(next);
+                const panel = viewRef.current;
+                pushHistory((current) => [...current, { ...el, panel }]);
                 setState((prev) => ({ ...prev, selectedId: el.id }));
             };
             img.src = src;
         },
-        [state.elements, pushHistory, panelRef],
+        [pushHistory, panelRef],
+    );
+
+    /** Lays an uploaded print file under whatever is already there, with a plain colour for the trim. */
+    const placeUploadedSheet = useCallback(
+        (sheet: DesignElement[], trimColor: string) => {
+            pushHistory((current) => [...sheet, ...current]);
+            setState((prev) => ({
+                ...prev,
+                shirtColor: trimColor,
+                partColors: {},
+            }));
+        },
+        [pushHistory],
     );
 
     const addLine = useCallback(() => {
@@ -799,8 +818,11 @@ export function useDesigner(
     // ── Update Elements ──────────────────────────────────────────────────────
     const updateElement = useCallback(
         (id: string, updates: Partial<DesignElement>) => {
+            // An edited picture is no longer the page it was drawn from, so that page must not be printed.
+            const edited =
+                'src' in updates ? { ...updates, origin: undefined } : updates;
             const next = state.elements.map((el) =>
-                el.id === id ? ({ ...el, ...updates } as DesignElement) : el,
+                el.id === id ? ({ ...el, ...edited } as DesignElement) : el,
             );
             pushHistory(next);
         },
@@ -1348,6 +1370,7 @@ export function useDesigner(
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         loadFullTemplate,
         updateElement,

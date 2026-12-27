@@ -406,7 +406,7 @@ function OrderItemCard({
                         >
                             <div className="flex w-16 items-center">
                                 <div
-                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'bg-muted0 border-ring text-white shadow-sm' : 'border-border bg-background text-muted-foreground'}`}
+                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 text-sm font-bold transition-all ${active ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-background text-muted-foreground'}`}
                                 >
                                     {size}
                                 </div>
@@ -658,9 +658,14 @@ export default function OrderForm({
     const [vectorFile, setVectorFile] = useState<File | null>(null);
     const [vectorRemoved, setVectorRemoved] = useState(false);
     const [designRemoved, setDesignRemoved] = useState(false);
-    const [rasterUrl, setRasterUrl] = useState<string | null>(
-        design ? null : (orderToEdit?.design_vector_raster_path ?? null),
+    // Every drawn page of an uploaded vector file. Sleeves are often on a later page than the body.
+    const [rasterUrls, setRasterUrls] = useState<string[]>(
+        !design && orderToEdit?.design_vector_raster_path
+            ? [orderToEdit.design_vector_raster_path]
+            : [],
     );
+    // The file those pages were drawn from. The designer keeps it, so the shop prints from it.
+    const [original, setOriginal] = useState<string | null>('order');
     const [shirtLayout, setShirtLayout] = useState<PrintLayout>(
         studioSheet ? 'sheet' : 'full',
     );
@@ -947,7 +952,8 @@ export default function OrderForm({
                         { type: 'image/png' },
                     );
                     setDesignFile(rasterFile);
-                    setRasterUrl(preview.url);
+                    setRasterUrls(preview.pageUrls);
+                    setOriginal(preview.original);
                     await showOnShirt(
                         objectUrl(preview.blob),
                         preview.pageUrls,
@@ -980,7 +986,7 @@ export default function OrderForm({
                     setDesignUrl(null);
                     setShirtLayout('full');
                     setMapSleeves(false);
-                    setRasterUrl(null);
+                    setRasterUrls([]);
                     const message = error instanceof Error ? error.message : '';
                     setFileError(
                         message ||
@@ -999,7 +1005,7 @@ export default function OrderForm({
         setDesignFile(f);
         setVectorFile(null);
         setVectorRemoved(true);
-        setRasterUrl(null);
+        setRasterUrls([]);
 
         if (f.type.startsWith('image/')) {
             const slow = window.setTimeout(() => {
@@ -1083,7 +1089,7 @@ export default function OrderForm({
         setDesignRemoved(true);
         setVectorFile(null);
         setVectorRemoved(true);
-        setRasterUrl(null);
+        setRasterUrls([]);
     };
 
     // The designer is another page. Keep the form, and any uploaded file, so Back or Save returns to it intact.
@@ -1310,7 +1316,9 @@ export default function OrderForm({
         designId: studio?.id,
         designName: firstProduct?.name ?? 'Order design',
         modelPath,
-        rasterUrl,
+        rasterUrls,
+        original,
+        trimColor,
         returnTo,
         onBeforeOpen: stashForDesigner,
     };
@@ -1761,9 +1769,11 @@ export default function OrderForm({
                                         Place text, logos and stickers on each
                                         piece of the garment and watch it on a
                                         3D shirt.
-                                        {fileName
-                                            ? ' Saving a design replaces the file above.'
-                                            : ''}
+                                        {rasterUrls.length > 0
+                                            ? ' Your file opens on the shirt, and the shop prints it in full quality with what you add.'
+                                            : fileName
+                                              ? ' Saving a design replaces the file above.'
+                                              : ''}
                                     </p>
                                     <OpenDesignerButton
                                         {...designerProps}

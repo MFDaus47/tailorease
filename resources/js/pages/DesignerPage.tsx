@@ -27,6 +27,11 @@ import type { StickerRecord } from '../hooks/use-designer';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
 import {
+    panelArtElements,
+    uploadedPages,
+    wholePage,
+} from '../lib/designer-upload';
+import {
     loadGarmentTemplate,
     modelForProduct,
     productTypeForModel,
@@ -36,6 +41,7 @@ import { pieceIdOf } from '../lib/panel-space';
 import { panelColor } from '../lib/part-colors';
 import type { PartColors } from '../lib/part-colors';
 import { zonesFor } from '../lib/placement-zones';
+import { splitSheet } from '../lib/print-sheet';
 import {
     designFromElements,
     elementOnPanel,
@@ -92,8 +98,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel)
             ? requestedModel
             : null;
-    const raster = searchParams.get('raster');
-    const rasterPlaced = useRef(false);
+    const uploadPlaced = useRef(false);
 
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState<{
@@ -129,6 +134,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         updateElement,
         updateElementLive,
@@ -194,23 +200,47 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         templateRef.current = template;
     }, [activePanel, template]);
 
-    // Artwork sent from the order form is centred on the piece, so it waits until the pattern has loaded.
+    // Artwork sent from the order form. A sheet of garment pieces is split the way the order form splits it,
+    // one picture per piece; anything else is a single picture, centred on the piece in view.
     useEffect(() => {
-        if (!raster || rasterPlaced.current || !activePanel) {
-            return;
-        }
+        const pages = uploadedPages(searchParams);
 
         if (
-            !raster.startsWith('/storage/') &&
-            !raster.startsWith('/designs/previews/') &&
-            !raster.startsWith('/templates/')
+            pages.length === 0 ||
+            uploadPlaced.current ||
+            !template ||
+            !activePanel
         ) {
             return;
         }
 
-        rasterPlaced.current = true;
-        addImage(raster, 'Uploaded artwork');
-    }, [addImage, raster, activePanel]);
+        uploadPlaced.current = true;
+        const trim =
+            searchParams.get('trim') === '#000000' ? '#000000' : '#ffffff';
+
+        void splitSheet(pages, template)
+            .catch(() => null)
+            .then((art) => {
+                // Without the file itself, the pictures are all there is, and the print check has to say so.
+                const kept = searchParams.has('original');
+
+                if (art && art.length > 0) {
+                    const pieces = kept
+                        ? art
+                        : art.map(({ panel, src }) => ({ panel, src }));
+                    placeUploadedSheet(
+                        panelArtElements(pieces, template),
+                        trim,
+                    );
+                } else {
+                    addImage(
+                        pages[0],
+                        'Uploaded artwork',
+                        kept ? wholePage(0) : undefined,
+                    );
+                }
+            });
+    }, [searchParams, template, activePanel, addImage, placeUploadedSheet]);
     const patternViews = template
         ? template.panels.map((item) => ({ id: item.id, label: item.label }))
         : PANEL_VIEWS;
@@ -612,6 +642,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 preview: previewUrl,
                 preview_layout: 'sheet',
                 print_svg: printSvg,
+                original: searchParams.get('original'),
                 order_id: searchParams.get('order'),
                 return: props.returnTo ?? '/order-form',
             },

@@ -3,6 +3,7 @@ import { useLoader } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
+import { bodyGirth } from '@/lib/body-girth';
 import { sleeveAspect } from '@/lib/print-sheet';
 
 /** Fallback garment used when a product has no model_path of its own. */
@@ -762,13 +763,24 @@ function sleeveCoords(side: SleeveSide, point: THREE.Vector3) {
     };
 }
 
+function worldPoints(mesh: THREE.Mesh): THREE.Vector3[] {
+    const position = mesh.geometry.getAttribute('position');
+
+    return Array.from({ length: position.count }, (_, index) =>
+        new THREE.Vector3()
+            .fromBufferAttribute(position as THREE.BufferAttribute, index)
+            .applyMatrix4(mesh.matrixWorld),
+    );
+}
+
 /**
  * Ignore the GLB unwrap. Front-facing triangles sample the left half of the sheet,
  * back-facing triangles sample the right half, using the garment's height and width.
  * With a sleeve rig, the arms are unwrapped around their own axis into the sleeve tiles.
  */
-function projectSheetUvs(
+export function projectSheetUvs(
     mesh: THREE.Mesh,
+    printable: THREE.Mesh[],
     bounds: WorldBounds,
     fit: PrintFit,
     mapSleeves = false,
@@ -820,10 +832,23 @@ function projectSheetUvs(
 
     const sleeveDepth = Math.max(sleeveMaxZ - sleeveMinZ, 1e-4);
     mesh.updateMatrixWorld(true);
-    const own = new THREE.Box3().setFromObject(mesh);
-    const ownWidth = Math.max(own.max.x - own.min.x, 1e-4);
-    const ownHeight = Math.max(own.max.y - own.min.y, 1e-4);
     const bodyPiece = mapSleeves && !pointIsSleeve(mesh.name);
+    // Every body piece reads the print through one shared frame. Measured on its own box, a small piece
+    // such as the V-neck insert squeezes the whole front print into itself.
+    const frame = bodyPiece
+        ? printableWorldBounds(
+              printable.filter((entry) => !pointIsSleeve(entry.name)),
+          )
+        : bounds;
+    const frameWidth = Math.max(frame.maxX - frame.minX, 1e-4);
+    const frameHeight = Math.max(frame.maxY - frame.minY, 1e-4);
+    const roundBody = bodyPiece
+        ? bodyGirth(
+              printable
+                  .filter((entry) => !pointIsSleeve(entry.name))
+                  .flatMap(worldPoints),
+          )
+        : null;
 
     /** Mirrors the left arm onto the right one, so a single rig reads both. */
     const armCoords = (point: THREE.Vector3) => {
@@ -904,14 +929,12 @@ function projectSheetUvs(
             positionList.push(local.x, local.y, local.z);
             normalList.push(normal.x, normal.y, normal.z);
             const across = THREE.MathUtils.clamp(
-                (world.x - (bodyPiece ? own.min.x : bounds.minX)) /
-                    (bodyPiece ? ownWidth : width),
+                (world.x - frame.minX) / frameWidth,
                 0,
                 1,
             );
             const up = THREE.MathUtils.clamp(
-                (world.y - (bodyPiece ? own.min.y : bounds.minY)) /
-                    (bodyPiece ? ownHeight : height),
+                (world.y - frame.minY) / frameHeight,
                 0,
                 1,
             );
@@ -936,8 +959,11 @@ function projectSheetUvs(
                     (1 - THREE.MathUtils.clamp(along, 0, 1)) * 0.5,
                 );
             } else if (mapSleeves) {
+                const roundAcross = roundBody
+                    ? roundBody(world.x, world.y)
+                    : across;
                 const fittedAcross = THREE.MathUtils.clamp(
-                    (across - 0.5) * fit.scaleX + 0.5 + fit.offsetX,
+                    (roundAcross - 0.5) * fit.scaleX + 0.5 + fit.offsetX,
                     0,
                     1,
                 );
@@ -1276,7 +1302,14 @@ export default function ShirtModel({
                     : null;
 
                 for (const mesh of printable) {
-                    projectSheetUvs(mesh, bounds, sheetFit, mapSleeves, rig);
+                    projectSheetUvs(
+                        mesh,
+                        printable,
+                        bounds,
+                        sheetFit,
+                        mapSleeves,
+                        rig,
+                    );
                 }
             }
         }

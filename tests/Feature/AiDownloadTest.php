@@ -46,7 +46,7 @@ it('puts the order number, product and sizes in the INFO layer', function () {
     {
         public function __construct(private ArrayObject $seen) {}
 
-        public function build(string $svg, array $info = []): string
+        public function build(string $svg, array $info = [], ?string $original = null): string
         {
             $this->seen->exchangeArray($info);
 
