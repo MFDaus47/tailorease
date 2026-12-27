@@ -866,7 +866,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             <Head title={`${designName} - Design studio`} />
 
             {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
-            <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-background text-foreground">
+            <div className="designer-root fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-background text-foreground">
                 <h1 className="sr-only">Design studio</h1>
 
                 <Topbar

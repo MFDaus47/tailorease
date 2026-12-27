@@ -109,6 +109,7 @@ function DecideTicket({
     onReject: (id: string) => void;
 }) {
     const [fee, setFee] = useState('');
+    const [feeError, setFeeError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const delivery = order.fulfilment === 'delivery';
 
@@ -117,7 +118,11 @@ function DecideTicket({
         router.post(
             `/incoming/${encodeURIComponent(order.id)}/accept`,
             delivery && fee.trim() ? { delivery_fee: fee.trim() } : {},
-            { preserveScroll: true, onFinish: () => setBusy(false) },
+            {
+                preserveScroll: true,
+                onError: (errors) => setFeeError(errors.delivery_fee ?? null),
+                onFinish: () => setBusy(false),
+            },
         );
     };
 
@@ -156,6 +161,14 @@ function DecideTicket({
                     >
                         Reject
                     </button>
+                    {feeError && (
+                        <p
+                            role="alert"
+                            className="basis-full text-xs text-destructive"
+                        >
+                            {feeError}
+                        </p>
+                    )}
                 </div>
             }
         />

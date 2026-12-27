@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { Mail, Search } from 'lucide-react';
+import { useState } from 'react';
 import { Pagination } from '@/components/orders/Pagination';
 import { Card } from '@/components/ui/card';
 import type { PageInfo } from '@/lib/list-filters';
@@ -24,8 +25,87 @@ type UsersProps = {
     filters: { search: string; role: string; verified: string };
 };
 
-const act = (path: string, data: Record<string, string> = {}) =>
-    router.post(path, data, { preserveScroll: true });
+function RolePill({ role }: { role: UserRow['role'] }) {
+    return (
+        <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${role === 'tailor' ? 'bg-primary/10 text-primary' : 'bg-secondary text-secondary-foreground'}`}
+        >
+            {role}
+        </span>
+    );
+}
+
+function AccountStatus({ user }: { user: UserRow }) {
+    if (user.disabled) {
+        return <span className="font-medium text-late">Disabled</span>;
+    }
+
+    return user.verified ? (
+        <span className="text-done">Verified</span>
+    ) : (
+        <span className="text-you">Not verified</span>
+    );
+}
+
+/** What the tailor can do to an account. Changing your own is refused by the server, so it is not offered. */
+function UserActions({
+    user,
+    busy,
+    act,
+}: {
+    user: UserRow;
+    busy: boolean;
+    act: (path: string, data?: Record<string, string>) => void;
+}) {
+    if (user.isSelf) {
+        return null;
+    }
+
+    const promote = user.role !== 'tailor';
+
+    return (
+        <div className="flex flex-wrap gap-2 md:justify-end">
+            {!user.verified && (
+                <button
+                    className="btn-secondary"
+                    disabled={busy}
+                    onClick={() => act(`/users/${user.id}/verification`)}
+                >
+                    <Mail size={14} aria-hidden /> Resend verification
+                </button>
+            )}
+            <button
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() =>
+                    confirm(
+                        promote
+                            ? `Make ${user.name} a tailor? They will see every order and payment.`
+                            : `Make ${user.name} a customer? They will lose access to the tailor pages.`,
+                    ) &&
+                    act(`/users/${user.id}/role`, {
+                        role: promote ? 'tailor' : 'customer',
+                    })
+                }
+            >
+                {promote ? 'Make tailor' : 'Make customer'}
+            </button>
+            <button
+                className={`btn-secondary ${user.disabled ? '' : 'text-late'}`}
+                disabled={busy}
+                onClick={() =>
+                    user.disabled
+                        ? act(`/users/${user.id}/enable`)
+                        : confirm(
+                              `Disable ${user.name}? They will be signed out and cannot sign in.`,
+                          ) && act(`/users/${user.id}/disable`)
+                }
+            >
+                {user.disabled ? 'Enable' : 'Disable'}
+            </button>
+        </div>
+    );
+}
 
 export default function Users() {
     const {
@@ -37,7 +117,14 @@ export default function Users() {
         '/users',
         serverFilters,
     );
-    const button = 'btn-secondary';
+    const [busy, setBusy] = useState(false);
+
+    const act = (path: string, data: Record<string, string> = {}) =>
+        router.post(path, data, {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        });
 
     return (
         <div className="space-y-5">
@@ -60,14 +147,14 @@ export default function Users() {
                         onChange={(e) => change({ search: e.target.value })}
                         aria-label="Search by name or email"
                         placeholder="Search name or email"
-                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm focus:border-ring focus:outline-none"
+                        className="min-h-11 w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm focus:border-ring focus:outline-none"
                     />
                 </div>
                 <select
                     aria-label="Role"
                     value={filters.role}
                     onChange={(e) => change({ role: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
+                    className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
                 >
                     <option value="">All roles</option>
                     <option value="customer">Customers</option>
@@ -77,7 +164,7 @@ export default function Users() {
                     aria-label="Verified or not"
                     value={filters.verified}
                     onChange={(e) => change({ verified: e.target.value })}
-                    className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
+                    className="min-h-11 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none"
                 >
                     <option value="">Verified or not</option>
                     <option value="yes">Verified</option>
@@ -86,7 +173,43 @@ export default function Users() {
             </div>
 
             <Card className="gap-0 overflow-hidden py-0 pt-[3px]">
-                <div className="overflow-x-auto">
+                {/* On a phone each account is a card, so its buttons are never off the side of the screen. */}
+                <ul className="divide-y divide-border md:hidden">
+                    {users.map((user) => (
+                        <li key={user.id} className="space-y-3 p-4">
+                            <div className={user.disabled ? 'opacity-60' : ''}>
+                                <p className="font-semibold break-words text-foreground">
+                                    {user.name}
+                                    {user.isSelf && (
+                                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                            (you)
+                                        </span>
+                                    )}
+                                </p>
+                                {user.organisation && (
+                                    <p className="text-xs text-muted-foreground">
+                                        {user.organisation}
+                                    </p>
+                                )}
+                                <p className="mt-1 text-sm break-all text-muted-foreground">
+                                    {user.email}
+                                </p>
+                                {user.phone && (
+                                    <p className="text-sm text-muted-foreground">
+                                        {user.phone}
+                                    </p>
+                                )}
+                                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                    <RolePill role={user.role} />
+                                    <AccountStatus user={user} />
+                                    <span>Joined {user.joined}</span>
+                                </p>
+                            </div>
+                            <UserActions user={user} busy={busy} act={act} />
+                        </li>
+                    ))}
+                </ul>
+                <div className="hidden overflow-x-auto md:block">
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-border">
@@ -135,95 +258,20 @@ export default function Users() {
                                         <p>{user.phone ?? '—'}</p>
                                     </td>
                                     <td className="px-5 py-3.5">
-                                        <span
-                                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${user.role === 'tailor' ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-slate-700'}`}
-                                        >
-                                            {user.role}
-                                        </span>
+                                        <RolePill role={user.role} />
                                     </td>
                                     <td className="px-5 py-3.5 text-xs">
-                                        {user.disabled ? (
-                                            <span className="font-medium text-red-600">
-                                                Disabled
-                                            </span>
-                                        ) : user.verified ? (
-                                            <span className="text-emerald-600">
-                                                Verified
-                                            </span>
-                                        ) : (
-                                            <span className="text-amber-600">
-                                                Not verified
-                                            </span>
-                                        )}
+                                        <AccountStatus user={user} />
                                     </td>
                                     <td className="px-5 py-3.5 text-xs whitespace-nowrap text-muted-foreground">
                                         {user.joined}
                                     </td>
                                     <td className="px-5 py-3.5">
-                                        {!user.isSelf && (
-                                            <div className="flex flex-wrap justify-end gap-2">
-                                                {!user.verified && (
-                                                    <button
-                                                        className={button}
-                                                        onClick={() =>
-                                                            act(
-                                                                `/users/${user.id}/verification`,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Mail
-                                                            size={11}
-                                                            className="mr-1 inline"
-                                                        />
-                                                        Resend verification
-                                                    </button>
-                                                )}
-                                                <button
-                                                    className={button}
-                                                    onClick={() =>
-                                                        confirm(
-                                                            user.role ===
-                                                                'tailor'
-                                                                ? `Make ${user.name} a customer? They will lose access to the tailor pages.`
-                                                                : `Make ${user.name} a tailor? They will see every order and payment.`,
-                                                        ) &&
-                                                        act(
-                                                            `/users/${user.id}/role`,
-                                                            {
-                                                                role:
-                                                                    user.role ===
-                                                                    'tailor'
-                                                                        ? 'customer'
-                                                                        : 'tailor',
-                                                            },
-                                                        )
-                                                    }
-                                                >
-                                                    {user.role === 'tailor'
-                                                        ? 'Make customer'
-                                                        : 'Make tailor'}
-                                                </button>
-                                                <button
-                                                    className={`${button} ${user.disabled ? '' : 'text-red-600'}`}
-                                                    onClick={() =>
-                                                        user.disabled
-                                                            ? act(
-                                                                  `/users/${user.id}/enable`,
-                                                              )
-                                                            : confirm(
-                                                                  `Disable ${user.name}? They will be signed out and cannot sign in.`,
-                                                              ) &&
-                                                              act(
-                                                                  `/users/${user.id}/disable`,
-                                                              )
-                                                    }
-                                                >
-                                                    {user.disabled
-                                                        ? 'Enable'
-                                                        : 'Disable'}
-                                                </button>
-                                            </div>
-                                        )}
+                                        <UserActions
+                                            user={user}
+                                            busy={busy}
+                                            act={act}
+                                        />
                                     </td>
                                 </tr>
                             ))}

@@ -9,6 +9,7 @@ import {
     Package,
 } from 'lucide-react';
 import { useState, useMemo } from 'react';
+import InputError from '@/components/input-error';
 import { Card } from '@/components/ui/card';
 import {
     Dialog,
@@ -48,13 +49,22 @@ type StickerRow = {
     active: boolean;
 };
 
-type SizeRow = { code: string; surcharge: number; chest: string };
+/** A number box: empty while nothing is typed, so it never starts with a 0 to type around. */
+type Amount = number | '';
+
+const amount = (typed: string): Amount =>
+    Number.isNaN(parseFloat(typed)) ? '' : parseFloat(typed);
+
+type SizeRow = { code: string; surcharge: Amount; chest: string };
+
+/** What the server said about a form, by field name. */
+type Errors = Record<string, string>;
 
 type ProductFormData = {
     name: string;
     category: string;
-    basePrice: number;
-    depositRate: number;
+    basePrice: Amount;
+    depositRate: Amount;
     description: string;
     available: boolean;
     image: string;
@@ -79,7 +89,7 @@ const DEFAULT_SIZES: SizeRow[] = [
 const emptyForm: ProductFormData = {
     name: '',
     category: 'Shirts',
-    basePrice: 0,
+    basePrice: '',
     depositRate: 50,
     description: '',
     available: true,
@@ -109,6 +119,7 @@ export default function ManageCatalog() {
     const [form, setForm] = useState<ProductFormData>(emptyForm);
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
+    const [formErrors, setFormErrors] = useState<Errors>({});
     const [stickerForm, setStickerForm] = useState({
         name: '',
         category: 'Badges',
@@ -116,6 +127,13 @@ export default function ManageCatalog() {
         svg: '',
         active: true,
     });
+    const [stickerErrors, setStickerErrors] = useState<Errors>({});
+    // One change at a time, so a double tap cannot switch a product on and straight off again.
+    const [busy, setBusy] = useState(false);
+    const once = {
+        onStart: () => setBusy(true),
+        onFinish: () => setBusy(false),
+    };
 
     const categories = useMemo(() => {
         const names = Array.from(new Set(products.map((p) => p.category)));
@@ -140,6 +158,7 @@ export default function ManageCatalog() {
         setEditProd(null);
         setImagePreview(null);
         setImageFile(null);
+        setFormErrors({});
     };
 
     const openAdd = () => {
@@ -148,14 +167,15 @@ export default function ManageCatalog() {
     };
 
     const openEdit = (prod: Products) => {
+        resetForm();
         setEditProd(prod);
         setForm({
             name: prod.name,
             category: prod.category,
             basePrice: prod.basePrice,
-            depositRate: (prod as any).depositRate
-                ? (prod as any).depositRate * 100
-                : 50,
+            // The rate is a fraction; 0.55 * 100 is 55.00000000000001, so it is rounded for the box.
+            depositRate:
+                Math.round((prod.depositRate ?? 0.5) * 100 * 100) / 100,
             description: prod.description,
             available: prod.available,
             image: prod.image,
@@ -189,7 +209,7 @@ export default function ManageCatalog() {
             name: form.name,
             category: form.category,
             base_price: form.basePrice,
-            deposit_rate: form.depositRate / 100,
+            deposit_rate: form.depositRate === '' ? '' : form.depositRate / 100,
             description: form.description,
             available: form.available,
             rating: form.rating || 0,
@@ -201,7 +221,13 @@ export default function ManageCatalog() {
             image: imageFile,
         };
 
-        const options = { forceFormData: true, onSuccess: handleCloseForm };
+        const options = {
+            ...once,
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: handleCloseForm,
+            onError: setFormErrors,
+        };
 
         if (editProd) {
             router.post(
@@ -214,6 +240,9 @@ export default function ManageCatalog() {
         }
     };
 
+    const change = (path: string) =>
+        router.post(path, {}, { ...once, preserveScroll: true });
+
     const handleArchive = (id: string) => {
         if (
             !confirm(
@@ -223,28 +252,25 @@ export default function ManageCatalog() {
             return;
         }
 
-        router.post(`/products/${id}/archive`, {}, { preserveScroll: true });
-    };
-
-    const handleRestore = (id: string) => {
-        router.post(`/products/${id}/restore`, {}, { preserveScroll: true });
-    };
-
-    const toggleAvailability = (prod: Products) => {
-        router.post(`/products/${prod.id}/availability`);
+        change(`/products/${id}/archive`);
     };
 
     const saveSticker = (event: React.FormEvent) => {
         event.preventDefault();
         router.post('/stickers', stickerForm, {
-            onSuccess: () =>
+            ...once,
+            preserveScroll: true,
+            onError: setStickerErrors,
+            onSuccess: () => {
+                setStickerErrors({});
                 setStickerForm({
                     name: '',
                     category: 'Badges',
                     tags: '',
                     svg: '',
                     active: true,
-                }),
+                });
+            },
         });
     };
 
@@ -265,7 +291,7 @@ export default function ManageCatalog() {
 
     return (
         <div className="space-y-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="page-title">Catalog</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
@@ -274,9 +300,9 @@ export default function ManageCatalog() {
                 </div>
                 <button
                     onClick={openAdd}
-                    className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-colors"
+                    className="flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors"
                 >
-                    <Plus size={16} /> Add Product
+                    <Plus size={16} /> Add product
                 </button>
             </div>
 
@@ -291,10 +317,10 @@ export default function ManageCatalog() {
                         onChange={(e) => setSearch(e.target.value)}
                         aria-label="Search products"
                         placeholder="Search products..."
-                        className="w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
+                        className="min-h-11 w-full rounded-lg border border-border bg-card py-2 pr-4 pl-9 text-sm transition-all focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none"
                     />
                 </div>
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
                     <input
                         type="checkbox"
                         checked={showArchived}
@@ -302,12 +328,13 @@ export default function ManageCatalog() {
                     />
                     Show archived
                 </label>
-                <div className="flex items-center gap-1.5 rounded-lg border border-border bg-card p-1">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-1">
                     {categories.map((cat) => (
                         <button
                             key={cat}
                             onClick={() => setCategoryFilter(cat)}
-                            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${categoryFilter === cat ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                            aria-pressed={categoryFilter === cat}
+                            className={`min-h-9 rounded-md px-3 text-xs font-medium whitespace-nowrap transition-all ${categoryFilter === cat ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
                         >
                             {cat}
                         </button>
@@ -319,13 +346,13 @@ export default function ManageCatalog() {
                 {filtered.map((prod) => (
                     <Card
                         key={prod.id}
-                        className={`overflow-hidden ${prod.archived ? 'opacity-60' : ''}`}
+                        className={`gap-0 overflow-hidden py-0 ${prod.archived ? 'opacity-60' : ''}`}
                     >
                         <div className="relative">
                             <img
                                 src={prod.image}
                                 alt={prod.name}
-                                className="h-36 w-full bg-slate-100 object-cover"
+                                className="h-36 w-full bg-muted object-cover"
                                 onError={(e) => {
                                     (e.target as HTMLImageElement).src =
                                         '/products-images/placeholder.jpg';
@@ -342,8 +369,8 @@ export default function ManageCatalog() {
                             </div>
                         </div>
                         <div className="p-4">
-                            <div className="mb-2 flex items-start justify-between">
-                                <div>
+                            <div className="mb-2 flex items-start justify-between gap-3">
+                                <div className="min-w-0">
                                     <p className="text-sm font-semibold text-foreground">
                                         {prod.name}
                                     </p>
@@ -351,7 +378,7 @@ export default function ManageCatalog() {
                                         {prod.category}
                                     </p>
                                 </div>
-                                <span className="text-sm font-bold text-foreground">
+                                <span className="shrink-0 text-sm font-bold text-foreground">
                                     {formatRM(prod.basePrice)}
                                 </span>
                             </div>
@@ -360,33 +387,45 @@ export default function ManageCatalog() {
                             </p>
                             <div className="flex items-center gap-2">
                                 <button
-                                    onClick={() => toggleAvailability(prod)}
-                                    className={`flex-1 rounded-lg border py-1.5 text-xs font-semibold transition-colors ${prod.available ? 'border-slate-200 text-slate-600 hover:bg-slate-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'}`}
+                                    onClick={() =>
+                                        change(
+                                            `/products/${prod.id}/availability`,
+                                        )
+                                    }
+                                    disabled={busy}
+                                    className={`min-h-11 flex-1 rounded-lg border border-border text-xs font-semibold transition-colors hover:bg-muted disabled:opacity-50 ${prod.available ? 'text-muted-foreground' : 'text-done'}`}
                                 >
                                     {prod.available ? 'Deactivate' : 'Activate'}
                                 </button>
                                 <button
-                                    aria-label="Edit product"
+                                    title="Edit"
+                                    aria-label={`Edit ${prod.name}`}
                                     onClick={() => openEdit(prod)}
-                                    className="rounded-lg border border-border p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    className="flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
                                     <Edit2 size={14} />
                                 </button>
                                 {prod.archived ? (
                                     <button
-                                        onClick={() => handleRestore(prod.id)}
+                                        onClick={() =>
+                                            change(
+                                                `/products/${prod.id}/restore`,
+                                            )
+                                        }
+                                        disabled={busy}
                                         title="Restore"
-                                        aria-label="Restore product"
-                                        className="rounded-lg border border-emerald-200 p-1.5 text-emerald-500 transition-colors hover:bg-emerald-50"
+                                        aria-label={`Restore ${prod.name}`}
+                                        className="flex size-11 items-center justify-center rounded-lg border border-border text-done transition-colors hover:bg-muted disabled:opacity-50"
                                     >
                                         <ArchiveRestore size={14} />
                                     </button>
                                 ) : (
                                     <button
                                         onClick={() => handleArchive(prod.id)}
+                                        disabled={busy}
                                         title="Archive"
-                                        aria-label="Archive product"
-                                        className="rounded-lg border border-red-200 p-1.5 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                                        aria-label={`Archive ${prod.name}`}
+                                        className="flex size-11 items-center justify-center rounded-lg border border-border text-late transition-colors hover:bg-muted disabled:opacity-50"
                                     >
                                         <Archive size={14} />
                                     </button>
@@ -429,12 +468,14 @@ export default function ManageCatalog() {
                                 label: 'Product Name',
                                 placeholder: 'e.g. Classic Dress Shirt',
                                 field: 'name' as const,
+                                error: 'name',
                                 type: 'text',
                             },
                             {
                                 label: 'Category',
                                 placeholder: 'e.g. Shirts',
                                 field: 'category' as const,
+                                error: 'category',
                                 type: 'select',
                                 options: Array.from(
                                     new Set([
@@ -452,12 +493,14 @@ export default function ManageCatalog() {
                                 label: 'Base Price (RM)',
                                 placeholder: '0.00',
                                 field: 'basePrice' as const,
+                                error: 'base_price',
                                 type: 'number',
                             },
                             {
                                 label: 'Deposit Rate (%)',
                                 placeholder: '50',
                                 field: 'depositRate' as const,
+                                error: 'deposit_rate',
                                 type: 'number',
                             },
                         ].map((f) => (
@@ -500,9 +543,7 @@ export default function ManageCatalog() {
                                             updateForm(
                                                 f.field,
                                                 f.type === 'number'
-                                                    ? parseFloat(
-                                                          e.target.value,
-                                                      ) || 0
+                                                    ? amount(e.target.value)
                                                     : e.target.value,
                                             )
                                         }
@@ -510,6 +551,10 @@ export default function ManageCatalog() {
                                         className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm transition-all focus:border-ring focus:outline-none"
                                     />
                                 )}
+                                <InputError
+                                    className="mt-1"
+                                    message={formErrors[f.error]}
+                                />
                             </div>
                         ))}
                         <div>
@@ -606,10 +651,9 @@ export default function ManageCatalog() {
                                             value={size.surcharge}
                                             onChange={(e) =>
                                                 updateSize(index, {
-                                                    surcharge:
-                                                        parseFloat(
-                                                            e.target.value,
-                                                        ) || 0,
+                                                    surcharge: amount(
+                                                        e.target.value,
+                                                    ),
                                                 })
                                             }
                                             className="w-20 rounded-lg border border-input bg-[var(--field)] px-2 py-1.5 text-sm focus:outline-none"
@@ -666,6 +710,22 @@ export default function ManageCatalog() {
                             >
                                 + Add a size
                             </button>
+                            {/* One line per problem: which row it is about is clear from the words. */}
+                            {[
+                                ...new Set(
+                                    Object.keys(formErrors)
+                                        .filter((key) =>
+                                            key.startsWith('sizes'),
+                                        )
+                                        .map((key) => formErrors[key]),
+                                ),
+                            ].map((message) => (
+                                <InputError
+                                    key={message}
+                                    className="mt-1"
+                                    message={message}
+                                />
+                            ))}
                         </div>
                         <div>
                             <label
@@ -689,10 +749,14 @@ export default function ManageCatalog() {
                                         );
                                     }
                                 }}
-                                className="mt-2 text-xs text-muted-foreground"
+                                className="file-field"
+                            />
+                            <InputError
+                                className="mt-1"
+                                message={formErrors.image}
                             />
                             {imagePreview && (
-                                <div className="mt-2 h-24 w-full overflow-hidden rounded-lg border border-border bg-slate-100">
+                                <div className="mt-2 h-24 w-full overflow-hidden rounded-lg border border-border bg-muted">
                                     <img
                                         src={imagePreview}
                                         alt="Preview"
@@ -727,15 +791,20 @@ export default function ManageCatalog() {
                             <button
                                 type="button"
                                 onClick={handleCloseForm}
-                                className="flex-1 rounded-lg border border-border py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
+                                className="min-h-11 flex-1 rounded-lg border border-border text-sm font-medium text-muted-foreground transition-colors hover:bg-muted"
                             >
                                 Cancel
                             </button>
                             <button
                                 type="submit"
-                                className="flex-1 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground transition-colors"
+                                disabled={busy}
+                                className="min-h-11 flex-1 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors disabled:opacity-50"
                             >
-                                {editProd ? 'Save Changes' : 'Add Product'}
+                                {busy
+                                    ? 'Saving…'
+                                    : editProd
+                                      ? 'Save changes'
+                                      : 'Add product'}
                             </button>
                         </div>
                     </form>
@@ -807,9 +876,17 @@ export default function ManageCatalog() {
                         className="min-h-24 rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm md:col-span-2"
                         required
                     />
+                    {Object.values(stickerErrors).map((message) => (
+                        <InputError
+                            key={message}
+                            className="md:col-span-2"
+                            message={message}
+                        />
+                    ))}
                     <button
                         type="submit"
-                        className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground md:col-span-2"
+                        disabled={busy}
+                        className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50 md:col-span-2"
                     >
                         Add sticker
                     </button>
@@ -823,7 +900,7 @@ export default function ManageCatalog() {
                             <img
                                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sticker.svg)}`}
                                 alt=""
-                                className="h-8 w-8"
+                                className="size-10 rounded-md bg-white p-1"
                             />
                             <div className="min-w-0 flex-1">
                                 <p className="text-sm font-medium text-foreground">
@@ -836,11 +913,11 @@ export default function ManageCatalog() {
                             </div>
                             <button
                                 onClick={() =>
-                                    router.post(
-                                        `/stickers/${sticker.id}/active`,
-                                    )
+                                    change(`/stickers/${sticker.id}/active`)
                                 }
-                                className="text-xs text-primary"
+                                disabled={busy}
+                                aria-label={`${sticker.active ? 'Hide' : 'Show'} ${sticker.name}`}
+                                className="min-h-11 px-3 text-xs font-semibold text-primary disabled:opacity-50"
                             >
                                 {sticker.active ? 'Hide' : 'Show'}
                             </button>
