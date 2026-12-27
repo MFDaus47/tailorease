@@ -60,7 +60,7 @@ function lowEnd(): boolean {
 const loaded = new Map<string, Promise<unknown>>();
 
 /**
- * A garment in 3D that loads after the page has painted, so the poster is what people see first.
+ * A garment in 3D that loads after the page has painted and once it is on screen, so the poster is what people see first.
  * It falls back to the poster when WebGL or the model fails, on weak devices, and under reduced motion
  * it shows one still frame. It stops drawing while off screen. Drag sideways to turn it.
  */
@@ -409,16 +409,31 @@ export function Garment3D({
             });
         };
 
-        if (eager) {
-            run();
-        } else if (typeof window.requestIdleCallback === 'function') {
-            idle = window.requestIdleCallback(run, { timeout: 1500 });
-        } else {
-            timer = window.setTimeout(run, 200);
-        }
+        // Where it is not shown (the side panel of the sign-in pages on a phone) nothing is fetched or drawn.
+        const seen = new IntersectionObserver(
+            ([entry]) => {
+                if (!entry.isIntersecting) {
+                    return;
+                }
+
+                seen.disconnect();
+
+                if (eager) {
+                    run();
+                } else if (typeof window.requestIdleCallback === 'function') {
+                    idle = window.requestIdleCallback(run, { timeout: 1500 });
+                } else {
+                    timer = window.setTimeout(run, 200);
+                }
+            },
+            { rootMargin: '200px' },
+        );
+
+        seen.observe(el);
 
         return () => {
             cancelled = true;
+            seen.disconnect();
 
             if (idle) {
                 window.cancelIdleCallback(idle);
@@ -446,6 +461,7 @@ export function Garment3D({
                 <img
                     src={poster}
                     alt=""
+                    loading={eager ? 'eager' : 'lazy'}
                     draggable={false}
                     className={cn(
                         'absolute inset-0 h-full w-full object-contain transition-opacity duration-700',

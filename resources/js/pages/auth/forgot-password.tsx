@@ -15,9 +15,9 @@ export default function ForgotPassword({ status }: { status?: string }) {
             <Head title="Forgot password" />
 
             {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    {status}
-                </div>
+                <p role="status" className="mb-6 text-sm font-medium text-done">
+                    {status} It can take a minute. Look in your spam folder too.
+                </p>
             )}
 
             <div className="space-y-6">
@@ -30,7 +30,8 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                     id="email"
                                     type="email"
                                     name="email"
-                                    autoComplete="off"
+                                    required
+                                    autoComplete="email"
                                     autoFocus
                                     placeholder="email@example.com"
                                 />
@@ -40,6 +41,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
                             <div className="my-6 flex items-center justify-start">
                                 <Button
+                                    type="submit"
                                     className="w-full"
                                     disabled={processing}
                                     data-test="email-password-reset-link-button"

@@ -52,6 +52,23 @@ class ErrorPage
     }
 
     /**
+     * A verification link lives for an hour, and only for the address it was made for. "You can't open this" would leave
+     * a new customer stuck after that, so they go back to the page that sends a new one.
+     */
+    public static function oldVerificationLink(HttpException $e, Request $request): ?RedirectResponse
+    {
+        if ($e->getStatusCode() !== 403 || ! $request->routeIs('verification.verify')) {
+            return null;
+        }
+
+        Inertia::flash('toast', $request->user()?->hasVerifiedEmail()
+            ? ['type' => 'success', 'message' => 'Your email address is already confirmed.']
+            : ['type' => 'error', 'message' => 'That link no longer works. Press "Send it again" for a new one.']);
+
+        return redirect()->route('verification.notice');
+    }
+
+    /**
      * The error page for this response, or null to leave it alone: a request that wants JSON,
      * a status with no page here, or a server error while debugging, which keeps the debug page.
      */

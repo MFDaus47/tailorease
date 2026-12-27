@@ -64,7 +64,8 @@ class AppServiceProvider extends ServiceProvider
         // Counted on its own: someone who just paid must not be turned away because they needed a few tries.
         RateLimiter::for('payment-returns', fn (Request $request) => Limit::perMinute(30)->by($who($request)));
         // Fortify has no limiter of its own on sign-up. Every Fortify route runs this one, so it only counts registrations.
-        RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(5)->by((string) $request->ip()) : Limit::none());
+        // A whole campus can share one address, so this leaves room for many people signing up at the same time.
+        RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(30)->by((string) $request->ip()) : Limit::none());
     }
 
     /**
