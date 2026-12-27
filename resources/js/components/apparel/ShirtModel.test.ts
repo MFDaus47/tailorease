@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     DEFAULT_PRINT_FIT,
+    intoTile,
     printableWorldBounds,
     projectSheetUvs,
 } from '@/components/apparel/ShirtModel';
@@ -35,6 +36,16 @@ function uvBox(mesh: THREE.Mesh) {
         top: Math.max(...v),
     };
 }
+
+describe('sleeve print past the edge of the piece', () => {
+    it('stretches the edge of plain art and mirrors a pattern', () => {
+        expect(intoTile(1.1, false)).toBe(1);
+        expect(intoTile(1.1, true)).toBeCloseTo(0.9);
+        expect(intoTile(-0.1, false)).toBe(0);
+        expect(intoTile(-0.1, true)).toBeCloseTo(0.1);
+        expect(intoTile(0.4, true)).toBe(0.4);
+    });
+});
 
 describe('projectSheetUvs', () => {
     it('gives a small body piece only its own part of the front print, not a shrunken copy of all of it', () => {

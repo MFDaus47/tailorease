@@ -6,6 +6,8 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { recipeFor } from '../../lib/backgrounds/recipe';
+import { blend, fadeAt } from '../../lib/backgrounds/render';
 import { loadImage } from '../../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../../lib/designer-fonts';
 import { coversPanel } from '../../lib/designer-upload';
@@ -16,6 +18,7 @@ import { panelColor } from '../../lib/part-colors';
 import type { PartColors } from '../../lib/part-colors';
 import { elementOnPanel } from '../../lib/production-doc';
 import type {
+    BackgroundElement,
     DesignElement,
     ImageElement,
     ShapeElement,
@@ -148,8 +151,14 @@ export async function inspect(
         }
     }
 
+    const background = elements.find(
+        (element): element is BackgroundElement =>
+            element.type === 'background' && element.visible,
+    );
+
     for (const source of elements) {
-        if (!source.visible) {
+        // A background covers whole pieces on purpose, so none of these checks are about it.
+        if (!source.visible || source.type === 'background') {
             continue;
         }
 
@@ -229,6 +238,29 @@ export async function inspect(
                     title: `${name} is hard to read`,
                     detail: 'Its colour is almost the same as the shirt colour.',
                 });
+            } else if (
+                background &&
+                elementOnPanel(background, panel.id) &&
+                !(text.stroke && (text.strokeWidth ?? 0) > 0)
+            ) {
+                const height =
+                    (measured.y + measured.height / 2) / panel.heightMm;
+                const worn = recipeFor(background, panel.id);
+                const behind = blend(
+                    panelColor(panel.id, shirtColor, partColors),
+                    worn.colors[0],
+                    worn.strength * fadeAt(worn, height),
+                );
+                const over = contrast(text.fill, behind);
+
+                if (over !== null && over < 1.6) {
+                    findings.push({
+                        ...base,
+                        level: 'warn',
+                        title: `${name} gets lost in the background`,
+                        detail: 'Its colour is almost the same as the pattern behind it. Change one of them, or give the text an outline.',
+                    });
+                }
             }
 
             if (

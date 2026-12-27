@@ -17,6 +17,7 @@ interface Props {
     collarUrl?: string | null;
     sleeveTint?: { left: string; right: string } | null;
     mapSleeves?: boolean;
+    repeatSleeves?: boolean;
     regionPreview?: boolean;
 }
 
@@ -30,6 +31,7 @@ export default function ShirtViewer({
     collarUrl = null,
     sleeveTint = null,
     mapSleeves = false,
+    repeatSleeves = false,
     regionPreview = false,
 }: Props) {
     const [rotation] = useState(0);
@@ -71,6 +73,7 @@ export default function ShirtViewer({
                             collarUrl={collarUrl}
                             sleeveTint={sleeveTint}
                             mapSleeves={mapSleeves}
+                            repeatSleeves={repeatSleeves}
                             regionPreview={regionPreview}
                         />
 

@@ -22,6 +22,16 @@ export function pivotOf(
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** Layers from the bottom up. A background is always under the artwork, wherever it sits in the list. */
+export function paintOrder(elements: DesignElement[]): DesignElement[] {
+    const isUnder = (element: DesignElement) => element.type === 'background';
+
+    return [
+        ...elements.filter(isUnder),
+        ...elements.filter((element) => !isUnder(element)),
+    ];
+}
+
 /** The outline of a shape inside its box, as flat x,y pairs. Null for a rectangle or ellipse. */
 export function shapePolygon(
     type: ShapeType,

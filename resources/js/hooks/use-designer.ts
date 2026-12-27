@@ -1,5 +1,7 @@
 import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
+import { backgroundElement } from '../lib/backgrounds/recipe';
+import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
 import { panelById } from '../lib/garment-template';
 import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
 import {
@@ -138,8 +140,12 @@ export function useDesigner(
     }, [state.activeView]);
 
     // ── History ──────────────────────────────────────────────────────────────
+    /** The background control that made the newest history step, while its drag may still be going on. */
+    const lastEdit = useRef({ control: '', at: 0 });
+
     /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
     const pushHistory = useCallback((change: ElementChange) => {
+        lastEdit.current.control = '';
         setState((prev) => {
             const elements =
                 typeof change === 'function' ? change(prev.elements) : change;
@@ -156,6 +162,7 @@ export function useDesigner(
     }, []);
 
     const undo = useCallback(() => {
+        lastEdit.current.control = '';
         setState((prev) => {
             if (prev.historyIndex <= 0) {
                 return prev;
@@ -180,6 +187,7 @@ export function useDesigner(
     }, []);
 
     const redo = useCallback(() => {
+        lastEdit.current.control = '';
         setState((prev) => {
             if (prev.historyIndex >= prev.history.length - 1) {
                 return prev;
@@ -202,6 +210,53 @@ export function useDesigner(
             };
         });
     }, []);
+
+    /**
+     * Change the background, add it if there is none, or remove it with null. Dragging a slider sends many
+     * small changes; naming the `control` keeps them as one step, so a single undo takes the drag back.
+     */
+    const setBackground = useCallback(
+        (change: Partial<BackgroundRecipe> | null, control = '') => {
+            const now = Date.now();
+            const sameDrag =
+                control !== '' &&
+                lastEdit.current.control === control &&
+                now - lastEdit.current.at < 1200;
+            const newId = generateId();
+            lastEdit.current = { control, at: now };
+
+            setState((prev) => {
+                const current = prev.elements.find(
+                    (element) => element.type === 'background',
+                );
+                const others = prev.elements.filter(
+                    (element) => element.type !== 'background',
+                );
+                const elements = change
+                    ? [
+                          backgroundElement(current?.id ?? newId, {
+                              ...current,
+                              ...change,
+                          }),
+                          ...others,
+                      ]
+                    : others;
+                const kept = prev.history.slice(
+                    0,
+                    prev.historyIndex + (sameDrag ? 0 : 1),
+                );
+                kept.push(elements);
+
+                return {
+                    ...prev,
+                    elements,
+                    history: kept.slice(-50),
+                    historyIndex: Math.min(kept.length - 1, 49),
+                };
+            });
+        },
+        [],
+    );
 
     // ── Add Elements ─────────────────────────────────────────────────────────
     const addText = useCallback(
@@ -1130,8 +1185,10 @@ export function useDesigner(
     /** Select the top layer on the current piece. */
     const selectAll = useCallback(() => {
         setState((prev) => {
-            const onPiece = prev.elements.filter((element) =>
-                elementOnPanel(element, prev.activeView),
+            const onPiece = prev.elements.filter(
+                (element) =>
+                    element.type !== 'background' &&
+                    elementOnPanel(element, prev.activeView),
             );
 
             return onPiece.length > 0
@@ -1145,7 +1202,9 @@ export function useDesigner(
         setState((prev) => {
             const onPiece = prev.elements.filter(
                 (element) =>
-                    element.visible && elementOnPanel(element, prev.activeView),
+                    element.type !== 'background' &&
+                    element.visible &&
+                    elementOnPanel(element, prev.activeView),
             );
 
             if (onPiece.length === 0) {
@@ -1365,6 +1424,7 @@ export function useDesigner(
         state,
         stageRef,
         selectedElement,
+        setBackground,
         addText,
         addTeamKit,
         addShape,

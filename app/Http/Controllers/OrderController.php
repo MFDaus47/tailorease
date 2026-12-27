@@ -104,12 +104,15 @@ class OrderController extends Controller
         $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
         $designs = $ids === []
             ? []
-            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout'])->keyBy(fn (Design $design) => (string) $design->id)->all();
+            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout', 'elements.type', 'elements.panels'])->keyBy(fn (Design $design) => (string) $design->id)->all();
 
         return array_map(fn (array $order) => [
             ...$order,
             'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
             'designSheet' => $design?->preview_layout === 'sheet',
+            'designPatternedSleeves' => collect($design->elements ?? [])->contains(
+                fn ($element) => is_array($element) && ($element['type'] ?? null) === 'background' && in_array('sleeve_left', (array) ($element['panels'] ?? []), true),
+            ),
         ], $orders);
     }
 

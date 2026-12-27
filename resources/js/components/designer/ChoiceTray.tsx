@@ -1,14 +1,21 @@
 import { ImagePlus, Shapes, Shuffle, Smile, Type } from 'lucide-react';
 import { useRef, useState } from 'react';
+import type { BackgroundRecipe } from '../../lib/backgrounds/recipe';
 import type { GarmentTemplate, PanelId } from '../../lib/garment-template';
 import type { PartColors, PartKey } from '../../lib/part-colors';
 import { CLOTH_COLOURS } from '../../lib/studio-parts';
 import type { StudioPart } from '../../lib/studio-parts';
 import { buildLook, STUDIO_TEMPLATES } from '../../lib/studio-templates';
 import type { Look } from '../../lib/studio-templates';
-import type { DesignElement, ShapeType } from '../../types/designer';
+import type {
+    BackgroundElement,
+    DesignElement,
+    ShapeType,
+} from '../../types/designer';
 import AssetLibrary from './AssetLibrary';
 import type { LibrarySticker } from './AssetLibrary';
+import BackgroundChoices from './BackgroundChoices';
+import { PatternArt } from './PatternArt';
 
 interface ChoiceTrayProps {
     part: StudioPart;
@@ -17,6 +24,13 @@ interface ChoiceTrayProps {
     partColors: PartColors;
     onPartColor: (part: PartKey, color: string) => void;
     onApplyLook: (look: Look) => void;
+    background: BackgroundElement | null;
+    /** An uploaded design lies over the whole shirt, so a background would not be seen. */
+    backgroundHidden: boolean;
+    onBackground: (
+        change: Partial<BackgroundRecipe> | null,
+        control?: string,
+    ) => void;
     /** Layers on the piece being edited, and which one is open. */
     layers: DesignElement[];
     selectedId: string | null;
@@ -58,6 +72,10 @@ function LookThumb({ look }: { look: Look }) {
     const sleeves = look.partColors.sleeves ?? look.shirtColor;
     const collar = look.partColors.collar ?? look.shirtColor;
     const stroke = 'rgba(0,0,0,0.25)';
+    const background = look.elements.find(
+        (element): element is BackgroundElement =>
+            element.type === 'background',
+    );
 
     return (
         <svg viewBox="0 0 100 90" className="h-16 w-full" aria-hidden="true">
@@ -66,6 +84,17 @@ function LookThumb({ look }: { look: Look }) {
                 fill={look.shirtColor}
                 stroke={stroke}
             />
+            {background && (
+                <PatternArt
+                    recipe={background}
+                    cloth={look.shirtColor}
+                    x={28}
+                    y={8}
+                    width={44}
+                    height={74}
+                    clip="M30 8 L28 22 L28 82 L72 82 L72 22 L70 8 L62 8 Q50 22 38 8 Z"
+                />
+            )}
             <path
                 d="M30 8 L8 22 L16 40 L28 34 L30 22 Z"
                 fill={sleeves}
@@ -95,6 +124,17 @@ export default function ChoiceTray(props: ChoiceTrayProps) {
         >
             {part.kind === 'colour' && <ColourChoices {...props} part={part} />}
             {part.kind === 'style' && <StyleChoices {...props} />}
+            {part.kind === 'background' && (
+                <BackgroundChoices
+                    template={props.template}
+                    shirtColor={props.shirtColor}
+                    background={props.background}
+                    hidden={props.backgroundHidden}
+                    onBackground={props.onBackground}
+                    sleeveColor={props.partColors.sleeves ?? props.shirtColor}
+                    onPartColor={props.onPartColor}
+                />
+            )}
             {part.kind === 'art' && <ArtChoices {...props} />}
             {part.kind === 'kit' && <KitChoices {...props} />}
         </section>

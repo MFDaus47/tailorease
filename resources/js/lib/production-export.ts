@@ -1,7 +1,13 @@
 import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
 import type { PixelRect } from '@/components/apparel/ShirtModel';
+import { backgroundMarkup } from '@/lib/backgrounds/render';
 import { fontStack } from '@/lib/designer-fonts';
-import { layoutText, pivotOf, shapePolygon } from '@/lib/element-render';
+import {
+    layoutText,
+    paintOrder,
+    pivotOf,
+    shapePolygon,
+} from '@/lib/element-render';
 import type { Box } from '@/lib/element-render';
 import { panelById, panelFit } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel, PanelRect } from '@/lib/garment-template';
@@ -365,8 +371,12 @@ function panelMarkup(
     elements: DesignElement[],
     shirtColor: string,
 ): string {
-    const shapes = elements
-        .map((element) => elementMarkup(legacyToMm(element, panel)))
+    const shapes = paintOrder(elements)
+        .map((element) =>
+            element.type === 'background'
+                ? backgroundMarkup(element, panel, shirtColor, panel.id)
+                : elementMarkup(legacyToMm(element, panel)),
+        )
         .join('');
 
     // The cloth colour runs out into the bleed too, so a piece whose edge touches the sheet still has it.
