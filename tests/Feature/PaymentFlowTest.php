@@ -363,7 +363,7 @@ test('a tailor can record cash at the shop and it counts at once', function () {
         ->and($payment->verified_by)->toBe((string) $tailor->id)
         ->and($order->fresh()->status)->toBe('deposit_paid');
 
-    $this->actingAs($tailor)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertRedirect()->assertSessionHas('error');
+    $this->actingAs($tailor)->post(route('payments.record', $order), ['kind' => 'deposit'])->assertRedirect()->assertInertiaFlash('toast.type', 'error');
     expect(Payment::query()->count())->toBe(1);
 });
 
@@ -393,4 +393,57 @@ test('payments are indexed by order and status', function () {
         ->all();
 
     expect($keys)->toContain(['order_id', 'status'])->toContain(['status', 'created_at']);
+});
+
+test('an order says when a payment is on its way, so nobody is asked to pay twice', function () {
+    $customer = User::factory()->create();
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+    $says = function (?string $pending) use ($customer, $order): void {
+        $this->actingAs($customer)->get(route('order-tracking', $order))->assertInertia(fn ($page) => $page->where('order.paymentPending', $pending));
+        $this->actingAs($customer)->get(route('my-orders'))->assertInertia(fn ($page) => $page->where('orders.0.paymentPending', $pending));
+        $this->actingAs($customer)->get(route('dashboard'))->assertInertia(fn ($page) => $page->where('orders.0.paymentPending', $pending));
+    };
+
+    $says(null);
+
+    submitDeposit($this, $customer, $order);
+    $says('shop');
+
+    $this->actingAs($tailor)->post(route('payments.verify', Payment::query()->firstOrFail()))->assertRedirect();
+    $says(null);
+});
+
+test('an online payment that was started and not finished is not the shop\'s to confirm', function () {
+    $order = Order::factory()->accepted()->create();
+    Payment::factory()->pending()->create(['order_id' => (string) $order->id, 'method' => 'chip']);
+
+    $this->actingAs(User::factory()->tailor()->create())->get(route('order-tracking', $order))
+        ->assertInertia(fn ($page) => $page->where('order.paymentPending', 'online'));
+});
+
+test('checkout asks for nothing once the balance is paid', function (string $method) {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->ready()->create();
+    Payment::factory()->create(['order_id' => (string) $order->id, 'amount_sen' => $order->deposit_sen]);
+    Payment::factory()->balance()->create(['order_id' => (string) $order->id, 'method' => $method, 'amount_sen' => $order->total_sen - $order->deposit_sen]);
+
+    $this->actingAs($customer)->get(route('orders.checkout', $order))
+        ->assertInertia(fn ($page) => $page->where('kind', null)->where('pending', null)->where('amount', 0));
+})->with(['bank_transfer', 'chip']);
+
+test('payment details that are not filled in are left out, not shown as empty boxes', function () {
+    config(['payment.instructions' => ['bank_name' => '', 'account_name' => null, 'account_number' => '', 'duitnow_id' => '0123456789']]);
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+
+    $this->actingAs($customer)->get(route('orders.checkout', $order))
+        ->assertInertia(fn ($page) => $page->where('instructions.bank_name', null)->where('instructions.duitnow_id', '0123456789'));
+});
+
+test('the thank-you page needs a payment to thank for', function () {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+
+    $this->actingAs($customer)->get(route('orders.payment-success', $order))->assertRedirect(route('order-tracking', $order));
 });

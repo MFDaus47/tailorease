@@ -76,7 +76,7 @@ test('dates are Malaysian dates', function () {
     Carbon::setTestNow('2026-12-31 16:30:00 UTC');
     $order = documentOrder();
 
-    expect(Documents::forOrder($order)['date'])->toBe('01 Jan 2027');
+    expect(Documents::forOrder($order)['date'])->toBe('1 Jan 2027');
     Carbon::setTestNow();
 });
 
@@ -134,4 +134,12 @@ test('the order page links to the document the customer can have', function () {
 
     $this->actingAs($order->customer)->get(route('order-tracking', $order))
         ->assertInertia(fn ($page) => $page->where('viewer.documentTitle', 'Invoice'));
+});
+
+test('shop details that are not filled in are left off the paper', function () {
+    config(['tailorease.shop' => ['name' => 'Kedai Ali', 'ssm' => null, 'address' => null, 'phone' => '0312345678', 'email' => null]]);
+
+    $html = view('pdf.order', Documents::forOrder(documentOrder()))->render();
+
+    expect($html)->toContain('Kedai Ali')->toContain('<div>0312345678</div>')->not->toContain('SSM');
 });
