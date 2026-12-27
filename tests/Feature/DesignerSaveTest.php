@@ -149,6 +149,32 @@ it('stores the print layout without indenting, so centred lettering stays centre
         ->and($stored)->toContain('xlink:href="'.TINY_PNG.'"');
 });
 
+it('keeps a background as its recipe and stores its fades in the print layout', function () {
+    $user = User::factory()->create();
+    $background = [
+        'id' => 'el_bg', 'type' => 'background', 'name' => 'Background', 'units' => 'mm',
+        'x' => 0, 'y' => 0, 'width' => 0, 'height' => 0, 'rotation' => 0, 'opacity' => 1,
+        'locked' => true, 'visible' => true, 'scaleX' => 1, 'scaleY' => 1,
+        'pattern' => 'flames', 'colors' => ['#24409a', '#1f7fd0'], 'colorMode' => 'mix', 'scale' => 1.25, 'angle' => -15,
+        'strength' => 1, 'fade' => 'up', 'reach' => 0.8, 'worn' => 0.4, 'sides' => 'slashed', 'sideColor' => '#c0392b', 'trimColor' => '#ffffff',
+        'seed' => 7, 'panels' => ['front', 'back'],
+    ];
+    $layout = '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm"><g id="front-print"><g>'
+        .'<defs><linearGradient id="front-fade-0" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="20"><stop offset="0.000" stop-color="#0b1f4d"/><stop offset="1.000" stop-color="#24409a"/></linearGradient></defs>'
+        .'<path d="M1 1L9 1 9 9Z" fill="url(#front-fade-0)"/></g></g></svg>';
+
+    $this->actingAs($user)
+        ->post(route('designs.store'), designPayload(['elements' => [$background], 'print_svg' => $layout]))
+        ->assertRedirect();
+
+    $design = Design::query()->where('user_id', (string) $user->id)->firstOrFail();
+
+    expect($design->elements[0])->toEqual($background)
+        ->and(Storage::disk('local')->get($design->print_path))
+        ->toContain('<linearGradient id="front-fade-0" gradientUnits="userSpaceOnUse"')
+        ->toContain('fill="url(#front-fade-0)"');
+});
+
 it('never keeps the old print layout when a save does not bring a new one', function () {
     $user = User::factory()->create();
     $this->actingAs($user)->post(route('designs.store'), designPayload())->assertRedirect();
@@ -238,5 +264,22 @@ it('gives the order page the shirt colour and picture kind of its design, for th
 
     $this->actingAs($customer)
         ->get(route('order-tracking', $order))
-        ->assertInertia(fn ($page) => $page->where('order.designColor', '#27ae60')->where('order.designSheet', true));
+        ->assertInertia(fn ($page) => $page->where('order.designColor', '#27ae60')->where('order.designSheet', true)->where('order.designPatternedSleeves', false));
 });
+
+it('tells the order page when a pattern runs over the sleeves, so the 3D arms are covered all round', function (array $panels, bool $expected) {
+    $customer = User::factory()->create();
+    $design = Design::factory()->create([
+        'user_id' => (string) $customer->id,
+        'preview_layout' => 'sheet',
+        'elements' => [['id' => 'el_bg', 'type' => 'background', 'panels' => $panels]],
+    ]);
+    $order = Order::factory()->forCustomer($customer)->create(['design_id' => (string) $design->id, 'has_design' => true]);
+
+    $this->actingAs($customer)
+        ->get(route('order-tracking', $order))
+        ->assertInertia(fn ($page) => $page->where('order.designPatternedSleeves', $expected));
+})->with([
+    'sleeves on' => [['front', 'sleeve_left', 'sleeve_right'], true],
+    'body only' => [['front', 'back'], false],
+]);

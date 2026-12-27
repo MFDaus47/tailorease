@@ -110,6 +110,7 @@ type Order = {
     designPreview?: string | null;
     designColor?: string | null;
     designSheet?: boolean;
+    designPatternedSleeves?: boolean;
     designPrint?: string | null;
     designFront?: string | null;
     designBack?: string | null;
@@ -1077,6 +1078,8 @@ export default function OrderTracking() {
                                 mockup={{
                                     color: order.designColor ?? '#ffffff',
                                     sheet: order.designSheet ?? false,
+                                    patternedSleeves:
+                                        order.designPatternedSleeves ?? false,
                                     modelPath: order.modelPath,
                                 }}
                                 label={`${reference} design`}

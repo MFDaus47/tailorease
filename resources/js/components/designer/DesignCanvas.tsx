@@ -21,6 +21,7 @@ import {
 } from 'react-konva';
 import useImage from 'use-image';
 import { useAppearance } from '../../hooks/use-appearance';
+import { paintBackground } from '../../lib/backgrounds/render';
 import { ensureFonts, fontStack, textFamilies } from '../../lib/designer-fonts';
 import { layoutText, shapePolygon } from '../../lib/element-render';
 import type { Panel } from '../../lib/garment-template';
@@ -29,6 +30,7 @@ import { zonesFor } from '../../lib/placement-zones';
 import { elementOnPanel } from '../../lib/production-doc';
 import { konvaFontStyle } from '../../lib/text-metrics';
 import type {
+    BackgroundElement,
     DesignElement,
     ImageElement,
     LineElement,
@@ -334,9 +336,20 @@ export default function DesignCanvas({
     const shown = useMemo(
         () =>
             elements
-                .filter((el) => elementOnPanel(el, activeView))
+                .filter(
+                    (el) =>
+                        el.type !== 'background' &&
+                        elementOnPanel(el, activeView),
+                )
                 .map((el) => legacyToMm(el, panel)),
         [elements, activeView, panel],
+    );
+    // The background is part of the cloth here: it is drawn under the guides and cannot be picked up.
+    const background = elements.find(
+        (el): el is BackgroundElement =>
+            el.type === 'background' &&
+            el.visible &&
+            elementOnPanel(el, activeView),
     );
     const selected = shown.find((el) => el.id === selectedId) ?? null;
     const families = useMemo(() => textFamilies(shown).join('|'), [shown]);
@@ -1055,6 +1068,34 @@ export default function DesignCanvas({
                                         shadowOpacity={0.35}
                                         shadowForStrokeEnabled={false}
                                     />
+                                    {background && (
+                                        <Shape
+                                            listening={false}
+                                            sceneFunc={(context) => {
+                                                const native = (
+                                                    context as unknown as {
+                                                        _context: CanvasRenderingContext2D;
+                                                    }
+                                                )._context;
+                                                native.save();
+                                                native.beginPath();
+                                                native.rect(
+                                                    0,
+                                                    0,
+                                                    panel.widthMm,
+                                                    panel.heightMm,
+                                                );
+                                                native.clip();
+                                                paintBackground(
+                                                    native,
+                                                    background,
+                                                    panel,
+                                                    shirtColor,
+                                                );
+                                                native.restore();
+                                            }}
+                                        />
+                                    )}
                                     <Rect
                                         x={panel.safeMm}
                                         y={panel.safeMm}

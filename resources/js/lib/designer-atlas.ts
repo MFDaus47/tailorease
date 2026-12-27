@@ -1,5 +1,11 @@
+import { paintBackground } from '@/lib/backgrounds/render';
 import { ensureFonts, textFamilies } from '@/lib/designer-fonts';
-import { layoutText, pivotOf, shapePolygon } from '@/lib/element-render';
+import {
+    layoutText,
+    paintOrder,
+    pivotOf,
+    shapePolygon,
+} from '@/lib/element-render';
 import type { Box } from '@/lib/element-render';
 import { panelById } from '@/lib/garment-template';
 import type { PanelId } from '@/lib/garment-template';
@@ -7,7 +13,10 @@ import type { GarmentTemplate, Panel } from '@/lib/garment-template';
 import { legacyToMm } from '@/lib/panel-space';
 import { panelColor } from '@/lib/part-colors';
 import type { PartColors } from '@/lib/part-colors';
-import { rememberSleeveAspect } from '@/lib/print-sheet';
+import {
+    rememberPatternedSleeves,
+    rememberSleeveAspect,
+} from '@/lib/print-sheet';
 import { elementOnPanel } from '@/lib/production-doc';
 import { canvasFontFor } from '@/lib/text-metrics';
 import type {
@@ -90,6 +99,17 @@ export async function composeDesignerPreview(
         );
     }
 
+    if (
+        elements.some(
+            (element) =>
+                element.type === 'background' &&
+                element.visible &&
+                elementOnPanel(element, 'sleeve_left'),
+        )
+    ) {
+        rememberPatternedSleeves(url);
+    }
+
     const panels: Partial<Record<PanelId, string>> = {};
 
     for (const [id, canvas] of painted) {
@@ -139,8 +159,17 @@ function paintPanel(
     context.imageSmoothingQuality = 'high';
     const scale = canvas.width / panel.widthMm;
 
-    for (const element of elements) {
-        if (element.visible && elementOnPanel(element, panel.id)) {
+    for (const element of paintOrder(elements)) {
+        if (!element.visible || !elementOnPanel(element, panel.id)) {
+            continue;
+        }
+
+        if (element.type === 'background') {
+            context.save();
+            context.scale(scale, scale);
+            paintBackground(context, element, panel, shirtColor);
+            context.restore();
+        } else {
             drawElement(context, legacyToMm(element, panel), scale, images);
         }
     }

@@ -38,6 +38,17 @@ export function rememberSleeveAspect(atlas: string, aspect: number): void {
     }
 }
 
+const patternedSleeves = new Set<string>();
+
+/** Whether an atlas has a pattern printed across its sleeves, so the 3D arm should be covered all the way round. */
+export function hasPatternedSleeves(atlas: string | null): boolean {
+    return atlas !== null && patternedSleeves.has(atlas);
+}
+
+export function rememberPatternedSleeves(atlas: string): void {
+    patternedSleeves.add(atlas);
+}
+
 /**
  * A sublimation file is separate pieces, sometimes on later pages. Tall panels are the
  * body. A sleeve is recognised by the domed shoulder cap inside its cut line, whichever

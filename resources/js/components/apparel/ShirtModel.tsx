@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
 import { bodyGirth } from '@/lib/body-girth';
-import { sleeveAspect } from '@/lib/print-sheet';
+import { hasPatternedSleeves, sleeveAspect } from '@/lib/print-sheet';
 
 /** Fallback garment used when a product has no model_path of its own. */
 export const DEFAULT_MODEL_PATH = '/models/mens_t_shirt.glb';
@@ -63,6 +63,8 @@ interface Props {
     sleeveTint?: { left: string; right: string } | null;
     /** The flat sleeve pieces of a print sheet go on the arms instead of the body panels. */
     mapSleeves?: boolean;
+    /** Carry a pattern on round the back of the arm instead of stretching its edge. */
+    repeatSleeves?: boolean;
     /** When true, the print lab paints the garment by part instead of using the uploaded picture. */
     regionPreview?: boolean;
 }
@@ -763,6 +765,16 @@ function sleeveCoords(side: SleeveSide, point: THREE.Vector3) {
     };
 }
 
+/**
+ * The sleeve piece covers three quarters of the arm. Past its edge the last row of the print is stretched
+ * on, which suits plain cloth; a pattern would smear, so it is mirrored back into the piece instead.
+ */
+export function intoTile(value: number, repeat: boolean): number {
+    const folded = value < 0 ? -value : value > 1 ? 2 - value : value;
+
+    return THREE.MathUtils.clamp(repeat ? folded : value, 0, 1);
+}
+
 function worldPoints(mesh: THREE.Mesh): THREE.Vector3[] {
     const position = mesh.geometry.getAttribute('position');
 
@@ -785,6 +797,7 @@ export function projectSheetUvs(
     fit: PrintFit,
     mapSleeves = false,
     rig: SleeveRig | null = null,
+    repeatSleeves = false,
 ) {
     const source = mesh.geometry;
     const position = source.getAttribute('position');
@@ -904,10 +917,9 @@ export function projectSheetUvs(
                 );
                 armU[cornerIndex] = coords.u;
                 // The shoulder keeps the light cap. The piece is 25% smaller and sits on the cuff.
-                armN[cornerIndex] = THREE.MathUtils.clamp(
+                armN[cornerIndex] = intoTile(
                     (fromShoulder - 0.25) / 0.75,
-                    0,
-                    1,
+                    repeatSleeves,
                 );
             }
 
@@ -941,7 +953,7 @@ export function projectSheetUvs(
 
             if (sleeveTriangle && arm) {
                 const around = (armU[cornerIndex] - 0.5) / 0.75 + 0.5;
-                const tileU = THREE.MathUtils.clamp(around, 0, 1);
+                const tileU = intoTile(around, repeatSleeves);
                 const v = 0.012 + (1 - armN[cornerIndex]) * (0.5 - 0.024);
                 uvList.push((center.x < centerX ? 0 : 0.5) + tileU * 0.5, v);
             } else if (sleeveTriangle) {
@@ -1244,6 +1256,7 @@ export default function ShirtModel({
     collarUrl = null,
     sleeveTint = null,
     mapSleeves = false,
+    repeatSleeves = false,
     regionPreview = false,
 }: Props) {
     const sourceTexture = useLoader(
@@ -1300,6 +1313,8 @@ export default function ShirtModel({
                           sleeveAspect(designUrl ?? null),
                       )
                     : null;
+                const repeat =
+                    repeatSleeves || hasPatternedSleeves(designUrl ?? null);
 
                 for (const mesh of printable) {
                     projectSheetUvs(
@@ -1309,13 +1324,22 @@ export default function ShirtModel({
                         sheetFit,
                         mapSleeves,
                         rig,
+                        repeat,
                     );
                 }
             }
         }
 
         return cloned;
-    }, [sourceScene, layout, sheetFit, mapSleeves, regionPreview, designUrl]);
+    }, [
+        sourceScene,
+        layout,
+        sheetFit,
+        mapSleeves,
+        repeatSleeves,
+        regionPreview,
+        designUrl,
+    ]);
 
     const printTexture = useMemo(() => {
         if (!hasDesign || layout !== 'sheet' || mapSleeves) {

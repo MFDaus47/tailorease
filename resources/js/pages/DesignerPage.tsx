@@ -27,6 +27,7 @@ import type { StickerRecord } from '../hooks/use-designer';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
 import {
+    coversPanel,
     panelArtElements,
     uploadedPages,
     wholePage,
@@ -51,7 +52,11 @@ import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
 import { partsFor } from '../lib/studio-parts';
 import type { StudioPart } from '../lib/studio-parts';
 import type { Look } from '../lib/studio-templates';
-import type { DesignElement, ProductType } from '../types/designer';
+import type {
+    BackgroundElement,
+    DesignElement,
+    ProductType,
+} from '../types/designer';
 import '../../css/designer.css';
 
 interface DesignerPageProps {
@@ -129,6 +134,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         state,
         stageRef,
         selectedElement,
+        setBackground,
         addText,
         addTeamKit,
         addShape,
@@ -771,6 +777,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         const count = (...ids: PanelId[]) =>
             state.elements.filter(
                 (element) =>
+                    element.type !== 'background' &&
                     element.visible &&
                     ids.some((id) => elementOnPanel(element, id)),
             ).length;
@@ -781,14 +788,35 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             'sleeve-art': count('sleeve_left', 'sleeve_right'),
         };
     }, [state.elements]);
+    // The background has its own part in the list, so it is not offered as a layer to pick up.
+    const artwork = useMemo(
+        () => state.elements.filter((element) => element.type !== 'background'),
+        [state.elements],
+    );
     const layers = useMemo(
         () =>
-            state.elements.filter(
+            artwork.filter(
                 (element) =>
                     element.visible &&
                     elementOnPanel(element, state.activeView),
             ),
-        [state.elements, state.activeView],
+        [artwork, state.activeView],
+    );
+    const background =
+        state.elements.find(
+            (element): element is BackgroundElement =>
+                element.type === 'background',
+        ) ?? null;
+    const frontPanel = template?.panels.find((item) => item.id === 'front');
+    const backgroundHidden = Boolean(
+        frontPanel &&
+        artwork.some(
+            (element) =>
+                element.type === 'image' &&
+                element.visible &&
+                elementOnPanel(element, 'front') &&
+                coversPanel(element, frontPanel),
+        ),
     );
 
     const pickPart = (next: StudioPart) => {
@@ -1002,8 +1030,8 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                     <p className="font-bold">Start here</p>
                                     <p className="mt-1 text-muted-foreground">
                                         Pick a style, then change the colours of
-                                        each part. Open Front art to add text or
-                                        a logo.
+                                        each part. Background adds a pattern;
+                                        Front art adds text or a logo.
                                     </p>
                                     <button
                                         type="button"
@@ -1056,6 +1084,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             partColors={state.partColors}
                             onPartColor={setPartColor}
                             onApplyLook={handleApplyLook}
+                            background={background}
+                            backgroundHidden={backgroundHidden}
+                            onBackground={setBackground}
                             layers={layers}
                             selectedId={state.selectedId}
                             activeView={state.activeView}
@@ -1079,7 +1110,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
                     {fineTune && (
                         <RightSidebar
-                            elements={state.elements}
+                            elements={artwork}
                             selectedElement={selectedElement}
                             selectedId={state.selectedId}
                             shirtColor={state.shirtColor}

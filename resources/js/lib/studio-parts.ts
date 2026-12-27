@@ -11,6 +11,7 @@ export type StudioPart =
           kind: 'art';
           panel: PanelId;
       }
+    | { id: 'background'; label: string; kind: 'background' }
     | { id: 'kit'; label: string; kind: 'kit' };
 
 export function partsFor(template: GarmentTemplate | null): StudioPart[] {
@@ -42,6 +43,7 @@ export function partsFor(template: GarmentTemplate | null): StudioPart[] {
     }
 
     parts.push(
+        { id: 'background', label: 'Background', kind: 'background' },
         { id: 'front', label: 'Front art', kind: 'art', panel: 'front' },
         { id: 'back', label: 'Back art', kind: 'art', panel: 'back' },
     );

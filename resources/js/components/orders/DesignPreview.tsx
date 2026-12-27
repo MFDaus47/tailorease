@@ -15,6 +15,8 @@ export type Mockup = {
     color: string;
     /** True for a design made in the studio, whose picture is a print sheet rather than one flat image. */
     sheet: boolean;
+    /** True when a background pattern is printed on the sleeves. */
+    patternedSleeves?: boolean;
     modelPath?: string | null;
 };
 
@@ -219,6 +221,7 @@ export default function DesignPreview({
                                 modelPath={mockup.modelPath}
                                 layout={mockup.sheet ? 'sheet' : 'full'}
                                 mapSleeves={mockup.sheet}
+                                repeatSleeves={mockup.patternedSleeves}
                             />
                         )}
                     </DialogContent>

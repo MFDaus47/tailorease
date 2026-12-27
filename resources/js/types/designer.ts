@@ -1,7 +1,14 @@
+import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
 import type { PanelId } from '../lib/garment-template';
 import type { PartColors } from '../lib/part-colors';
 
-export type ElementType = 'text' | 'image' | 'shape' | 'sticker' | 'line';
+export type ElementType =
+    | 'text'
+    | 'image'
+    | 'shape'
+    | 'sticker'
+    | 'line'
+    | 'background';
 
 export type ShapeType =
     | 'rect'
@@ -112,12 +119,21 @@ export interface LineElement extends BaseElement {
     dash: number[];
 }
 
+/**
+ * A pattern printed across whole pieces, under everything else. It is one layer for the whole shirt:
+ * `panels` says which pieces carry it, and `panel`, `x`, `y`, `width` and `height` are not used.
+ */
+export interface BackgroundElement extends BaseElement, BackgroundRecipe {
+    type: 'background';
+}
+
 export type DesignElement =
     | TextElement
     | ImageElement
     | ShapeElement
     | StickerElement
-    | LineElement;
+    | LineElement
+    | BackgroundElement;
 
 export interface DesignZone {
     x: number;
