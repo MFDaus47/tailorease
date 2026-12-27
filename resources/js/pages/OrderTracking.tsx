@@ -460,7 +460,9 @@ export default function OrderTracking() {
                                     ? 'Your move'
                                     : waiting.who === 'other'
                                       ? 'Waiting'
-                                      : 'Finished'}
+                                      : waiting.who === 'done'
+                                        ? 'Finished'
+                                        : 'Called off'}
                             </p>
                             <p className="font-display text-xl font-semibold">
                                 {waiting.text}
@@ -709,7 +711,7 @@ export default function OrderTracking() {
                                                     : 'The shop gave no reason. Ask in the conversation below.'}
                                             </p>
                                             {rejectedAt && (
-                                                <p className="mt-0.5 text-[11px] text-destructive/70">
+                                                <p className="mt-0.5 text-xs text-destructive">
                                                     {rejectedAt}
                                                 </p>
                                             )}

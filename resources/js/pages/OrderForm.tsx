@@ -1665,14 +1665,14 @@ export default function OrderForm({
                             </div>
                         ) : (
                             <>
+                                {/* Empty, the whole box is the button. With a file in it, the buttons inside are. */}
                                 <div
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-label="Upload a design file"
+                                    role={fileName ? undefined : 'button'}
+                                    tabIndex={fileName ? undefined : 0}
                                     onKeyDown={(e) => {
                                         if (
-                                            e.key === 'Enter' ||
-                                            e.key === ' '
+                                            !fileName &&
+                                            (e.key === 'Enter' || e.key === ' ')
                                         ) {
                                             e.preventDefault();
                                             fileRef.current?.click();
@@ -1688,8 +1688,12 @@ export default function OrderForm({
                                         setDragging(false);
                                         handleFile(e.dataTransfer.files[0]);
                                     }}
-                                    onClick={() => fileRef.current?.click()}
-                                    className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-ring hover:bg-muted/30'}`}
+                                    onClick={() => {
+                                        if (!fileName) {
+                                            fileRef.current?.click();
+                                        }
+                                    }}
+                                    className={`${fileName ? '' : 'cursor-pointer'} rounded-xl border-2 border-dashed p-7 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 ${dragging ? 'scale-[1.01] border-primary bg-accent' : 'border-border hover:border-ring hover:bg-muted/30'}`}
                                 >
                                     <input
                                         ref={fileRef}
@@ -1715,25 +1719,30 @@ export default function OrderForm({
                                                     <p className="text-sm font-semibold break-all text-foreground">
                                                         {baseName(fileName)}
                                                     </p>
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            removeUpload();
-                                                        }}
-                                                        className="mt-0.5 text-xs text-red-500 hover:underline"
-                                                    >
-                                                        Remove
-                                                    </button>
+                                                    <div className="flex gap-4 text-xs">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                fileRef.current?.click()
+                                                            }
+                                                            className="min-h-6 text-foreground underline underline-offset-4 pointer-coarse:min-h-11"
+                                                        >
+                                                            Choose another
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={
+                                                                removeUpload
+                                                            }
+                                                            className="min-h-6 text-destructive hover:underline pointer-coarse:min-h-11"
+                                                        >
+                                                            Remove
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                             {fileProgress && (
-                                                <div
-                                                    className="mx-auto mt-3 max-w-sm"
-                                                    onClick={(e) =>
-                                                        e.stopPropagation()
-                                                    }
-                                                >
+                                                <div className="mx-auto mt-3 max-w-sm">
                                                     <UploadMeter
                                                         label={
                                                             fileProgress.label
@@ -1752,14 +1761,23 @@ export default function OrderForm({
                                                 className={`mx-auto mb-2.5 ${dragging ? 'text-primary' : 'text-muted-foreground'}`}
                                             />
                                             <p className="text-sm font-semibold text-foreground">
-                                                Drop your design file here
+                                                <span className="pointer-coarse:hidden">
+                                                    Drop your design file here
+                                                </span>
+                                                <span className="hidden pointer-coarse:inline">
+                                                    Tap to choose your design
+                                                    file
+                                                </span>
                                             </p>
                                             <p className="mt-1 text-xs text-muted-foreground">
-                                                or{' '}
-                                                <span className="font-medium text-primary">
-                                                    click to browse
-                                                </span>{' '}
-                                                · PNG, JPG or WebP up to 15 MB;
+                                                <span className="pointer-coarse:hidden">
+                                                    or{' '}
+                                                    <span className="font-medium text-primary">
+                                                        click to browse
+                                                    </span>{' '}
+                                                    ·{' '}
+                                                </span>
+                                                PNG, JPG or WebP up to 15 MB;
                                                 AI, PDF, EPS or SVG up to 50 MB
                                             </p>
                                             <p className="mt-1 text-xs text-muted-foreground">

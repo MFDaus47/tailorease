@@ -266,7 +266,11 @@ class TailorOrderController extends Controller
             return $this->refuse('This order has already been decided.');
         }
 
-        $reason = trim($data['reason'].(filled($data['notes'] ?? null) ? ' — '.$data['notes'] : ''));
+        // "Other" only sorts the choice in the dialog. The customer reads the tailor's own words.
+        $reason = collect([$data['reason'], $data['notes'] ?? null])
+            ->filter()
+            ->reject(fn (string $part) => $part === 'Other' && filled($data['notes'] ?? null))
+            ->implode(' — ');
 
         $order->transitionTo('rejected', $request->user(), $reason, ['rejection_reason' => $reason]);
         $this->notifyStatus($order, $reason);

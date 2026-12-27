@@ -13,8 +13,8 @@ export type OrderStatus =
 
 export type Role = 'customer' | 'tailor';
 
-/** you = the viewer must act, other = waiting on the other side, done = nothing left to do. */
-export type Who = 'you' | 'other' | 'done';
+/** you = the viewer must act, other = waiting on the other side, done = finished well, off = called off. */
+export type Who = 'you' | 'other' | 'done' | 'off';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
     pending: 'New',
@@ -93,7 +93,7 @@ const CUSTOMER: Record<OrderStatus, [Who, string]> = {
     ready: ['you', 'Collect it and pay the balance'],
     completed: ['done', 'Collected'],
     rejected: ['you', 'Edit and send it again'],
-    cancelled: ['done', 'Cancelled'],
+    cancelled: ['off', 'Cancelled'],
 };
 
 const TAILOR: Record<OrderStatus, [Who, string]> = {
@@ -105,7 +105,7 @@ const TAILOR: Record<OrderStatus, [Who, string]> = {
     ready: ['other', 'Waiting for the customer to collect'],
     completed: ['done', 'Collected'],
     rejected: ['other', 'Waiting for the customer to resubmit'],
-    cancelled: ['done', 'Cancelled'],
+    cancelled: ['off', 'Cancelled'],
 };
 
 /** What the wording needs to know about an order besides its status. */
@@ -179,6 +179,7 @@ export const WHO_CLASS: Record<Who | 'late', string> = {
     other: 'bg-shop-bg text-shop',
     done: 'bg-done-bg text-done',
     late: 'bg-late-bg text-late',
+    off: 'bg-muted text-foreground',
 };
 
 const FINISHED: OrderStatus[] = ['completed', 'rejected', 'cancelled'];

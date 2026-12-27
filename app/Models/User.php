@@ -153,6 +153,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => Hash::make(Str::random(64)),
             'role' => 'customer',
             'phone' => null,
+            'organisation' => null,
             'address' => null,
             'email_verified_at' => null,
             'remember_token' => null,

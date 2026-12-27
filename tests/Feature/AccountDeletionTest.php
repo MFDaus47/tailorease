@@ -32,7 +32,7 @@ test('deleting a customer keeps their finished orders, payments and messages', f
 
 test('the deleted customer is kept as an anonymous record that nobody can sign in to', function () {
     $customer = User::factory()->create(['name' => 'Aisyah Rahman', 'email' => 'aisyah@example.com']);
-    $customer->forceFill(['phone' => '0123456789', 'address' => '1 Jalan Satu', 'remember_token' => 'abc'])->save();
+    $customer->forceFill(['phone' => '0123456789', 'organisation' => 'Kelab Aisyah', 'address' => '1 Jalan Satu', 'remember_token' => 'abc'])->save();
     AppNotification::create(['user_id' => (string) $customer->id, 'type' => 'x', 'title' => 'Hi', 'body' => 'b']);
 
     deleteAccount($this, $customer)->assertSessionHasNoErrors();
@@ -43,6 +43,7 @@ test('the deleted customer is kept as an anonymous record that nobody can sign i
         ->and($kept->email)->toBe('deleted+'.$customer->id.'@invalid')
         ->and($kept->deleted_at)->not->toBeNull()
         ->and($kept->phone)->toBeNull()
+        ->and($kept->organisation)->toBeNull()
         ->and($kept->address)->toBeNull()
         ->and($kept->remember_token)->toBeNull()
         ->and($kept->role)->toBe('customer')

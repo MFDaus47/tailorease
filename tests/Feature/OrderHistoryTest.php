@@ -115,6 +115,15 @@ test('rejecting keeps the reason in its own field and leaves the notes alone', f
         ->and(historyOf($fresh)[1])->toBe(['from' => 'pending', 'to' => 'rejected', 'role' => 'tailor', 'note' => 'Out of fabric — Back in January']);
 });
 
+test('the customer reads the tailor\'s own words when no listed reason fits', function () {
+    $order = Order::factory()->create();
+
+    $this->actingAs(User::factory()->tailor()->create())
+        ->post(route('incoming.reject', $order), ['reason' => 'Other', 'notes' => 'Please send a sharper logo']);
+
+    expect($order->fresh()->rejection_reason)->toBe('Please send a sharper logo');
+});
+
 test('resubmitting a rejected order is recorded and a pending edit is not', function () {
     $customer = User::factory()->create();
     $product = Product::factory()->create();

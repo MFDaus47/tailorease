@@ -127,6 +127,11 @@ function Brand() {
 export default function Welcome({ products = [] }: { products?: Product[] }) {
     const { auth } = usePage().props;
     const signedIn = Boolean(auth.user);
+    const start = !signedIn
+        ? register()
+        : auth.user.role === 'tailor'
+          ? dashboard()
+          : '/catalog';
     const polo =
         products.find((p) => p.modelPath?.endsWith('polo.glb')) ?? products[0];
     const base = garmentFor(polo?.modelPath ?? '/models/polo.glb', 'polo');
@@ -217,7 +222,7 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                             style={rise(2)}
                         >
                             <Link
-                                href={signedIn ? '/catalog' : register()}
+                                href={start}
                                 className="inline-flex min-h-14 items-center gap-3 rounded-full bg-primary px-8 text-base font-semibold text-primary-foreground shadow-[0_10px_24px_rgba(var(--shade),0.45)] transition-transform hover:-translate-y-0.5"
                             >
                                 <ButtonMark className="size-6" />
@@ -427,8 +432,8 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                                     Pick a cut.
                                 </h2>
                                 <p className="mt-4 text-lg text-muted-foreground">
-                                    Prices are per piece. You choose sizes and
-                                    artwork on the next screen.
+                                    Prices are per piece. Open one to see its
+                                    sizes and work out a price.
                                 </p>
                             </div>
                             <Link
@@ -444,6 +449,7 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                                 <ProductTile
                                     key={p.id}
                                     product={p}
+                                    href={`/cuts/${p.id}`}
                                     className="w-[62vw] flex-none snap-start sm:w-[34vw] md:w-auto"
                                 />
                             ))}
@@ -485,12 +491,12 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                             Send the shop your first order.
                         </h2>
                         <p className="max-w-[34ch] text-lg text-muted-foreground">
-                            It takes a few minutes. You can save your design as
-                            a draft and come back to it.
+                            It takes a few minutes. Stop halfway and your design
+                            waits for you on this device.
                         </p>
                         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
                             <Link
-                                href={signedIn ? '/catalog' : register()}
+                                href={start}
                                 className="inline-flex min-h-14 items-center gap-3 rounded-full bg-primary px-8 text-base font-semibold text-primary-foreground shadow-[0_10px_24px_rgba(var(--shade),0.45)] transition-transform hover:-translate-y-0.5"
                             >
                                 <ButtonMark className="size-6" />

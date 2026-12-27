@@ -146,7 +146,8 @@ class DesignController extends Controller
             $elements,
             fn (mixed $element): bool => ! is_array($element)
                 || ($element['type'] ?? null) !== 'text'
-                || trim((string) ($element['text'] ?? '')) !== '',
+                || ! array_key_exists('text', $element)
+                || trim((string) $element['text']) !== '',
         ));
     }
 

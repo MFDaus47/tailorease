@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\AuthMail;
 use App\Support\OrderFilters;
 use App\Support\Shop;
 use Illuminate\Http\RedirectResponse;
@@ -101,9 +102,9 @@ class UserManagementController extends Controller
             return $this->refuse($user->name.' has already verified their email.');
         }
 
-        $user->sendEmailVerificationNotification();
-
-        return $this->done('Verification email sent to '.$user->email.'.');
+        return AuthMail::sendVerification($user)
+            ? $this->done('Verification email sent to '.$user->email.'.')
+            : $this->refuse('The mail server is not answering. We will try again in a few minutes.');
     }
 
     /**
