@@ -20,6 +20,7 @@ import {
 import { useState } from 'react';
 import { DESIGNER_FONTS } from '../../lib/designer-fonts';
 import type { PanelId } from '../../lib/garment-template';
+import { HEX } from '../../lib/part-colors';
 import type { PlacementZone } from '../../lib/placement-zones';
 import type {
     DesignElement,
@@ -41,10 +42,11 @@ interface RightSidebarProps {
     elements: DesignElement[];
     selectedElement: DesignElement | null;
     selectedId: string | null;
-    shirtColor: string;
     showLayers: boolean;
     onClose: () => void;
     onUpdate: (id: string, attrs: Partial<DesignElement>) => void;
+    /** Changes text that cannot be read on the shirt. */
+    onRecolour: () => void;
     onDelete: (id: string) => void;
     onDuplicate: (id: string) => void;
     onBringForward: (id: string) => void;
@@ -100,19 +102,64 @@ function NumInput({
     step?: number;
     suffix?: string;
 }) {
+    const [typed, setTyped] = useState<string | null>(null);
+
     return (
         <div className="num-input-wrap">
             <input
                 type="number"
                 className="prop-num-input"
-                value={Math.round(value * 10) / 10}
+                value={typed ?? Math.round(value * 100) / 100}
                 min={min}
                 max={max}
                 step={step}
-                onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+                onChange={(e) => {
+                    const next = parseFloat(e.target.value);
+                    setTyped(e.target.value);
+
+                    // An emptied or half-typed box waits for the rest. Taken as 0 it would flatten the picture for good.
+                    if (
+                        next >= (min ?? -Infinity) &&
+                        next <= (max ?? Infinity)
+                    ) {
+                        onChange(next);
+                    }
+                }}
+                onBlur={() => setTyped(null)}
             />
             {suffix && <span className="prop-suffix">{suffix}</span>}
         </div>
+    );
+}
+
+/** A colour typed as a hex code. Only a whole code is used, so a half-typed one never reaches the print. */
+function HexInput({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: string;
+    onChange: (hex: string) => void;
+}) {
+    const [typed, setTyped] = useState<string | null>(null);
+
+    return (
+        <input
+            type="text"
+            aria-label={label}
+            className="prop-hex-input"
+            value={typed ?? value}
+            maxLength={7}
+            onChange={(e) => {
+                setTyped(e.target.value);
+
+                if (HEX.test(e.target.value)) {
+                    onChange(e.target.value.toLowerCase());
+                }
+            }}
+            onBlur={() => setTyped(null)}
+        />
     );
 }
 
@@ -120,10 +167,10 @@ export default function RightSidebar({
     elements,
     selectedElement,
     selectedId,
-    shirtColor,
     showLayers,
     onClose,
     onUpdate,
+    onRecolour,
     onDelete,
     onDuplicate,
     onBringForward,
@@ -196,23 +243,6 @@ export default function RightSidebar({
         }
     };
 
-    const handleAutoRecolor = () => {
-        elements.forEach((item) => {
-            if (item.type === 'text') {
-                const currentFill = (item as TextElement).fill;
-
-                if (shirtColor === '#ffffff' && currentFill === '#ffffff') {
-                    onUpdate(item.id, { fill: '#1a1a2e' } as any);
-                } else if (
-                    shirtColor !== '#ffffff' &&
-                    currentFill === '#1a1a2e'
-                ) {
-                    onUpdate(item.id, { fill: '#ffffff' } as any);
-                }
-            }
-        });
-    };
-
     // ── Full Expanded Sidebar ──
     return (
         <aside
@@ -225,13 +255,19 @@ export default function RightSidebar({
                         ? `Properties — ${el.name}`
                         : `Layers (${elements.length})`}
                 </p>
-                {el && elements.length > 0 && (
+                {elements.some((item) => item.type === 'text') && (
                     <button
-                        onClick={handleAutoRecolor}
+                        type="button"
+                        onClick={onRecolour}
                         className="shrink-0 rounded border border-primary/30 bg-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-brass transition-all hover:bg-primary/30"
-                        title="Swap text colours to suit the garment shade"
+                        title="Change text that is hard to read on this shirt"
                     >
-                        <Palette size="1em" aria-hidden="true" /> Recolor
+                        <Palette
+                            size="1em"
+                            className="mr-1 inline"
+                            aria-hidden="true"
+                        />
+                        Fix text colours
                     </button>
                 )}
                 <button
@@ -768,14 +804,12 @@ export default function RightSidebar({
                                                             } as any)
                                                         }
                                                     />
-                                                    <input
-                                                        type="text"
-                                                        className="prop-hex-input"
+                                                    <HexInput
+                                                        label="Text colour code"
                                                         value={t.fill}
-                                                        onChange={(e) =>
+                                                        onChange={(fill) =>
                                                             onUpdate(el.id, {
-                                                                fill: e.target
-                                                                    .value,
+                                                                fill,
                                                             } as any)
                                                         }
                                                     />
@@ -826,14 +860,12 @@ export default function RightSidebar({
                                                             } as any)
                                                         }
                                                     />
-                                                    <input
-                                                        type="text"
-                                                        className="prop-hex-input"
+                                                    <HexInput
+                                                        label="Fill colour code"
                                                         value={s.fill}
-                                                        onChange={(e) =>
+                                                        onChange={(fill) =>
                                                             onUpdate(el.id, {
-                                                                fill: e.target
-                                                                    .value,
+                                                                fill,
                                                             } as any)
                                                         }
                                                     />
@@ -1210,6 +1242,8 @@ export default function RightSidebar({
                                             >
                                                 {onToggleVisibility && (
                                                     <button
+                                                        type="button"
+                                                        aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.name}`}
                                                         className={`layer-action-btn ${!layer.visible ? 'layer-action-btn--active' : ''}`}
                                                         onClick={() =>
                                                             onToggleVisibility(
@@ -1232,6 +1266,8 @@ export default function RightSidebar({
                                                 )}
                                                 {onToggleLock && (
                                                     <button
+                                                        type="button"
+                                                        aria-label={`${layer.locked ? 'Unlock' : 'Lock'} ${layer.name}`}
                                                         className={`layer-action-btn ${layer.locked ? 'layer-action-btn--active' : ''}`}
                                                         onClick={() =>
                                                             onToggleLock(

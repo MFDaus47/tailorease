@@ -1,4 +1,5 @@
 import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
+import type { DesignStep } from '../lib/design-history';
 import type { PanelId } from '../lib/garment-template';
 import type { PartColors } from '../lib/part-colors';
 
@@ -161,8 +162,11 @@ export interface DesignerState {
     viewMode: ViewMode;
     productType: ProductType;
     printZone: PrintZone;
-    history: DesignElement[][];
+    /** What undo and redo walk through, oldest first, and which of them is on screen. */
+    history: DesignStep[];
     historyIndex: number;
+    /** The design as it was opened, to tell whether there is work to lose. */
+    opened: DesignStep;
     zoom: number;
     panX: number;
     panY: number;

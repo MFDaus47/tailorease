@@ -270,6 +270,7 @@ export default function DesignPreview({
                                 layout={mockup.sheet ? 'sheet' : 'full'}
                                 mapSleeves={mockup.sheet}
                                 repeatSleeves={mockup.patternedSleeves}
+                                zoom
                             />
                         )}
                     </DialogContent>

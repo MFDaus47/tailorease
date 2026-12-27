@@ -1,3 +1,5 @@
+import { browserStore } from './browser-store';
+
 /**
  * Keeps an unfinished order form alive while the customer is in the designer.
  *
@@ -30,8 +32,7 @@ export type DraftFiles = {
 };
 
 const TTL_MS = 2 * 60 * 60 * 1000;
-const DB_NAME = 'tailorease-order-draft';
-const STORE = 'files';
+const store = browserStore<DraftFiles>('tailorease-order-draft');
 
 const storageKey = (scope: string) => `tailorease.order-draft.${scope}`;
 
@@ -96,45 +97,13 @@ export function clearDraft(scope: string): void {
     void deleteFiles(scope);
 }
 
-function openDb(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 1);
-        request.onupgradeneeded = () => {
-            if (!request.result.objectStoreNames.contains(STORE)) {
-                request.result.createObjectStore(STORE);
-            }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
-}
-
-async function run<T>(
-    mode: IDBTransactionMode,
-    action: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-    const db = await openDb();
-
-    try {
-        return await new Promise<T>((resolve, reject) => {
-            const transaction = db.transaction(STORE, mode);
-            const request = action(transaction.objectStore(STORE));
-            transaction.oncomplete = () => resolve(request.result);
-            transaction.onerror = () => reject(transaction.error);
-            transaction.onabort = () => reject(transaction.error);
-        });
-    } finally {
-        db.close();
-    }
-}
-
 /** Resolves false when the browser refused the file (too large, no storage). */
 export async function saveFiles(
     scope: string,
     files: DraftFiles,
 ): Promise<boolean> {
     try {
-        await run('readwrite', (store) => store.put(files, scope));
+        await store.write(scope, files);
 
         return true;
     } catch {
@@ -144,9 +113,7 @@ export async function saveFiles(
 
 export async function takeFiles(scope: string): Promise<DraftFiles | null> {
     try {
-        const files = await run<DraftFiles | undefined>('readonly', (store) =>
-            store.get(scope),
-        );
+        const files = await store.read(scope);
         await deleteFiles(scope);
 
         return files ?? null;
@@ -157,7 +124,7 @@ export async function takeFiles(scope: string): Promise<DraftFiles | null> {
 
 export async function deleteFiles(scope: string): Promise<void> {
     try {
-        await run('readwrite', (store) => store.delete(scope));
+        await store.remove(scope);
     } catch {
         // Nothing stored, or storage is unavailable.
     }

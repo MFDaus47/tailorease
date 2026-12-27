@@ -19,7 +19,12 @@ interface LayerSheetProps {
     element: DesignElement;
     zones: PlacementZone[];
     onLive: (id: string, attrs: Partial<DesignElement>) => void;
-    onCommit: (id: string, attrs: Partial<DesignElement>) => void;
+    /** Name the `control` for a colour picker, so one drag is one undo. */
+    onCommit: (
+        id: string,
+        attrs: Partial<DesignElement>,
+        control?: string,
+    ) => void;
     onDuplicate: (id: string) => void;
     onDelete: (id: string) => void;
     onClose: () => void;
@@ -230,9 +235,11 @@ export default function LayerSheet({
                         <ColourPicker
                             value={colour}
                             onChange={(hex) =>
-                                onCommit(element.id, {
-                                    fill: hex,
-                                } as Partial<DesignElement>)
+                                onCommit(
+                                    element.id,
+                                    { fill: hex } as Partial<DesignElement>,
+                                    'fill',
+                                )
                             }
                         />
                     )}

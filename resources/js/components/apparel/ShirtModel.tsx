@@ -1418,9 +1418,8 @@ export default function ShirtModel({
                 material.roughness = 0.85;
                 material.metalness = 0.1;
                 material.vertexColors = regionPreview || tintSleeves;
-                material.side = /fabric[\s_]*2/i.test(object.name)
-                    ? THREE.DoubleSide
-                    : THREE.FrontSide;
+                // The inside shows through the neck. Drawn on one side only, the shirt has a hole there.
+                material.side = THREE.DoubleSide;
 
                 if (regionPreview) {
                     material.color = new THREE.Color('#ffffff');

@@ -586,6 +586,10 @@ const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 const VECTOR_MAX_BYTES = 50 * 1024 * 1024;
 const VECTOR_EXT = /\.(pdf|ai|eps|svg)$/i;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const TRIMS = [
+    ['#ffffff', 'White'],
+    ['#000000', 'Black'],
+] as const;
 
 function baseName(path: string): string {
     return decodeURIComponent(path.split('?')[0].split('/').pop() || path);
@@ -1828,30 +1832,40 @@ export default function OrderForm({
                             </span>
                         </h3>
                         <p className="mb-3 text-xs text-muted-foreground">
-                            Preview the shirt color and where your artwork sits.
-                            Collar, placket, and buttons use the trim color.
+                            {studio
+                                ? 'Your design on the shirt, in the colours you picked in the studio.'
+                                : 'See where your artwork sits on the shirt.'}
                         </p>
-                        <div className="mb-3 flex items-center gap-2">
-                            <span className="text-xs text-muted-foreground">
-                                Collar and placket
-                            </span>
-                            <button
-                                type="button"
-                                aria-pressed={trimColor === '#ffffff'}
-                                onClick={() => setTrimColor('#ffffff')}
-                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#ffffff' ? 'border-primary bg-card text-foreground' : 'border-border bg-muted text-foreground'}`}
-                            >
-                                White
-                            </button>
-                            <button
-                                type="button"
-                                aria-pressed={trimColor === '#000000'}
-                                onClick={() => setTrimColor('#000000')}
-                                className={`rounded-md border px-3 py-1.5 text-sm ${trimColor === '#000000' ? 'border-primary bg-black text-white' : 'border-border bg-neutral-800 text-white'}`}
-                            >
-                                Black
-                            </button>
-                        </div>
+                        {!studio && (
+                            <div className="mb-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs text-muted-foreground">
+                                        Collar and placket
+                                    </span>
+                                    {TRIMS.map(([hex, label]) => (
+                                        <button
+                                            key={hex}
+                                            type="button"
+                                            aria-pressed={trimColor === hex}
+                                            onClick={() => setTrimColor(hex)}
+                                            className={`inline-flex min-h-9 items-center gap-2 rounded-md border px-3 text-sm text-foreground pointer-coarse:min-h-11 ${trimColor === hex ? 'border-primary bg-card font-semibold ring-1 ring-primary' : 'border-border bg-muted'}`}
+                                        >
+                                            <span
+                                                aria-hidden="true"
+                                                className="h-4 w-4 rounded-full border border-foreground/30"
+                                                style={{ background: hex }}
+                                            />
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    This only changes the preview. Tell the shop
+                                    which collar colour you want under Special
+                                    Instructions.
+                                </p>
+                            </div>
+                        )}
                         {isMobile && (
                             <button
                                 type="button"
@@ -1867,7 +1881,11 @@ export default function OrderForm({
                         {(!isMobile || showPreview) && (
                             <ShirtViewer
                                 color={color}
-                                trimColor={trimColor}
+                                trimColor={
+                                    studio?.partColors?.collar ??
+                                    studio?.shirtColor ??
+                                    trimColor
+                                }
                                 designUrl={designUrl}
                                 modelPath={modelPath}
                                 layout={shirtLayout}

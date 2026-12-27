@@ -22,8 +22,11 @@ import Studio3DLiveView from '../components/designer/Studio3DLiveView';
 import StudioShowcaseModal from '../components/designer/StudioShowcaseModal';
 import Topbar from '../components/designer/Topbar';
 import type { PrintCheck } from '../components/designer/Topbar';
+import { useDesignDraft } from '../hooks/use-design-draft';
 import { useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
+import { useLeaveWarning } from '../hooks/use-leave-warning';
+import { designDraftKey } from '../lib/design-draft';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
 import {
@@ -52,6 +55,8 @@ import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
 import { partsFor } from '../lib/studio-parts';
 import type { StudioPart } from '../lib/studio-parts';
 import type { Look } from '../lib/studio-templates';
+import { teamKitOf } from '../lib/team-kit';
+import type { TeamKit } from '../lib/team-kit';
 import type {
     BackgroundElement,
     DesignElement,
@@ -78,11 +83,14 @@ type SavedDesign = {
     orderId: string | null;
 };
 
+const LEAVE = 'This design isn\u2019t saved yet. Leave anyway?';
+
 export default function DesignerPage({ onSave }: DesignerPageProps) {
     const { url, props } = usePage<{
         stickers?: LibrarySticker[];
         design?: SavedDesign | null;
         returnTo?: string;
+        auth: { user: { id: string } };
     }>();
     const stickers = props.stickers ?? [];
     const savedDesign = props.design ?? null;
@@ -104,15 +112,21 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             ? requestedModel
             : null;
     const uploadPlaced = useRef(false);
+    // Cutting an uploaded sheet into pieces takes a few seconds on a phone.
+    const [placing, setPlacing] = useState(
+        () => uploadedPages(searchParams).length > 0,
+    );
 
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState<{
         message: string;
         type: 'success' | 'error' | 'info';
     } | null>(null);
-    const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-    const [showShowcaseModal, setShowShowcaseModal] = useState(false);
-    const [showPreflightModal, setShowPreflightModal] = useState(false);
+    const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const [dialog, setDialog] = useState<
+        'showcase' | 'shortcuts' | 'check' | null
+    >(null);
+    const closeDialog = () => setDialog(null);
 
     // Fine-tune opens the full properties panel beside the stage.
     const [fineTune, setFineTune] = useState(false);
@@ -149,6 +163,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         renameElement,
         setViewMode,
         setPartColor,
+        recolourText,
         applyLook,
         setActiveView,
         bringForward,
@@ -179,6 +194,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         redo,
         canUndo,
         canRedo,
+        unsaved,
     } = useDesigner(
         stickers as StickerRecord[],
         savedDesign ??
@@ -192,10 +208,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     // ── Toast helper ─────────────────────────────────────────────────────────
     const showToast = useCallback(
         (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+            clearTimeout(toastTimer.current);
             setToast({ message: msg, type });
-            setTimeout(() => setToast(null), 3000);
+            toastTimer.current = setTimeout(
+                () => setToast(null),
+                type === 'error' ? 6000 : 3000,
+            );
         },
         [],
+    );
+
+    // ── Work that is not saved yet ───────────────────────────────────────────
+    const allowLeave = useLeaveWarning(unsaved, LEAVE);
+    const draft = useDesignDraft(
+        designDraftKey(String(props.auth.user.id), searchParams),
+        state,
+        unsaved && !isSaving,
     );
 
     const garmentModel = modelForProduct(state.productType, modelPath);
@@ -239,14 +267,27 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                         trim,
                     );
                 } else {
-                    addImage(
-                        pages[0],
-                        'Uploaded artwork',
-                        kept ? wholePage(0) : undefined,
-                    );
+                    addImage(pages[0], 'Uploaded artwork', {
+                        origin: kept ? wholePage(0) : undefined,
+                        opened: true,
+                        onError: () =>
+                            showToast(
+                                'Your file could not be opened here. Go back and upload it again.',
+                                'error',
+                            ),
+                    });
                 }
+
+                setPlacing(false);
             });
-    }, [searchParams, template, activePanel, addImage, placeUploadedSheet]);
+    }, [
+        searchParams,
+        template,
+        activePanel,
+        addImage,
+        placeUploadedSheet,
+        showToast,
+    ]);
     const patternViews = template
         ? template.panels.map((item) => ({ id: item.id, label: item.label }))
         : PANEL_VIEWS;
@@ -389,6 +430,11 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
     // ── Keyboard shortcuts ───────────────────────────────────────────────────
     useEffect(() => {
+        // An open window has the keyboard: Delete there must not remove a layer behind it.
+        if (dialog) {
+            return;
+        }
+
         const handler = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement;
             const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
@@ -520,6 +566,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         nudgeElement,
         selectElement,
         state.selectedId,
+        dialog,
     ]);
 
     // ── Export design ────────────────────────────────────────────────────────
@@ -574,12 +621,24 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         ],
     );
 
-    const handleBack = useCallback(() => {
-        window.history.back();
-    }, []);
+    const handleBack = () => {
+        if (unsaved && !window.confirm(LEAVE)) {
+            return;
+        }
+
+        allowLeave();
+
+        // A designer opened in its own tab has no page to go back to.
+        if (window.history.length > 1) {
+            window.history.back();
+        } else {
+            router.visit(props.returnTo ?? '/order-form');
+        }
+    };
 
     // ── Save design ──────────────────────────────────────────────────────────
     const savingRef = useRef(false);
+    const forgetDraft = draft.forget;
     const handleSave = useCallback(async () => {
         // Ctrl+S, a double click, or a slow atlas must not post the design twice.
         if (savingRef.current) {
@@ -587,7 +646,10 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         }
 
         if (!state.elements.some((element) => element.visible)) {
-            showToast('Add some artwork before saving.', 'info');
+            showToast(
+                'Add a pattern, some text or a picture before saving.',
+                'info',
+            );
 
             return;
         }
@@ -654,6 +716,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             },
             {
                 onSuccess: () => {
+                    forgetDraft();
                     onSave?.(previewUrl);
                     showToast(
                         printSvg
@@ -662,8 +725,16 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                         printSvg ? 'success' : 'error',
                     );
                 },
-                onError: () =>
-                    showToast('The design could not be saved.', 'error'),
+                onError: (errors) => {
+                    // A refused request already says why in the app's own toast.
+                    if (!errors.refused) {
+                        showToast(
+                            Object.values(errors)[0] ??
+                                'The design could not be saved. Try again.',
+                            'error',
+                        );
+                    }
+                },
                 onFinish: () => {
                     savingRef.current = false;
                     setIsSaving(false);
@@ -683,10 +754,15 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         showToast,
         searchParams,
         setIsSaving,
+        forgetDraft,
     ]);
 
     // ── More shortcuts: save, zoom, copy and paste, layer cycling, jump to a piece ─────
     useEffect(() => {
+        if (dialog) {
+            return;
+        }
+
         const handler = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement;
             const isInput =
@@ -738,7 +814,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     setActiveView(view.id);
                 }
             } else if (e.key === '?') {
-                setShowShortcutsModal(true);
+                setDialog('shortcuts');
             }
         };
 
@@ -755,6 +831,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         patternViews,
         setActiveView,
         showToast,
+        dialog,
     ]);
 
     const handleUpdateCommit = useCallback(
@@ -847,13 +924,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         showToast('Style applied. Change any part you like.', 'success');
     };
 
-    const handleTeamKit = (kit: {
-        name: string;
-        number: string;
-        fontFamily: string;
-    }) => {
-        addTeamKit(kit);
+    const handleTeamKit = (kit: TeamKit) => {
+        if (!addTeamKit(kit) && !teamKitOf(state.elements)) {
+            showToast('Type a name or a number first.', 'info');
+        }
+
         setViewMode('3d');
+    };
+
+    const handleRecolour = () => {
+        const changed = recolourText();
+        showToast(
+            changed === 0
+                ? 'All your text already reads well on this shirt.'
+                : `${changed === 1 ? '1 piece' : `${changed} pieces`} of text changed to stand out on the shirt.`,
+            changed === 0 ? 'info' : 'success',
+        );
     };
 
     const dismissHint = () => {
@@ -877,9 +963,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     onBack={handleBack}
                     onUndo={undo}
                     onRedo={redo}
-                    onOpenShortcuts={() => setShowShortcutsModal(true)}
-                    onOpenShowcase={() => setShowShowcaseModal(true)}
-                    onOpenPreflight={() => setShowPreflightModal(true)}
+                    onOpenShortcuts={() => setDialog('shortcuts')}
+                    onOpenShowcase={() => setDialog('showcase')}
+                    onOpenPreflight={() => setDialog('check')}
                     onExport={handleExport}
                     onSave={handleSave}
                     isSaving={isSaving}
@@ -935,7 +1021,6 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             ) : (
                                 <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-2">
                                     <Studio3DLiveView
-                                        calm
                                         view={
                                             state.activeView === 'back'
                                                 ? 'back'
@@ -943,7 +1028,6 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                         }
                                         color={state.shirtColor}
                                         designUrl={state.live3dDataUrl}
-                                        productType={state.productType}
                                         modelPath={garmentModel}
                                         trimColor={
                                             state.partColors.collar ??
@@ -1022,7 +1106,52 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                 </div>
                             )}
 
-                            {!hintSeen && (
+                            {placing && (
+                                <p
+                                    role="status"
+                                    className="absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold whitespace-nowrap text-foreground shadow-xl"
+                                >
+                                    Placing your file on the shirt…
+                                </p>
+                            )}
+
+                            {draft.left && !placing && (
+                                <section
+                                    aria-labelledby="draft-title"
+                                    className="absolute top-3 right-3 z-20 max-w-64 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
+                                >
+                                    <h2
+                                        id="draft-title"
+                                        className="text-sm font-bold"
+                                    >
+                                        Carry on with your last design?
+                                    </h2>
+                                    <p className="mt-1 text-muted-foreground">
+                                        You left one here without saving it.
+                                    </p>
+                                    <div className="mt-2 flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                applyLook(draft.left!);
+                                                draft.dismiss();
+                                            }}
+                                            className="min-h-9 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground"
+                                        >
+                                            Bring it back
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={draft.forget}
+                                            className="min-h-9 rounded-md border border-border px-3 text-xs font-semibold text-foreground hover:bg-foreground/10"
+                                        >
+                                            Start fresh
+                                        </button>
+                                    </div>
+                                </section>
+                            )}
+
+                            {!hintSeen && !draft.left && !placing && (
                                 <div
                                     role="note"
                                     className="pointer-events-auto absolute top-3 right-3 z-20 max-w-60 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
@@ -1098,12 +1227,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             }}
                             onAddImage={(src, name) => {
                                 setViewMode('2d');
-                                addImage(src, name);
+                                addImage(src, name, {
+                                    onError: () =>
+                                        showToast(
+                                            `${name} could not be opened. Try saving it as a PNG or JPG.`,
+                                            'error',
+                                        ),
+                                });
                             }}
+                            onWrongFile={(message) =>
+                                showToast(message, 'error')
+                            }
                             onAddShape={addShape}
                             onAddLine={addLine}
                             stickers={stickers}
                             onAddSticker={addSticker}
+                            kit={teamKitOf(state.elements)}
                             onAddTeamKit={handleTeamKit}
                         />
                     </main>
@@ -1113,10 +1252,16 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             elements={artwork}
                             selectedElement={selectedElement}
                             selectedId={state.selectedId}
-                            shirtColor={state.shirtColor}
                             showLayers
                             onClose={() => setFineTune(false)}
-                            onUpdate={updateElement}
+                            onUpdate={(id, attrs) =>
+                                updateElement(
+                                    id,
+                                    attrs,
+                                    Object.keys(attrs).join(),
+                                )
+                            }
+                            onRecolour={handleRecolour}
                             onDelete={deleteElement}
                             onDuplicate={duplicateElement}
                             onBringForward={bringForward}
@@ -1140,35 +1285,32 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     )}
                 </div>
 
-                {/* Shortcuts modal */}
-                {showShortcutsModal && (
-                    <KeyboardShortcutsPanel
-                        onClose={() => setShowShortcutsModal(false)}
-                    />
+                {dialog === 'shortcuts' && (
+                    <KeyboardShortcutsPanel onClose={closeDialog} />
                 )}
 
-                {/* Studio Showcase Export modal */}
-                {showShowcaseModal && (
+                {dialog === 'showcase' && (
                     <StudioShowcaseModal
                         designName={designName}
+                        elements={state.elements}
+                        template={template}
                         shirtColor={state.shirtColor}
+                        partColors={state.partColors}
                         designUrl={state.live3dDataUrl}
-                        productType={state.productType}
                         modelPath={garmentModel}
                         collarUrl={collarUrl}
-                        onClose={() => setShowShowcaseModal(false)}
-                        onDownload={handleExport}
+                        onClose={closeDialog}
+                        onDownloadSheet={() => handleExport('png')}
                     />
                 )}
 
-                {/* Pre-Flight Quality Inspector modal */}
-                {showPreflightModal && (
+                {dialog === 'check' && (
                     <PreflightInspectorModal
                         elements={state.elements}
                         template={template}
                         shirtColor={state.shirtColor}
                         partColors={state.partColors}
-                        onClose={() => setShowPreflightModal(false)}
+                        onClose={closeDialog}
                         onFocusElement={handleSelectLayer}
                     />
                 )}

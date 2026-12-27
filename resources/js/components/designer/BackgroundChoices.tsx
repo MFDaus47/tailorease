@@ -27,7 +27,7 @@ interface BackgroundChoicesProps {
         change: Partial<BackgroundRecipe> | null,
         control?: string,
     ) => void;
-    onPartColor: (part: PartKey, color: string) => void;
+    onPartColor: (part: PartKey, color: string, control?: string) => void;
 }
 
 /** The part of the shirt the pattern and colour choices change. */
@@ -56,6 +56,9 @@ const quiet =
     'inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-foreground/10';
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** One name for the two changes a single tap makes, the cloth and the pattern on it, so one undo takes back both. */
+const oneTap = () => `tap-${Date.now()}`;
 
 export default function BackgroundChoices({
     template,
@@ -114,8 +117,9 @@ export default function BackgroundChoices({
         if (shown === 'pattern') {
             onBackground({ sleevePattern: null });
         } else {
-            onPartColor('sleeves', shirtColor);
-            onBackground({ sleeveColors: null });
+            const tap = oneTap();
+            onPartColor('sleeves', shirtColor, tap);
+            onBackground({ sleeveColors: null }, tap);
         }
     };
 
@@ -123,7 +127,7 @@ export default function BackgroundChoices({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-foreground">
-                    Background
+                    Background{' '}
                     {!background && (
                         <span className="ml-2 text-sm font-normal text-muted-foreground">
                             Pick a pattern to print across the shirt.
@@ -328,7 +332,9 @@ export default function BackgroundChoices({
                     colors={colors}
                     background={background}
                     onBackground={onBackground}
-                    onCloth={(color) => onPartColor(target, color)}
+                    onCloth={(color, control) =>
+                        onPartColor(target, color, control)
+                    }
                 />
             )}
 
@@ -420,7 +426,7 @@ function Colours({
     colors: [string, string];
     background: BackgroundElement;
     onBackground: BackgroundChoicesProps['onBackground'];
-    onCloth: (color: string) => void;
+    onCloth: (color: string, control?: string) => void;
 }) {
     const [slot, setSlot] = useState<'main' | 'second' | 'cloth'>('main');
     const [main, second] = colors;
@@ -428,7 +434,7 @@ function Colours({
     const setColors = (next: [string, string], control?: string) =>
         onBackground(
             sleeves ? { sleeveColors: next } : { colors: next },
-            control && `${target}-${control}`,
+            control,
         );
     const slots = [
         { id: 'main', label: 'Pattern', color: main },
@@ -441,7 +447,10 @@ function Colours({
         if (slot === 'cloth') {
             onCloth(color);
         } else {
-            setColors(slot === 'main' ? [color, second] : [main, color], slot);
+            setColors(
+                slot === 'main' ? [color, second] : [main, color],
+                `${target}-${slot}`,
+            );
         }
     };
 
@@ -457,21 +466,25 @@ function Colours({
                         key={set.name}
                         type="button"
                         onClick={() => {
-                            onCloth(set.shirt);
+                            const tap = oneTap();
+                            onCloth(set.shirt, tap);
 
                             if (sleeves) {
-                                setColors(set.colors);
+                                setColors(set.colors, tap);
 
                                 return;
                             }
 
-                            onBackground({
-                                colors: set.colors,
-                                sideColor: set.side,
-                                trimColor: set.colors.find(
-                                    (color) => color !== set.side,
-                                ),
-                            });
+                            onBackground(
+                                {
+                                    colors: set.colors,
+                                    sideColor: set.side,
+                                    trimColor: set.colors.find(
+                                        (color) => color !== set.side,
+                                    ),
+                                },
+                                tap,
+                            );
                         }}
                         className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-secondary py-1 pr-3 pl-1 text-xs font-semibold whitespace-nowrap text-foreground hover:border-primary/60"
                     >
