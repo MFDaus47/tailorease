@@ -19,13 +19,23 @@ import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
 import type { PrintLayout } from '@/components/apparel/ShirtModel';
 import ShirtViewer from '@/components/apparel/ShirtViewer';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { useLeaveWarning } from '@/hooks/use-leave-warning';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { composeDesignerPreview } from '@/lib/designer-atlas';
 import { loadGarmentTemplate } from '@/lib/garment-template';
+import { productPicture } from '@/lib/garments';
 import { estimateOrder, formatRM } from '@/lib/money';
 import {
     clearDraft,
     deleteFiles,
+    draftMatches,
     draftScope,
     readDraft,
     saveFiles,
@@ -204,7 +214,7 @@ function formatDueDate(value: string, long = true): string {
     );
 }
 
-function ProductPickerModal({
+function ProductPickerDialog({
     products,
     current,
     onSelect,
@@ -224,29 +234,16 @@ function ProductPickerModal({
     );
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div
-                className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-                onClick={onClose}
-            />
-            <div className="relative flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-                {/* Header */}
-                <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                    <div>
-                        <h2 className="text-sm font-bold text-foreground">
-                            Add a Product
-                        </h2>
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                            Select an apparel type to add to this order.
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
-                    >
-                        <X size={16} />
-                    </button>
-                </div>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="flex max-h-[80vh] flex-col gap-0 overflow-hidden bg-card p-0">
+                <DialogHeader className="border-b border-border py-4 pr-12 pl-5 text-left">
+                    <DialogTitle className="text-base">
+                        Add a product
+                    </DialogTitle>
+                    <DialogDescription>
+                        Pick what else to add to this order.
+                    </DialogDescription>
+                </DialogHeader>
                 {/* Search */}
                 <div className="border-b border-border px-5 py-3">
                     <input
@@ -285,9 +282,9 @@ function ProductPickerModal({
                                 }`}
                             >
                                 <img
-                                    src={p.image}
-                                    alt={p.name}
-                                    className="h-12 w-12 flex-shrink-0 rounded-lg bg-slate-100 object-cover"
+                                    src={productPicture(p)}
+                                    alt=""
+                                    className="h-12 w-12 flex-shrink-0 rounded-lg bg-muted object-contain"
                                 />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-semibold text-foreground">
@@ -311,8 +308,8 @@ function ProductPickerModal({
                         );
                     })}
                 </div>
-            </div>
-        </div>
+            </DialogContent>
+        </Dialog>
     );
 }
 
@@ -342,11 +339,13 @@ function OrderItemCard({
             <div
                 className={`flex items-center gap-3 border-b border-border px-5 py-3.5 ${index === 0 ? 'bg-muted/60' : 'bg-muted/20'}`}
             >
-                <img
-                    src={product.image}
-                    alt={product.name}
-                    className="h-10 w-10 flex-shrink-0 rounded-lg bg-slate-100 object-cover"
-                />
+                {product.image && (
+                    <img
+                        src={productPicture(product)}
+                        alt=""
+                        className="h-10 w-10 flex-shrink-0 rounded-lg bg-muted object-contain"
+                    />
+                )}
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-foreground">
                         {product.name}
@@ -375,8 +374,9 @@ function OrderItemCard({
                     {!isOnly && (
                         <button
                             onClick={() => onRemove(item.uid)}
-                            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
+                            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                             title="Remove this product"
+                            aria-label={`Remove ${product.name}`}
                         >
                             <Trash2 size={14} />
                         </button>
@@ -444,7 +444,7 @@ function OrderItemCard({
 
             {/* Item footer total */}
             <div
-                className={`flex items-center justify-between border-t-2 px-5 py-3 transition-colors ${totalQty > 0 ? 'border-border bg-muted' : 'border-border bg-muted/20'}`}
+                className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t-2 px-5 py-3 transition-colors ${totalQty > 0 ? 'border-border bg-muted' : 'border-border bg-muted/20'}`}
             >
                 <div
                     className={`flex items-center gap-2 text-sm font-bold ${totalQty > 0 ? 'text-primary' : 'text-muted-foreground'}`}
@@ -453,16 +453,8 @@ function OrderItemCard({
                     {totalQty > 0 ? `${totalQty} pcs` : 'No sizes selected'}
                 </div>
                 {totalQty > 0 && (
-                    <div className="flex items-center gap-1.5">
-                        {activeLines.map((s) => (
-                            <span
-                                key={s}
-                                className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-primary"
-                            >
-                                {s}: {sizes[s]}
-                            </span>
-                        ))}
-                        <span className="ml-2 text-sm font-bold text-primary tabular-nums">
+                    <>
+                        <span className="ml-auto text-sm font-bold whitespace-nowrap text-primary tabular-nums sm:order-last sm:ml-0">
                             {formatRM(
                                 subtotalSen(
                                     product.basePrice,
@@ -471,7 +463,17 @@ function OrderItemCard({
                                 ) / 100,
                             )}
                         </span>
-                    </div>
+                        <div className="flex w-full flex-wrap gap-1.5 sm:ml-auto sm:w-auto">
+                            {activeLines.map((s) => (
+                                <span
+                                    key={s}
+                                    className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground"
+                                >
+                                    {s}: {sizes[s]}
+                                </span>
+                            ))}
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -630,10 +632,18 @@ export default function OrderForm({
 }) {
     const { shop } = usePage().props;
     const scope = draftScope(orderToEdit?.id ? String(orderToEdit.id) : null);
+    // The product in the address: the cut they picked, or the one the designer sends them back to.
+    const asked =
+        productId ||
+        (typeof window === 'undefined'
+            ? null
+            : new URLSearchParams(window.location.search).get('product'));
     // Written just before the designer visit, so it is only here when the customer came back from it.
-    const [draft] = useState(() =>
-        typeof window === 'undefined' ? null : readDraft(scope),
-    );
+    const [draft] = useState(() => {
+        const left = typeof window === 'undefined' ? null : readDraft(scope);
+
+        return left && (orderToEdit || draftMatches(left, asked)) ? left : null;
+    });
     const [color] = useState('#ffffff');
     const [trimColor, setTrimColor] = useState(
         draft?.trimColor === '#000000' ? '#000000' : '#ffffff',
@@ -672,7 +682,15 @@ export default function OrderForm({
     const [mapSleeves, setMapSleeves] = useState(studioSheet);
     const [collarUrl, setCollarUrl] = useState<string | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
-    const [notice, setNotice] = useState<string | null>(null);
+    // "Order it again" can point at a cut the shop has since stopped taking.
+    const [notice, setNotice] = useState<string | null>(() =>
+        !orderToEdit &&
+        asked &&
+        products.length > 0 &&
+        !products.some((item) => item.id === asked)
+            ? `The cut you picked is not taking orders right now, so this form starts with ${products[0].name}.`
+            : null,
+    );
     const isMobile = useIsMobile();
     const [showPreview, setShowPreview] = useState(false);
     const [submitErrors, setSubmitErrors] = useState<string[]>([]);
@@ -726,10 +744,12 @@ export default function OrderForm({
         draft?.orderName ?? orderToEdit?.order_name ?? '',
     );
     const [fulfilment, setFulfilment] = useState<'pickup' | 'delivery'>(
-        orderToEdit?.fulfilment === 'delivery' ? 'delivery' : 'pickup',
+        (draft?.fulfilment ?? orderToEdit?.fulfilment) === 'delivery'
+            ? 'delivery'
+            : 'pickup',
     );
     const [deliveryAddress, setDeliveryAddress] = useState<string>(
-        orderToEdit?.deliveryAddress ?? '',
+        draft?.deliveryAddress ?? orderToEdit?.delivery_address ?? '',
     );
     const [notes, setNotes] = useState(
         draft?.notes ?? orderToEdit?.notes ?? '',
@@ -752,11 +772,8 @@ export default function OrderForm({
             return product;
         }
 
-        const params = new URLSearchParams(window.location.search);
-        const requested = productId || params.get('product');
-
-        if (requested) {
-            const found = products.find((item) => item.id === requested);
+        if (asked) {
+            const found = products.find((item) => item.id === asked);
 
             if (found) {
                 return found;
@@ -780,40 +797,28 @@ export default function OrderForm({
     });
     const modelPath = orderItems[0]?.product?.modelPath || null;
 
-    // Leaving (a link, Back, a reload) loses the form. The designer hand-off saves a draft first, so it is let through.
-    const leaveOk = useRef(false);
-    const dirty =
+    // Leaving by a link or a reload loses the form, so ask first, but only when there is something to lose:
+    // what a new form or the saved order already says is not. The designer hand-off saves a draft and is let through.
+    const entered = JSON.stringify([
+        orderItems.map((item) => [item.product.id, sumSizes(item.sizes)]),
+        orderName.trim(),
+        notes.trim(),
+        dueDate,
+        fulfilment,
+        deliveryAddress.trim(),
+    ]);
+    const [untouched] = useState(entered);
+    const allowLeave = useLeaveWarning(
         !processing &&
-        (orderItems.some((item) => sumSizes(item.sizes) > 0) ||
-            orderName.trim() !== '' ||
-            notes.trim() !== '');
-
-    useEffect(() => {
-        if (!dirty) {
-            return;
-        }
-
-        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-        window.addEventListener('beforeunload', warn);
-        const off = router.on('before', (event) => {
-            if (event.detail.visit.method !== 'get' || leaveOk.current) {
-                return;
-            }
-
-            if (
-                !window.confirm(
-                    'Leave this page? Your order has not been sent and what you entered will be lost.',
-                )
-            ) {
-                event.preventDefault();
-            }
-        });
-
-        return () => {
-            window.removeEventListener('beforeunload', warn);
-            off();
-        };
-    }, [dirty]);
+            (entered !== untouched ||
+                draft !== null ||
+                designFile !== null ||
+                designRemoved ||
+                (studio?.id ?? null) !== (orderToEdit?.design_id ?? null)),
+        orderToEdit
+            ? 'Leave this page? Your changes to this order have not been sent.'
+            : 'Leave this page? Your order has not been sent and what you entered will be lost.',
+    );
 
     // Paint a studio design from its elements so the collar panel and the sleeves are on the shirt too.
     useEffect(() => {
@@ -1094,7 +1099,7 @@ export default function OrderForm({
 
     // The designer is another page. Keep the form, and any uploaded file, so Back or Save returns to it intact.
     const stashForDesigner = async () => {
-        leaveOk.current = true;
+        allowLeave();
         const upload = vectorFile ?? designFile;
 
         writeDraft(scope, {
@@ -1103,6 +1108,9 @@ export default function OrderForm({
             notes,
             dueDate,
             trimColor,
+            fulfilment,
+            deliveryAddress,
+            product: asked,
             items: orderItems.map((item) => ({
                 productId: item.product.id,
                 sizes: item.sizes,
@@ -1299,9 +1307,13 @@ export default function OrderForm({
         }
     };
 
-    const goToCatalog = () => {
-        router.visit('/catalog');
+    // An order being edited goes back to its own page, a new one to the catalog it was started from.
+    const goBack = () => {
+        router.visit(
+            orderToEdit ? `/order-tracking/${orderToEdit.id}` : '/catalog',
+        );
     };
+    const backLabel = orderToEdit ? 'Back to the order' : 'Back to catalog';
 
     const alreadyAddedIds = orderItems.map((it) => it.product.id);
 
@@ -1335,8 +1347,8 @@ export default function OrderForm({
                 <p className="text-sm text-muted-foreground">
                     No products are available to order yet.
                 </p>
-                <button onClick={goToCatalog} className="btn-secondary">
-                    Back to catalog
+                <button onClick={goBack} className="btn-secondary">
+                    {backLabel}
                 </button>
             </div>
         );
@@ -1345,7 +1357,7 @@ export default function OrderForm({
     return (
         <div className="space-y-5 pb-24 lg:pb-0">
             {showPicker && (
-                <ProductPickerModal
+                <ProductPickerDialog
                     products={products}
                     current={alreadyAddedIds}
                     onSelect={handleAddProduct}
@@ -1357,8 +1369,8 @@ export default function OrderForm({
             <div className="flex items-center gap-3">
                 <button
                     type="button"
-                    onClick={goToCatalog}
-                    aria-label="Back to catalog"
+                    onClick={goBack}
+                    aria-label={backLabel}
                     className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
                 >
                     <ChevronLeft size={18} />
@@ -1368,8 +1380,8 @@ export default function OrderForm({
                         {orderToEdit ? 'Edit order' : 'New order'}
                     </h1>
                     <p className="text-sm text-muted-foreground">
-                        Mix different apparel types in a single order — each
-                        with its own size breakdown.
+                        One order can mix different cuts, each with its own
+                        sizes.
                     </p>
                 </div>
             </div>
@@ -1880,6 +1892,7 @@ export default function OrderForm({
                         <textarea
                             value={notes}
                             onChange={(e) => setNotes(e.target.value)}
+                            maxLength={2000}
                             aria-label="Notes for the tailor"
                             placeholder="e.g. Print on left chest only, Pantone 286 C for the logo, 100% cotton preferred..."
                             rows={4}
@@ -2118,7 +2131,7 @@ export default function OrderForm({
                             {submitErrors.length > 0 && (
                                 <div
                                     role="alert"
-                                    className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700"
+                                    className="mt-4 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
                                 >
                                     <p className="font-semibold">
                                         The order was not sent.
@@ -2145,9 +2158,11 @@ export default function OrderForm({
                                     ? submitPercent !== null
                                         ? `Submitting ${submitPercent}%`
                                         : 'Submitting...'
-                                    : orderToEdit
-                                      ? 'Send order again'
-                                      : 'Send order to the shop'}{' '}
+                                    : !orderToEdit
+                                      ? 'Send order to the shop'
+                                      : orderToEdit.status === 'rejected'
+                                        ? 'Send order again'
+                                        : 'Save changes'}{' '}
                                 <ArrowRight size={15} />
                             </button>
                             {processing && (
@@ -2179,10 +2194,10 @@ export default function OrderForm({
                             )}
                             <button
                                 type="button"
-                                onClick={goToCatalog}
+                                onClick={goBack}
                                 className="mt-2 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                             >
-                                Back to Catalog
+                                {backLabel}
                             </button>
                         </Card>
                     </div>

@@ -38,7 +38,7 @@ class TailorOrderController extends Controller
             ->all();
 
         return Inertia::render('IncomingOrders', [
-            'orders' => $orders,
+            'orders' => OrderFormatter::withDesigns($orders),
         ]);
     }
 

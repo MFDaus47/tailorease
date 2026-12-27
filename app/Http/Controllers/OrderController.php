@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\StaleOrderTransition;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
@@ -93,29 +94,6 @@ class OrderController extends Controller
         return array_map(fn (array $order) => [...$order, 'modelPath' => $models[$order['productId'] ?? ''] ?? null], $orders);
     }
 
-    /**
-     * The shirt colour and picture kind of each studio design, so the order page can show it on a 3D shirt.
-     *
-     * @param  array<int, array<string, mixed>>  $orders
-     * @return array<int, array<string, mixed>>
-     */
-    private function withDesign(array $orders): array
-    {
-        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
-        $designs = $ids === []
-            ? []
-            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout', 'elements.type', 'elements.panels'])->keyBy(fn (Design $design) => (string) $design->id)->all();
-
-        return array_map(fn (array $order) => [
-            ...$order,
-            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
-            'designSheet' => $design?->preview_layout === 'sheet',
-            'designPatternedSleeves' => collect($design->elements ?? [])->contains(
-                fn ($element) => is_array($element) && ($element['type'] ?? null) === 'background' && in_array('sleeve_left', (array) ($element['panels'] ?? []), true),
-            ),
-        ], $orders);
-    }
-
     public function create(Request $request): Response
     {
         Gate::authorize('create', Order::class);
@@ -141,12 +119,12 @@ class OrderController extends Controller
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
                 'via' => (string) ($message->channel ?? 'web'),
-                'time' => Shop::format($message->created_at, 'M d, g:i A'),
+                'time' => Shop::format($message->created_at, 'j M, g:i a'),
             ])
             ->all();
 
         return Inertia::render('OrderTracking', [
-            'order' => $this->withDesign($this->withModels([OrderFormatter::forCustomer($order)]))[0],
+            'order' => OrderFormatter::withDesigns($this->withModels([OrderFormatter::forCustomer($order)]))[0],
             'messages' => $messages,
             'payments' => Payment::query()
                 ->where('order_id', (string) $order->id)
@@ -273,19 +251,22 @@ class OrderController extends Controller
         }
     }
 
-    public function edit(Request $request, Order $order): Response
+    public function edit(Request $request, Order $order): Response|RedirectResponse
     {
         Gate::authorize('update', $order);
         $order = Order::findOrFail((string) $order->id);
-        $design = $order->design_id
-            ? $this->designFor($request, (string) $order->design_id)
-            : $this->designFor($request, $request->query('design'));
+
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
+        }
 
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
             'orderToEdit' => OrderFormatter::forEdit($order),
-            'design' => $design,
+            // The designer sends the customer back here with the design they just made, which replaces the order's own.
+            'design' => $this->designFor($request, $request->query('design') ?? (string) $order->design_id),
             'productId' => $order->product_id,
+            'needsPhone' => ! filled($request->user()->phone),
         ]);
     }
 
@@ -293,17 +274,21 @@ class OrderController extends Controller
     {
         $order = Order::findOrFail((string) $order->id);
 
-        if (! in_array($order->status, ['pending', 'rejected'], true)) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited.']);
-
-            return back();
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(back());
         }
 
-        $order->update($this->payload($request, $order));
+        $sentAgain = $order->status === 'rejected';
 
-        // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
-        if ($order->status === 'rejected') {
-            $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+        try {
+            $order->revise($this->payload($request, $order));
+
+            // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
+            if ($sentAgain) {
+                $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+            }
+        } catch (StaleOrderTransition) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
         }
 
         $this->attachDesign($request, $order);
@@ -311,14 +296,21 @@ class OrderController extends Controller
         Notifier::toTailors(
             'order',
             'Order updated',
-            "{$request->user()->name} resubmitted {$order->number}.",
+            $request->user()->name.' '.($sentAgain ? 'changed and sent again' : 'changed')." {$order->number}.",
             (string) $order->id,
             mail: true,
         );
 
         return redirect()
             ->route('my-orders')
-            ->with('success', 'Order resubmitted successfully!');
+            ->with('success', $sentAgain ? 'Your order was sent again.' : 'Your changes are saved.');
+    }
+
+    private function tooLateToEdit(RedirectResponse $response): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited. If something has to change, message the shop on the order page.']);
+
+        return $response;
     }
 
     /**
@@ -858,7 +850,7 @@ class OrderController extends Controller
                 ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'))
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
-            'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'canEdit' => $owns && ! $isTailor && OrderStatus::canEdit($status),
             'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
             'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)

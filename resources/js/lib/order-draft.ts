@@ -13,6 +13,10 @@ export type OrderDraft = {
     notes: string;
     dueDate: string | null;
     trimColor: string;
+    fulfilment: 'pickup' | 'delivery';
+    deliveryAddress: string;
+    /** The product the page was opened with, or null when it was opened without one. */
+    product: string | null;
     items: { productId: string; sizes: Record<string, number> }[];
     /** An uploaded file was in the form when the customer left. */
     hadFile: boolean;
@@ -33,6 +37,21 @@ const storageKey = (scope: string) => `tailorease.order-draft.${scope}`;
 
 export function draftScope(orderId?: string | null): string {
     return orderId ? `edit:${orderId}` : 'new';
+}
+
+/**
+ * A draft belongs to the form the customer left. Someone who left the designer another way and then picked a
+ * different product wants that product, not the old form.
+ */
+export function draftMatches(
+    draft: Pick<OrderDraft, 'product' | 'items'>,
+    asked: string | null,
+): boolean {
+    return (
+        asked === null ||
+        asked === draft.product ||
+        asked === draft.items[0]?.productId
+    );
 }
 
 export function readDraft(scope: string): OrderDraft | null {
