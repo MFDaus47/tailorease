@@ -291,6 +291,10 @@ class AiExport
         }
 
         try {
+            // Ubuntu lets Ghostscript read only some file types outside the temporary folder, and .ai is not one of them.
+            File::copy($original, "$dir/original-file.$kind");
+            $original = "$dir/original-file.$kind";
+
             if ($kind === 'svg') {
                 $this->run(['rsvg-convert', '-f', 'pdf', '-o', "$dir/original-raw.pdf", $original]);
                 $original = "$dir/original-raw.pdf";
