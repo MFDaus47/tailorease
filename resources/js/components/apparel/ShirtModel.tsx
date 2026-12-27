@@ -3,6 +3,7 @@ import { useLoader } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 
+import { bodyGirth } from '@/lib/body-girth';
 import { sleeveAspect } from '@/lib/print-sheet';
 
 /** Fallback garment used when a product has no model_path of its own. */
@@ -762,6 +763,16 @@ function sleeveCoords(side: SleeveSide, point: THREE.Vector3) {
     };
 }
 
+function worldPoints(mesh: THREE.Mesh): THREE.Vector3[] {
+    const position = mesh.geometry.getAttribute('position');
+
+    return Array.from({ length: position.count }, (_, index) =>
+        new THREE.Vector3()
+            .fromBufferAttribute(position as THREE.BufferAttribute, index)
+            .applyMatrix4(mesh.matrixWorld),
+    );
+}
+
 /**
  * Ignore the GLB unwrap. Front-facing triangles sample the left half of the sheet,
  * back-facing triangles sample the right half, using the garment's height and width.
@@ -831,6 +842,13 @@ export function projectSheetUvs(
         : bounds;
     const frameWidth = Math.max(frame.maxX - frame.minX, 1e-4);
     const frameHeight = Math.max(frame.maxY - frame.minY, 1e-4);
+    const roundBody = bodyPiece
+        ? bodyGirth(
+              printable
+                  .filter((entry) => !pointIsSleeve(entry.name))
+                  .flatMap(worldPoints),
+          )
+        : null;
 
     /** Mirrors the left arm onto the right one, so a single rig reads both. */
     const armCoords = (point: THREE.Vector3) => {
@@ -941,8 +959,11 @@ export function projectSheetUvs(
                     (1 - THREE.MathUtils.clamp(along, 0, 1)) * 0.5,
                 );
             } else if (mapSleeves) {
+                const roundAcross = roundBody
+                    ? roundBody(world.x, world.y)
+                    : across;
                 const fittedAcross = THREE.MathUtils.clamp(
-                    (across - 0.5) * fit.scaleX + 0.5 + fit.offsetX,
+                    (roundAcross - 0.5) * fit.scaleX + 0.5 + fit.offsetX,
                     0,
                     1,
                 );
