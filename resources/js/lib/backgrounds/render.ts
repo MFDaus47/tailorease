@@ -4,7 +4,7 @@ import { noiseFrom, Pen, randomFrom } from './geometry';
 import type { Area } from './geometry';
 import { drawPattern } from './patterns';
 import type { Ink } from './patterns';
-import { cleanRecipe } from './recipe';
+import { cleanRecipe, recipeFor } from './recipe';
 import type { BackgroundRecipe } from './recipe';
 
 /**
@@ -290,7 +290,7 @@ export function backgroundShapes(
     panel: Panel,
     cloth: string,
 ): PaintedShape[] {
-    const recipe = cleanRecipe(source);
+    const recipe = recipeFor(cleanRecipe(source), panel.id);
 
     if (!recipe.panels.includes(panel.id)) {
         return [];

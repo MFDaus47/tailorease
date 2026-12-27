@@ -155,7 +155,7 @@ it('keeps a background as its recipe and stores its fades in the print layout', 
         'id' => 'el_bg', 'type' => 'background', 'name' => 'Background', 'units' => 'mm',
         'x' => 0, 'y' => 0, 'width' => 0, 'height' => 0, 'rotation' => 0, 'opacity' => 1,
         'locked' => true, 'visible' => true, 'scaleX' => 1, 'scaleY' => 1,
-        'pattern' => 'flames', 'colors' => ['#24409a', '#1f7fd0'], 'colorMode' => 'mix', 'scale' => 1.25, 'angle' => -15,
+        'pattern' => 'flames', 'colors' => ['#24409a', '#1f7fd0'], 'sleevePattern' => null, 'sleeveColors' => ['#c0392b', '#e1b12c'], 'colorMode' => 'mix', 'scale' => 1.25, 'angle' => -15,
         'strength' => 1, 'fade' => 'up', 'reach' => 0.8, 'worn' => 0.4, 'sides' => 'slashed', 'sideColor' => '#c0392b', 'trimColor' => '#ffffff',
         'seed' => 7, 'panels' => ['front', 'back'],
     ];

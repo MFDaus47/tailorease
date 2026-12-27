@@ -1,10 +1,17 @@
-import { Ban, Shuffle } from 'lucide-react';
+import { ArrowLeftRight, Ban, Shuffle } from 'lucide-react';
 import { useState } from 'react';
 import { COLOUR_SETS, tonesOf } from '../../lib/backgrounds/colour-sets';
-import { FADES, LIMITS, PATTERNS, SIDES } from '../../lib/backgrounds/recipe';
-import type { BackgroundRecipe } from '../../lib/backgrounds/recipe';
+import {
+    FADES,
+    LIMITS,
+    PATTERNS,
+    recipeFor,
+    SIDES,
+} from '../../lib/backgrounds/recipe';
+import type { BackgroundRecipe, PatternId } from '../../lib/backgrounds/recipe';
 import type { GarmentTemplate, PanelId } from '../../lib/garment-template';
 import { HEX } from '../../lib/part-colors';
+import type { PartKey } from '../../lib/part-colors';
 import { CLOTH_COLOURS } from '../../lib/studio-parts';
 import type { BackgroundElement } from '../../types/designer';
 import { PatternArt } from './PatternArt';
@@ -12,6 +19,7 @@ import { PatternArt } from './PatternArt';
 interface BackgroundChoicesProps {
     template: GarmentTemplate | null;
     shirtColor: string;
+    sleeveColor: string;
     background: BackgroundElement | null;
     hidden: boolean;
     /** Null removes the background. Name the control for a slider, so one drag is one undo. */
@@ -19,8 +27,11 @@ interface BackgroundChoicesProps {
         change: Partial<BackgroundRecipe> | null,
         control?: string,
     ) => void;
-    onShirtColor: (color: string) => void;
+    onPartColor: (part: PartKey, color: string) => void;
 }
+
+/** The part of the shirt the pattern and colour choices change. */
+type Target = 'body' | 'sleeves';
 
 const TABS = [
     { id: 'pattern', label: 'Pattern' },
@@ -41,20 +52,72 @@ const PLACES: { label: string; panels: PanelId[] }[] = [
 const pill = (on: boolean) =>
     `rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-secondary text-foreground hover:bg-foreground/10'}`;
 
+const quiet =
+    'inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-foreground/10';
+
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 export default function BackgroundChoices({
     template,
     shirtColor,
+    sleeveColor,
     background,
     hidden,
     onBackground,
-    onShirtColor,
+    onPartColor,
 }: BackgroundChoicesProps) {
     const [tab, setTab] = useState<Tab>('pattern');
-    const cloth = HEX.test(shirtColor) ? shirtColor : '#ffffff';
-    const colors = background?.colors ?? tonesOf(cloth);
     const shown = background ? tab : 'pattern';
+    const [chosen, setChosen] = useState<Target>('body');
+    const hasSleeves = !!(
+        background?.panels.includes('sleeve_left') &&
+        template?.panels.some((panel) => panel.id === 'sleeve_left')
+    );
+    const target = hasSleeves ? chosen : 'body';
+    const own = target === 'sleeves' ? sleeveColor : shirtColor;
+    const cloth = HEX.test(own) ? own : '#ffffff';
+    const worn =
+        background &&
+        recipeFor(background, target === 'sleeves' ? 'sleeve_left' : 'front');
+    const colors = worn?.colors ?? tonesOf(cloth);
+    const differs =
+        shown === 'pattern'
+            ? !!background?.sleevePattern
+            : !!background?.sleeveColors ||
+              sleeveColor.toLowerCase() !== shirtColor.toLowerCase();
+
+    const pickPattern = (pattern: PatternId) => {
+        if (!background) {
+            onBackground({ pattern, colors: tonesOf(cloth) });
+        } else if (target === 'sleeves') {
+            // Picking the body's pattern makes the sleeves follow it again.
+            onBackground({
+                sleevePattern: pattern === background.pattern ? null : pattern,
+            });
+        } else {
+            onBackground({ pattern });
+        }
+    };
+
+    const clearPattern = () =>
+        onBackground(
+            background && target === 'sleeves'
+                ? {
+                      panels: background.panels.filter(
+                          (id) => id !== 'sleeve_left' && id !== 'sleeve_right',
+                      ),
+                  }
+                : null,
+        );
+
+    const followBody = () => {
+        if (shown === 'pattern') {
+            onBackground({ sleevePattern: null });
+        } else {
+            onPartColor('sleeves', shirtColor);
+            onBackground({ sleeveColors: null });
+        }
+    };
 
     return (
         <div className="flex flex-col gap-3">
@@ -95,6 +158,47 @@ export default function BackgroundChoices({
                 </p>
             )}
 
+            {hasSleeves && (shown === 'pattern' || shown === 'colours') && (
+                <div className="flex flex-wrap items-center gap-2">
+                    <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Which part to change"
+                    >
+                        {(
+                            [
+                                ['body', 'Body'],
+                                ['sleeves', 'Sleeves'],
+                            ] as const
+                        ).map(([id, label]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                aria-pressed={target === id}
+                                onClick={() => setChosen(id)}
+                                className={pill(target === id)}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                    {target === 'sleeves' &&
+                        (differs ? (
+                            <button
+                                type="button"
+                                onClick={followBody}
+                                className={quiet}
+                            >
+                                Same as body
+                            </button>
+                        ) : (
+                            <span className="text-xs text-muted-foreground">
+                                Same as the body until you change it.
+                            </span>
+                        ))}
+                </div>
+            )}
+
             {shown === 'pattern' && (
                 <>
                     <div
@@ -105,7 +209,7 @@ export default function BackgroundChoices({
                         <button
                             type="button"
                             aria-pressed={!background}
-                            onClick={() => onBackground(null)}
+                            onClick={clearPattern}
                             className={`flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl border bg-secondary p-1.5 ${background ? 'border-border hover:border-primary/60' : 'border-primary ring-1 ring-primary'}`}
                         >
                             <span className="flex h-16 w-full items-center justify-center text-muted-foreground">
@@ -116,23 +220,14 @@ export default function BackgroundChoices({
                             </span>
                         </button>
                         {PATTERNS.map((pattern) => {
-                            const on = background?.pattern === pattern.id;
+                            const on = worn?.pattern === pattern.id;
 
                             return (
                                 <button
                                     key={pattern.id}
                                     type="button"
                                     aria-pressed={on}
-                                    onClick={() =>
-                                        onBackground(
-                                            background
-                                                ? { pattern: pattern.id }
-                                                : {
-                                                      pattern: pattern.id,
-                                                      colors: tonesOf(cloth),
-                                                  },
-                                        )
-                                    }
+                                    onClick={() => pickPattern(pattern.id)}
                                     className={`flex w-20 shrink-0 flex-col items-center gap-1 rounded-xl border bg-secondary p-1.5 transition-colors ${on ? 'border-primary ring-1 ring-primary' : 'border-border hover:border-primary/60'}`}
                                 >
                                     <svg
@@ -216,7 +311,7 @@ export default function BackgroundChoices({
                                 onClick={() =>
                                     onBackground({ seed: background.seed + 1 })
                                 }
-                                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-foreground/10"
+                                className={`ml-auto ${quiet}`}
                             >
                                 <Shuffle size={14} aria-hidden="true" /> New
                                 arrangement
@@ -228,10 +323,12 @@ export default function BackgroundChoices({
 
             {background && shown === 'colours' && (
                 <Colours
+                    target={target}
                     cloth={cloth}
+                    colors={colors}
                     background={background}
                     onBackground={onBackground}
-                    onShirtColor={onShirtColor}
+                    onCloth={(color) => onPartColor(target, color)}
                 />
             )}
 
@@ -311,33 +408,40 @@ export default function BackgroundChoices({
 }
 
 function Colours({
+    target,
     cloth,
+    colors,
     background,
     onBackground,
-    onShirtColor,
+    onCloth,
 }: {
+    target: Target;
     cloth: string;
+    colors: [string, string];
     background: BackgroundElement;
     onBackground: BackgroundChoicesProps['onBackground'];
-    onShirtColor: (color: string) => void;
+    onCloth: (color: string) => void;
 }) {
-    const [slot, setSlot] = useState<'main' | 'second' | 'shirt'>('main');
-    const [main, second] = background.colors;
+    const [slot, setSlot] = useState<'main' | 'second' | 'cloth'>('main');
+    const [main, second] = colors;
+    const sleeves = target === 'sleeves';
+    const setColors = (next: [string, string], control?: string) =>
+        onBackground(
+            sleeves ? { sleeveColors: next } : { colors: next },
+            control && `${target}-${control}`,
+        );
     const slots = [
         { id: 'main', label: 'Pattern', color: main },
         { id: 'second', label: 'Second colour', color: second },
-        { id: 'shirt', label: 'Shirt', color: cloth },
+        { id: 'cloth', label: sleeves ? 'Sleeve' : 'Shirt', color: cloth },
     ] as const;
     const current = slots.find((item) => item.id === slot) ?? slots[0];
 
     const pick = (color: string) => {
-        if (slot === 'shirt') {
-            onShirtColor(color);
+        if (slot === 'cloth') {
+            onCloth(color);
         } else {
-            onBackground(
-                { colors: slot === 'main' ? [color, second] : [main, color] },
-                slot,
-            );
+            setColors(slot === 'main' ? [color, second] : [main, color], slot);
         }
     };
 
@@ -353,7 +457,14 @@ function Colours({
                         key={set.name}
                         type="button"
                         onClick={() => {
-                            onShirtColor(set.shirt);
+                            onCloth(set.shirt);
+
+                            if (sleeves) {
+                                setColors(set.colors);
+
+                                return;
+                            }
+
                             onBackground({
                                 colors: set.colors,
                                 sideColor: set.side,
@@ -405,20 +516,36 @@ function Colours({
                 </div>
                 <button
                     type="button"
-                    role="switch"
-                    aria-checked={background.colorMode === 'blend'}
-                    onClick={() =>
-                        onBackground({
-                            colorMode:
-                                background.colorMode === 'blend'
-                                    ? 'mix'
-                                    : 'blend',
-                        })
-                    }
-                    className={`sm:ml-auto ${pill(background.colorMode === 'blend')}`}
+                    onClick={() => setColors([second, main])}
+                    className={quiet}
                 >
-                    Blend top to hem
+                    <ArrowLeftRight size={14} aria-hidden="true" /> Swap
                 </button>
+                <button
+                    type="button"
+                    onClick={() => setColors(tonesOf(cloth))}
+                    className={quiet}
+                >
+                    {sleeves ? 'Match the sleeve' : 'Match the shirt'}
+                </button>
+                {!sleeves && (
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={background.colorMode === 'blend'}
+                        onClick={() =>
+                            onBackground({
+                                colorMode:
+                                    background.colorMode === 'blend'
+                                        ? 'mix'
+                                        : 'blend',
+                            })
+                        }
+                        className={`sm:ml-auto ${pill(background.colorMode === 'blend')}`}
+                    >
+                        Blend top to hem
+                    </button>
+                )}
             </div>
             <Palette
                 label={`${current.label} colours`}

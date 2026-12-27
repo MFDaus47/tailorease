@@ -1,6 +1,6 @@
 import type { BackgroundElement } from '@/types/designer';
 import type { PanelId } from '../garment-template';
-import { HEX } from '../part-colors';
+import { HEX, partOfPanel } from '../part-colors';
 
 /**
  * A background is saved as a short recipe, never as a picture. The same recipe always draws the same
@@ -46,6 +46,9 @@ export type BackgroundRecipe = {
     pattern: PatternId;
     /** Pattern colour and second colour. The cloth colour underneath stays the part's own. */
     colors: [string, string];
+    /** The sleeves' own pattern and colours. Null follows the body. */
+    sleevePattern: PatternId | null;
+    sleeveColors: [string, string] | null;
     /** `mix` scatters the second colour through the pattern; `blend` runs from the first at the top to the second at the hem. */
     colorMode: 'mix' | 'blend';
     /** 1 is the size the pattern was drawn for. */
@@ -88,6 +91,8 @@ const PANELS: PanelId[] = [
 export const DEFAULT_RECIPE: BackgroundRecipe = {
     pattern: 'flames',
     colors: ['#1f4e9c', '#2980b9'],
+    sleevePattern: null,
+    sleeveColors: null,
     colorMode: 'mix',
     scale: 1,
     angle: 0,
@@ -132,6 +137,7 @@ export function cleanRecipe(
 ): BackgroundRecipe {
     const from = value ?? {};
     const colors = Array.isArray(from.colors) ? from.colors : [];
+    const sleeves = Array.isArray(from.sleeveColors) ? from.sleeveColors : [];
 
     return {
         pattern: oneOf(from.pattern, PATTERNS, DEFAULT_RECIPE.pattern),
@@ -139,6 +145,12 @@ export function cleanRecipe(
             hex(colors[0], DEFAULT_RECIPE.colors[0]),
             hex(colors[1], DEFAULT_RECIPE.colors[1]),
         ],
+        sleevePattern:
+            PATTERNS.find((item) => item.id === from.sleevePattern)?.id ?? null,
+        sleeveColors:
+            hex(sleeves[0], '') && hex(sleeves[1], '')
+                ? [sleeves[0], sleeves[1]]
+                : null,
         colorMode: from.colorMode === 'blend' ? 'blend' : 'mix',
         scale: within(from.scale, LIMITS.scale, DEFAULT_RECIPE.scale),
         angle: within(from.angle, LIMITS.angle, DEFAULT_RECIPE.angle),
@@ -159,6 +171,22 @@ export function cleanRecipe(
         panels: Array.isArray(from.panels)
             ? PANELS.filter((id) => from.panels?.includes(id))
             : [...DEFAULT_RECIPE.panels],
+    };
+}
+
+/** The recipe as one piece wears it: the sleeves can have a pattern and colours of their own. */
+export function recipeFor<T extends BackgroundRecipe>(
+    recipe: T,
+    panel: PanelId,
+): T {
+    if (partOfPanel(panel) !== 'sleeves') {
+        return recipe;
+    }
+
+    return {
+        ...recipe,
+        pattern: recipe.sleevePattern ?? recipe.pattern,
+        colors: recipe.sleeveColors ?? recipe.colors,
     };
 }
 

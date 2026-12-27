@@ -6,6 +6,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { recipeFor } from '../../lib/backgrounds/recipe';
 import { blend, fadeAt } from '../../lib/backgrounds/render';
 import { loadImage } from '../../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../../lib/designer-fonts';
@@ -244,10 +245,11 @@ export async function inspect(
             ) {
                 const height =
                     (measured.y + measured.height / 2) / panel.heightMm;
+                const worn = recipeFor(background, panel.id);
                 const behind = blend(
                     panelColor(panel.id, shirtColor, partColors),
-                    background.colors[0],
-                    background.strength * fadeAt(background, height),
+                    worn.colors[0],
+                    worn.strength * fadeAt(worn, height),
                 );
                 const over = contrast(text.fill, behind);
 

@@ -12,6 +12,7 @@ import {
     DEFAULT_RECIPE,
     LIMITS,
     PATTERNS,
+    recipeFor,
     SIDES,
 } from './recipe';
 import { backgroundMarkup, backgroundShapes, blend, fadeAt } from './render';
@@ -106,6 +107,38 @@ describe('background shapes', () => {
             expect(count(front, id)).toBeGreaterThan(count(front, 'none'));
             expect(count(sleeve, id)).toBe(count(sleeve, 'none'));
         }
+    });
+
+    it('gives the sleeves their own pattern and colours, and leaves the body alone', () => {
+        const sleeve = panel(polo, 'sleeve_left');
+        const same = { pattern: 'maze', seed: 4 } as const;
+        const own = {
+            ...same,
+            sleevePattern: 'camo',
+            sleeveColors: ['#ff0000', '#00ff00'],
+        } as const;
+        const wanted = {
+            pattern: 'camo',
+            colors: ['#ff0000', '#00ff00'],
+            seed: 4,
+        } as const;
+        const draw = (recipe: object, piece: Panel) =>
+            backgroundShapes(recipe, piece, CLOTH);
+
+        expect(draw(own, front)).toEqual(draw(same, front));
+        expect(draw(own, sleeve)).toEqual(draw(wanted, sleeve));
+        expect(draw(own, sleeve)).not.toEqual(draw(same, sleeve));
+    });
+
+    it('lets the sleeves follow the body when they have nothing of their own, or something unusable', () => {
+        const recipe = cleanRecipe({
+            sleevePattern: 'nope' as never,
+            sleeveColors: ['#ff0000', 'red'],
+        });
+
+        expect(recipe.sleevePattern).toBeNull();
+        expect(recipe.sleeveColors).toBeNull();
+        expect(recipeFor(recipe, 'sleeve_right')).toEqual(recipe);
     });
 
     it('mixes colours, and picks tones that show on any cloth', () => {

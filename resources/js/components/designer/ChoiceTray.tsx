@@ -131,7 +131,8 @@ export default function ChoiceTray(props: ChoiceTrayProps) {
                     background={props.background}
                     hidden={props.backgroundHidden}
                     onBackground={props.onBackground}
-                    onShirtColor={(color) => props.onPartColor('body', color)}
+                    sleeveColor={props.partColors.sleeves ?? props.shirtColor}
+                    onPartColor={props.onPartColor}
                 />
             )}
             {part.kind === 'art' && <ArtChoices {...props} />}
