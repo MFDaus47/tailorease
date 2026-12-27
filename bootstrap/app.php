@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -42,5 +43,6 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson() || str_contains((string) $request->header('Accept'), 'ndjson'),
         );
 
+        $exceptions->render(fn (HttpException $e, Request $request) => ErrorPage::refusal($e, $request));
         $exceptions->respond(fn (SymfonyResponse $response, Throwable $e, Request $request) => ErrorPage::for($response, $request) ?? $response);
     })->create();
