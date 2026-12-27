@@ -767,8 +767,9 @@ function sleeveCoords(side: SleeveSide, point: THREE.Vector3) {
  * back-facing triangles sample the right half, using the garment's height and width.
  * With a sleeve rig, the arms are unwrapped around their own axis into the sleeve tiles.
  */
-function projectSheetUvs(
+export function projectSheetUvs(
     mesh: THREE.Mesh,
+    printable: THREE.Mesh[],
     bounds: WorldBounds,
     fit: PrintFit,
     mapSleeves = false,
@@ -820,10 +821,16 @@ function projectSheetUvs(
 
     const sleeveDepth = Math.max(sleeveMaxZ - sleeveMinZ, 1e-4);
     mesh.updateMatrixWorld(true);
-    const own = new THREE.Box3().setFromObject(mesh);
-    const ownWidth = Math.max(own.max.x - own.min.x, 1e-4);
-    const ownHeight = Math.max(own.max.y - own.min.y, 1e-4);
     const bodyPiece = mapSleeves && !pointIsSleeve(mesh.name);
+    // Every body piece reads the print through one shared frame. Measured on its own box, a small piece
+    // such as the V-neck insert squeezes the whole front print into itself.
+    const frame = bodyPiece
+        ? printableWorldBounds(
+              printable.filter((entry) => !pointIsSleeve(entry.name)),
+          )
+        : bounds;
+    const frameWidth = Math.max(frame.maxX - frame.minX, 1e-4);
+    const frameHeight = Math.max(frame.maxY - frame.minY, 1e-4);
 
     /** Mirrors the left arm onto the right one, so a single rig reads both. */
     const armCoords = (point: THREE.Vector3) => {
@@ -904,14 +911,12 @@ function projectSheetUvs(
             positionList.push(local.x, local.y, local.z);
             normalList.push(normal.x, normal.y, normal.z);
             const across = THREE.MathUtils.clamp(
-                (world.x - (bodyPiece ? own.min.x : bounds.minX)) /
-                    (bodyPiece ? ownWidth : width),
+                (world.x - frame.minX) / frameWidth,
                 0,
                 1,
             );
             const up = THREE.MathUtils.clamp(
-                (world.y - (bodyPiece ? own.min.y : bounds.minY)) /
-                    (bodyPiece ? ownHeight : height),
+                (world.y - frame.minY) / frameHeight,
                 0,
                 1,
             );
@@ -1276,7 +1281,14 @@ export default function ShirtModel({
                     : null;
 
                 for (const mesh of printable) {
-                    projectSheetUvs(mesh, bounds, sheetFit, mapSleeves, rig);
+                    projectSheetUvs(
+                        mesh,
+                        printable,
+                        bounds,
+                        sheetFit,
+                        mapSleeves,
+                        rig,
+                    );
                 }
             }
         }
