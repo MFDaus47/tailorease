@@ -16,7 +16,7 @@ describe('orderCopy', () => {
     it('asks for the deposit once the shop accepts, with the amount', () => {
         const copy = orderCopy({ ...order, status: 'accepted' });
 
-        expect(copy.headline).toBe('Polo kelab is accepted.');
+        expect(copy.headline).toBe('Your order is accepted.');
         expect(copy.action).toEqual({
             label: `Pay ${formatRM(175)} deposit`,
             href: '/orders/abc/checkout',
@@ -105,9 +105,9 @@ describe('orderCopy', () => {
     it('does not say a delivered order was collected', () => {
         const done = { ...order, status: 'completed' };
 
-        expect(orderCopy(done).headline).toBe('You collected Polo kelab.');
+        expect(orderCopy(done).headline).toBe('You collected your order.');
         expect(orderCopy({ ...done, fulfilment: 'delivery' }).headline).toBe(
-            'Polo kelab was delivered.',
+            'Your order was delivered.',
         );
     });
 });

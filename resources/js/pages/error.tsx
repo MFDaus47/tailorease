@@ -26,15 +26,12 @@ export default function ErrorPage({ status, title, message }: ErrorProps) {
         <>
             <Head title={title} />
             <div className="flex min-h-svh flex-col items-center justify-center bg-background px-6 text-center">
-                <a
-                    href={home}
-                    className="mb-8 inline-flex items-center gap-2.5"
-                >
+                <div className="mb-8 inline-flex items-center gap-2.5">
                     <AppLogoIcon className="size-10 flex-none" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease
                     </span>
-                </a>
+                </div>
                 <p className="text-6xl font-bold text-primary">{status}</p>
                 <h1 className="mt-4 text-2xl font-semibold text-foreground">
                     {title}

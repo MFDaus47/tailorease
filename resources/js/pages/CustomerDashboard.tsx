@@ -209,10 +209,14 @@ export default function CustomerDashboard({
                                 className="motion-rise text-sm text-muted-foreground"
                                 style={{ '--i': 0 } as React.CSSProperties}
                             >
-                                {lead && `${orderNumber(lead)} · `}
                                 {greeting()}, {first}
                                 {needsYouCount > 1 &&
                                     ` · ${needsYouCount} orders need you`}
+                                {lead && (
+                                    <span className="mt-1 block font-semibold text-foreground">
+                                        {orderNumber(lead)} · {orderTitle(lead)}
+                                    </span>
+                                )}
                             </p>
                             <h1
                                 className="motion-rise font-display text-[clamp(2.4rem,5.6vw,4.4rem)] leading-[1.02] font-bold tracking-tight text-balance"

@@ -18,6 +18,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { productPicture } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 import type { ProductSize } from '@/lib/sizes';
 
@@ -37,6 +38,7 @@ type Products = {
     colours?: string | null;
     leadTime?: string | null;
     minimumOrder?: string | null;
+    modelPath: string | null;
 };
 
 /** A number box: empty while nothing is typed, so it never starts with a 0 to type around. */
@@ -173,7 +175,7 @@ export default function ManageCatalog() {
                   }))
                 : DEFAULT_SIZES,
         });
-        setImagePreview(prod.image || null);
+        setImagePreview(prod.image ? productPicture(prod) : null);
         setShowForm(true);
     };
 
@@ -311,9 +313,9 @@ export default function ManageCatalog() {
                     >
                         <div className="relative">
                             <img
-                                src={prod.image}
+                                src={productPicture(prod)}
                                 alt={prod.name}
-                                className="h-36 w-full bg-muted object-cover"
+                                className="h-36 w-full bg-card texture-lamp object-contain"
                                 onError={(e) => {
                                     (e.target as HTMLImageElement).src =
                                         '/products-images/placeholder.jpg';
