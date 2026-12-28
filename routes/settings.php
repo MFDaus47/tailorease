@@ -10,7 +10,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
-    Route::get('settings/data', [ProfileController::class, 'export'])->middleware('throttle:6,1')->name('profile.export');
+    Route::get('settings/data', [ProfileController::class, 'export'])->middleware('throttle:6,1,export')->name('profile.export');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -21,7 +21,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('security.edit');
 
     Route::put('settings/password', [SecurityController::class, 'update'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,password')
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');

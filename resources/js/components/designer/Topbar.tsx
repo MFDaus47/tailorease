@@ -49,9 +49,12 @@ export default function Topbar({
 }: TopbarProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
+    const moreRef = useRef<HTMLButtonElement>(null);
     useDismiss(menuOpen, () => setMenuOpen(false), menuRef);
 
     const pick = (action: () => void) => () => {
+        // The menu goes away, so a window opened from it hands the keyboard back to this button.
+        moreRef.current?.focus();
         action();
         setMenuOpen(false);
     };
@@ -133,6 +136,7 @@ export default function Topbar({
 
                 <div className="export-dropdown-wrapper" ref={menuRef}>
                     <button
+                        ref={moreRef}
                         className="topbar-icon-btn"
                         onClick={() => setMenuOpen((open) => !open)}
                         aria-label="More"
@@ -163,7 +167,7 @@ export default function Topbar({
                                 onClick={pick(() => onExport('png'))}
                             >
                                 <Download size={14} aria-hidden="true" />
-                                Download picture <span>.png</span>
+                                Flat sheet <span>.png</span>
                             </button>
                             <button
                                 role="menuitem"
@@ -171,7 +175,7 @@ export default function Topbar({
                                 onClick={pick(() => onExport('jpeg'))}
                             >
                                 <Download size={14} aria-hidden="true" />
-                                Download picture <span>.jpg</span>
+                                Flat sheet <span>.jpg</span>
                             </button>
                             <button
                                 role="menuitem"
@@ -183,7 +187,7 @@ export default function Topbar({
                             </button>
                             <button
                                 role="menuitem"
-                                className="export-dropdown-item"
+                                className="export-dropdown-item pointer-coarse:hidden!"
                                 onClick={pick(onOpenShortcuts)}
                             >
                                 <Keyboard size={14} aria-hidden="true" />

@@ -1,9 +1,18 @@
-import type { SVGAttributes } from 'react';
+import { cn } from '@/lib/utils';
 
-export default function AppLogoIcon(props: SVGAttributes<SVGElement>) {
+/** The shop mark: a navy shirt with a gold measuring tape. It is on every page, so this is the small copy of logo.png. */
+export default function AppLogoIcon({ className }: { className?: string }) {
     return (
-        <svg {...props} viewBox="0 0 40 42" xmlns="http://www.w3.org/2000/svg">
-            <path d="M4 4h32v8H24v26h-8V12H4z" />
-        </svg>
+        <img
+            src="/logo-160.png"
+            alt=""
+            width={36}
+            height={36}
+            draggable={false}
+            className={cn(
+                'size-8 rounded-[20%] bg-[#f7f3ea] object-contain',
+                className,
+            )}
+        />
     );
 }

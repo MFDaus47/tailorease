@@ -14,13 +14,13 @@ import {
     CreditCard,
     Users,
 } from 'lucide-react';
-import { ButtonMark } from '@/components/atelier/ButtonMark';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 type SidebarItemData = {
     path: string;
     icon: React.ReactNode;
     label: string;
-    count?: 'incoming' | 'payments';
+    count?: 'incoming' | 'payments' | 'changes';
 };
 
 type SidebarGroup = { label?: string; items: SidebarItemData[] };
@@ -87,6 +87,7 @@ const tailorGroups: SidebarGroup[] = [
                 path: '/kanban',
                 icon: <Layers size={17} />,
                 label: 'Production board',
+                count: 'changes',
             },
             {
                 path: '/all-orders',
@@ -135,6 +136,7 @@ export default function Sidebar({ user }: SidebarProps) {
     const counts = (props as any).counts as {
         incoming: number;
         payments: number;
+        changes: number;
     } | null;
 
     if (!user) {
@@ -152,7 +154,7 @@ export default function Sidebar({ user }: SidebarProps) {
         <aside className="flex h-full w-full flex-shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-screen md:w-60">
             <div className="border-b border-sidebar-border px-5 py-5">
                 <div className="flex items-center gap-2.5">
-                    <ButtonMark className="size-8 flex-none" />
+                    <AppLogoIcon className="size-8 flex-none" />
                     <div>
                         <span className="font-display text-xl leading-none font-bold">
                             Tailor-Ease
@@ -283,6 +285,7 @@ export function getInitials(name?: string) {
         .trim()
         .split(' ')
         .filter(Boolean)
+        .slice(0, 2)
         .map((n) => n[0])
         .join('')
         .toUpperCase();

@@ -5,7 +5,7 @@
 <title>{{ $title }} {{ $number }}</title>
 <style>
     body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #1e293b; }
-    h1 { font-size: 22px; margin: 0; color: #4f46e5; }
+    h1 { font-size: 22px; margin: 0; color: #14224a; }
     .muted { color: #64748b; }
     .right { text-align: right; }
     table { width: 100%; border-collapse: collapse; }
@@ -25,12 +25,15 @@
             <h1>{{ $title }}</h1>
             <div class="muted">No. {{ $number }}</div>
             <div class="muted">Date {{ $date }}</div>
+            @if($amended ?? null)
+                <div class="muted">Amended {{ $amended }}</div>
+            @endif
         </td>
         <td class="right">
             <div class="strong">{{ $shop['name'] }}</div>
-            <div>SSM {{ $shop['ssm'] }}</div>
-            <div>{{ $shop['address'] }}</div>
-            <div>{{ $shop['phone'] }} · {{ $shop['email'] }}</div>
+            @if(filled($shop['ssm']))<div>SSM {{ $shop['ssm'] }}</div>@endif
+            @if(filled($shop['address']))<div>{{ $shop['address'] }}</div>@endif
+            @if($contact = implode(' · ', array_filter([$shop['phone'], $shop['email']])))<div>{{ $contact }}</div>@endif
         </td>
     </tr>
 </table>

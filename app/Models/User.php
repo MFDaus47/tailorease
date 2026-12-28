@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AuthMail;
 use App\Support\OrderStatus;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
@@ -75,6 +76,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         ];
     }
 
+    public function sendEmailVerificationNotification(): void
+    {
+        AuthMail::sendVerification($this);
+    }
+
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        AuthMail::sendReset($this, $token);
+    }
+
     /** @return HasMany<Order, $this> */
     public function orders(): HasMany
     {
@@ -142,6 +153,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'password' => Hash::make(Str::random(64)),
             'role' => 'customer',
             'phone' => null,
+            'organisation' => null,
             'address' => null,
             'email_verified_at' => null,
             'remember_token' => null,

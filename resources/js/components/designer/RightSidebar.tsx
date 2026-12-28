@@ -18,8 +18,10 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { Rgb } from '../../lib/cut-out';
 import { DESIGNER_FONTS } from '../../lib/designer-fonts';
 import type { PanelId } from '../../lib/garment-template';
+import { HEX } from '../../lib/part-colors';
 import type { PlacementZone } from '../../lib/placement-zones';
 import type {
     DesignElement,
@@ -41,10 +43,13 @@ interface RightSidebarProps {
     elements: DesignElement[];
     selectedElement: DesignElement | null;
     selectedId: string | null;
-    shirtColor: string;
     showLayers: boolean;
     onClose: () => void;
     onUpdate: (id: string, attrs: Partial<DesignElement>) => void;
+    /** Changes text that cannot be read on the shirt. */
+    onRecolour: () => void;
+    /** Tells the person how a change to a picture went. */
+    onSay: (message: string, type: 'success' | 'error' | 'info') => void;
     onDelete: (id: string) => void;
     onDuplicate: (id: string) => void;
     onBringForward: (id: string) => void;
@@ -100,19 +105,64 @@ function NumInput({
     step?: number;
     suffix?: string;
 }) {
+    const [typed, setTyped] = useState<string | null>(null);
+
     return (
         <div className="num-input-wrap">
             <input
                 type="number"
                 className="prop-num-input"
-                value={Math.round(value * 10) / 10}
+                value={typed ?? Math.round(value * 100) / 100}
                 min={min}
                 max={max}
                 step={step}
-                onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+                onChange={(e) => {
+                    const next = parseFloat(e.target.value);
+                    setTyped(e.target.value);
+
+                    // An emptied or half-typed box waits for the rest. Taken as 0 it would flatten the picture for good.
+                    if (
+                        next >= (min ?? -Infinity) &&
+                        next <= (max ?? Infinity)
+                    ) {
+                        onChange(next);
+                    }
+                }}
+                onBlur={() => setTyped(null)}
             />
             {suffix && <span className="prop-suffix">{suffix}</span>}
         </div>
+    );
+}
+
+/** A colour typed as a hex code. Only a whole code is used, so a half-typed one never reaches the print. */
+function HexInput({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: string;
+    onChange: (hex: string) => void;
+}) {
+    const [typed, setTyped] = useState<string | null>(null);
+
+    return (
+        <input
+            type="text"
+            aria-label={label}
+            className="prop-hex-input"
+            value={typed ?? value}
+            maxLength={7}
+            onChange={(e) => {
+                setTyped(e.target.value);
+
+                if (HEX.test(e.target.value)) {
+                    onChange(e.target.value.toLowerCase());
+                }
+            }}
+            onBlur={() => setTyped(null)}
+        />
     );
 }
 
@@ -120,10 +170,11 @@ export default function RightSidebar({
     elements,
     selectedElement,
     selectedId,
-    shirtColor,
     showLayers,
     onClose,
     onUpdate,
+    onRecolour,
+    onSay,
     onDelete,
     onDuplicate,
     onBringForward,
@@ -148,6 +199,14 @@ export default function RightSidebar({
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState('');
     const [isProcessingImage, setIsProcessingImage] = useState(false);
+    const [cleared, setCleared] = useState<{ src: string; colour: Rgb } | null>(
+        null,
+    );
+    // The same colour inside the logo goes only when it is asked for, with a second press.
+    const inside =
+        el?.type === 'image' && el.src === cleared?.src
+            ? cleared.colour
+            : undefined;
 
     const startRename = (layer: DesignElement) => {
         setEditingId(layer.id);
@@ -163,19 +222,39 @@ export default function RightSidebar({
     };
 
     const handleRemoveBg = async () => {
-        if (el && el.type === 'image') {
-            setIsProcessingImage(true);
+        if (el?.type !== 'image') {
+            return;
+        }
 
-            try {
-                const cleanSrc = await removeBackground(
-                    (el as ImageElement).src,
+        setIsProcessingImage(true);
+
+        try {
+            const cut = await removeBackground(el.src, inside);
+
+            if (cut === 'clear') {
+                onSay('This picture already has no background.', 'info');
+            } else if (cut === 'busy') {
+                onSay(
+                    'There is no plain background to remove here. It works best on a logo with one colour around it.',
+                    'info',
                 );
-                onUpdate(el.id, { src: cleanSrc } as any);
-            } catch (err) {
-                console.error('Remove BG error', err);
-            } finally {
-                setIsProcessingImage(false);
+            } else {
+                onUpdate(el.id, { src: cut.src });
+                setCleared(inside ? null : cut);
+                onSay(
+                    inside
+                        ? 'That colour is gone from inside the logo too.'
+                        : 'Background removed. To clear the same colour inside the logo, press again.',
+                    'success',
+                );
             }
+        } catch {
+            onSay(
+                'That picture could not be changed. Try another one.',
+                'error',
+            );
+        } finally {
+            setIsProcessingImage(false);
         }
     };
 
@@ -196,27 +275,10 @@ export default function RightSidebar({
         }
     };
 
-    const handleAutoRecolor = () => {
-        elements.forEach((item) => {
-            if (item.type === 'text') {
-                const currentFill = (item as TextElement).fill;
-
-                if (shirtColor === '#ffffff' && currentFill === '#ffffff') {
-                    onUpdate(item.id, { fill: '#1a1a2e' } as any);
-                } else if (
-                    shirtColor !== '#ffffff' &&
-                    currentFill === '#1a1a2e'
-                ) {
-                    onUpdate(item.id, { fill: '#ffffff' } as any);
-                }
-            }
-        });
-    };
-
     // ── Full Expanded Sidebar ──
     return (
         <aside
-            className="absolute inset-x-0 bottom-14 z-20 flex max-h-[42%] w-auto flex-col overflow-x-hidden overflow-y-auto rounded-t-2xl border-t border-border bg-background shadow-2xl md:static md:inset-auto md:z-auto md:order-2 md:h-full md:max-h-none md:w-72 md:flex-shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
+            className="absolute inset-x-0 bottom-0 z-20 flex max-h-[50%] w-auto flex-col overflow-x-hidden overflow-y-auto rounded-t-2xl border-t border-border bg-background shadow-2xl md:static md:inset-auto md:z-auto md:order-2 md:h-full md:max-h-none md:w-72 md:flex-shrink-0 md:rounded-none md:border-t-0 md:border-l md:shadow-none"
             aria-label={el ? 'Properties' : 'Layers'}
         >
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -225,13 +287,19 @@ export default function RightSidebar({
                         ? `Properties — ${el.name}`
                         : `Layers (${elements.length})`}
                 </p>
-                {el && elements.length > 0 && (
+                {elements.some((item) => item.type === 'text') && (
                     <button
-                        onClick={handleAutoRecolor}
+                        type="button"
+                        onClick={onRecolour}
                         className="shrink-0 rounded border border-primary/30 bg-primary/20 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-brass transition-all hover:bg-primary/30"
-                        title="Swap text colours to suit the garment shade"
+                        title="Change text that is hard to read on this shirt"
                     >
-                        <Palette size="1em" aria-hidden="true" /> Recolor
+                        <Palette
+                            size="1em"
+                            className="mr-1 inline"
+                            aria-hidden="true"
+                        />
+                        Fix text colours
                     </button>
                 )}
                 <button
@@ -368,31 +436,37 @@ export default function RightSidebar({
                             {/* Image Pro Processing Tools */}
                             {el.type === 'image' && (
                                 <div className="my-2 flex flex-col gap-2 rounded-lg border border-border bg-card p-2">
-                                    <span className="text-[10px] font-bold tracking-wider text-brass uppercase">
-                                        Image Filters
+                                    <span className="text-xs font-semibold text-foreground">
+                                        Picture
                                     </span>
-                                    <div className="grid grid-cols-2 gap-1.5">
+                                    <div className="grid gap-1.5">
                                         <button
+                                            type="button"
                                             onClick={handleRemoveBg}
                                             disabled={isProcessingImage}
-                                            className="rounded border border-border bg-muted px-2 py-1.5 text-xs font-semibold text-foreground transition-all hover:bg-muted disabled:opacity-50"
+                                            className="flex min-h-9 items-center justify-center gap-1.5 rounded border border-border bg-muted px-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50 pointer-coarse:min-h-11"
                                         >
                                             <Scissors
                                                 size="1em"
                                                 aria-hidden="true"
-                                            />{' '}
-                                            Remove BG
+                                            />
+                                            {isProcessingImage
+                                                ? 'Working on it…'
+                                                : inside
+                                                  ? 'Clear it inside the logo too'
+                                                  : 'Remove background'}
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={handleVintageDistress}
                                             disabled={isProcessingImage}
-                                            className="rounded border border-border bg-muted px-2 py-1.5 text-xs font-semibold text-foreground transition-all hover:bg-muted disabled:opacity-50"
+                                            className="flex min-h-9 items-center justify-center gap-1.5 rounded border border-border bg-muted px-2 text-xs font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-50 pointer-coarse:min-h-11"
                                         >
                                             <Paintbrush
                                                 size="1em"
                                                 aria-hidden="true"
-                                            />{' '}
-                                            Vintage Wash
+                                            />
+                                            Vintage wash
                                         </button>
                                     </div>
                                 </div>
@@ -768,14 +842,12 @@ export default function RightSidebar({
                                                             } as any)
                                                         }
                                                     />
-                                                    <input
-                                                        type="text"
-                                                        className="prop-hex-input"
+                                                    <HexInput
+                                                        label="Text colour code"
                                                         value={t.fill}
-                                                        onChange={(e) =>
+                                                        onChange={(fill) =>
                                                             onUpdate(el.id, {
-                                                                fill: e.target
-                                                                    .value,
+                                                                fill,
                                                             } as any)
                                                         }
                                                     />
@@ -826,14 +898,12 @@ export default function RightSidebar({
                                                             } as any)
                                                         }
                                                     />
-                                                    <input
-                                                        type="text"
-                                                        className="prop-hex-input"
+                                                    <HexInput
+                                                        label="Fill colour code"
                                                         value={s.fill}
-                                                        onChange={(e) =>
+                                                        onChange={(fill) =>
                                                             onUpdate(el.id, {
-                                                                fill: e.target
-                                                                    .value,
+                                                                fill,
                                                             } as any)
                                                         }
                                                     />
@@ -1210,6 +1280,8 @@ export default function RightSidebar({
                                             >
                                                 {onToggleVisibility && (
                                                     <button
+                                                        type="button"
+                                                        aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.name}`}
                                                         className={`layer-action-btn ${!layer.visible ? 'layer-action-btn--active' : ''}`}
                                                         onClick={() =>
                                                             onToggleVisibility(
@@ -1232,6 +1304,8 @@ export default function RightSidebar({
                                                 )}
                                                 {onToggleLock && (
                                                     <button
+                                                        type="button"
+                                                        aria-label={`${layer.locked ? 'Unlock' : 'Lock'} ${layer.name}`}
                                                         className={`layer-action-btn ${layer.locked ? 'layer-action-btn--active' : ''}`}
                                                         onClick={() =>
                                                             onToggleLock(

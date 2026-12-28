@@ -85,3 +85,15 @@ export const CLOTH_COLOURS: { hex: string; label: string }[] = [
     { hex: '#d980a8', label: 'Pink' },
     { hex: '#7a4a21', label: 'Brown' },
 ];
+
+/** The cloth a new design starts on. It sits between Navy and Black, so it has a name but no swatch of its own. */
+export const STARTING_CLOTH = { hex: '#1a1a2e', label: 'Midnight' };
+
+/** What to call a cloth colour. One mixed by hand has no name, and a hex code means nothing to most people. */
+export function clothName(hex: string): string {
+    return (
+        [...CLOTH_COLOURS, STARTING_CLOTH].find(
+            (colour) => colour.hex.toLowerCase() === hex.toLowerCase(),
+        )?.label ?? 'Your own colour'
+    );
+}

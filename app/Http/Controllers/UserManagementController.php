@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\AuthMail;
 use App\Support\OrderFilters;
 use App\Support\Shop;
 use Illuminate\Http\RedirectResponse;
@@ -53,7 +54,7 @@ class UserManagementController extends Controller
                 'role' => (string) $user->role,
                 'verified' => $user->email_verified_at !== null,
                 'disabled' => $user->isDisabled(),
-                'joined' => Shop::format($user->created_at, 'Y-m-d'),
+                'joined' => Shop::format($user->created_at, 'j M Y'),
                 'isSelf' => (string) $user->id === (string) $request->user()?->id,
             ])->values()->all(),
             'pagination' => OrderFilters::pageInfo($users),
@@ -101,9 +102,9 @@ class UserManagementController extends Controller
             return $this->refuse($user->name.' has already verified their email.');
         }
 
-        $user->sendEmailVerificationNotification();
-
-        return $this->done('Verification email sent to '.$user->email.'.');
+        return AuthMail::sendVerification($user)
+            ? $this->done('Verification email sent to '.$user->email.'.')
+            : $this->refuse('The mail server is not answering. We will try again in a few minutes.');
     }
 
     /**

@@ -43,6 +43,7 @@ type Order = {
     notes: string | null;
     hasDesign: boolean;
     designPreview?: string | null;
+    designSheet?: boolean;
     designPrint?: string | null;
     designFront?: string | null;
     designBack?: string | null;
@@ -53,12 +54,12 @@ type Order = {
 };
 
 export default function IncomingOrders() {
-    const { orders: pageOrders = [] } = usePage<{ orders: Order[] }>().props;
-    const [orders, setOrders] = useState<Order[]>(pageOrders);
+    const { orders = [] } = usePage<{ orders: Order[] }>().props;
     const [search, setSearch] = useState('');
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectTarget, setRejectTarget] = useState('');
     const [fees, setFees] = useState<Record<string, string>>({});
+    const [feeErrors, setFeeErrors] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState('');
     const root = useRef<HTMLDivElement>(null);
     const visible = useMemo(
@@ -92,11 +93,13 @@ export default function IncomingOrders() {
             `/incoming/${encodeURIComponent(id)}/accept`,
             order.fulfilment === 'delivery' && fee ? { delivery_fee: fee } : {},
             {
+                preserveScroll: true,
+                onError: (errors) =>
+                    setFeeErrors((current) => ({
+                        ...current,
+                        [id]: errors.delivery_fee ?? '',
+                    })),
                 onFinish: () => setBusy(''),
-                onSuccess: () =>
-                    setOrders((current) =>
-                        current.filter((order) => order.id !== id),
-                    ),
             },
         );
     };
@@ -106,17 +109,17 @@ export default function IncomingOrders() {
             return;
         }
 
+        setBusy(rejectTarget);
         router.post(
             `/incoming/${encodeURIComponent(rejectTarget)}/reject`,
             { reason, notes },
             {
+                preserveScroll: true,
                 onSuccess: () => {
-                    setOrders((current) =>
-                        current.filter((order) => order.id !== rejectTarget),
-                    );
                     setRejectOpen(false);
                     setRejectTarget('');
                 },
+                onFinish: () => setBusy(''),
             },
         );
     };
@@ -172,7 +175,7 @@ export default function IncomingOrders() {
                             <Card
                                 key={order.id}
                                 data-incoming-order
-                                className="p-5"
+                                className="gap-0 p-5"
                             >
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
@@ -250,6 +253,7 @@ export default function IncomingOrders() {
                                     <div className="mt-3 max-w-xs">
                                         <DesignPreview
                                             src={order.designPreview}
+                                            sheet={order.designSheet}
                                             label={`${orderNumber(order)} design`}
                                             groups={designFileGroups(
                                                 order,
@@ -266,6 +270,7 @@ export default function IncomingOrders() {
                                             <input
                                                 type="number"
                                                 min="0"
+                                                max="1000"
                                                 step="0.01"
                                                 inputMode="decimal"
                                                 value={fees[order.id] ?? ''}
@@ -278,6 +283,14 @@ export default function IncomingOrders() {
                                                 }
                                                 className="mt-1 block min-h-11 w-28 rounded-md border border-input bg-[var(--field)] px-3 text-sm text-foreground"
                                             />
+                                            {feeErrors[order.id] && (
+                                                <span
+                                                    role="alert"
+                                                    className="mt-1 block text-destructive"
+                                                >
+                                                    {feeErrors[order.id]}
+                                                </span>
+                                            )}
                                         </label>
                                     )}
                                     <button
@@ -321,6 +334,7 @@ export default function IncomingOrders() {
             <RejectOrderDialog
                 key={rejectTarget || 'reject'}
                 open={rejectOpen}
+                busy={busy !== '' && busy === rejectTarget}
                 onClose={() => {
                     setRejectOpen(false);
                     setRejectTarget('');

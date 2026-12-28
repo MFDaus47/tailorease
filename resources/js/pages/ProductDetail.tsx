@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { productPicture } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 
@@ -24,10 +25,9 @@ const TBC = 'To be confirmed';
 export default function ProductDetail({ product }: { product: Product }) {
     const [qty, setQty] = useState<Record<string, number>>({});
     const { auth, name } = usePage<{
-        auth: { user: unknown };
+        auth: { user: { role: string } | null };
         name: string;
     }>().props;
-    const orderHref = `/order-form?product=${product.id}`;
     const facts: [string, string | null][] = [
         ['Fabric', product.fabric],
         ['Colours', product.colours],
@@ -53,9 +53,10 @@ export default function ProductDetail({ product }: { product: Product }) {
             <main className="mx-auto max-w-5xl px-5 py-8 text-foreground">
                 <Link
                     href="/"
-                    className="inline-flex min-h-11 items-center text-sm font-semibold underline"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
                 >
-                    {name}
+                    <AppLogoIcon className="size-8 flex-none" />
+                    <span className="underline">{name}</span>
                 </Link>
 
                 <div className="mt-4 grid gap-8 md:grid-cols-2">
@@ -215,13 +216,20 @@ export default function ProductDetail({ product }: { product: Product }) {
                             </p>
                         </section>
 
+                        {/* Ordering is for customers: the shop's own account would only meet "You can't open this". */}
                         <Link
-                            href={orderHref}
+                            href={
+                                auth.user?.role === 'tailor'
+                                    ? '/manage-catalog'
+                                    : `/order-form?product=${product.id}`
+                            }
                             className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground"
                         >
-                            {auth.user
-                                ? 'Design and order this'
-                                : 'Sign in to design and order'}
+                            {!auth.user
+                                ? 'Sign in to design and order'
+                                : auth.user.role === 'tailor'
+                                  ? 'Edit in the catalog'
+                                  : 'Design and order this'}
                         </Link>
                     </div>
                 </div>

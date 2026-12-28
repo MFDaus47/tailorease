@@ -8,9 +8,9 @@ import { listQuery, useListFilters } from '@/lib/list-filters';
 import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
 import { FLOW, STATUS_LABEL } from '@/lib/order-status';
-import type { OrderStatus } from '@/lib/order-status';
+import type { OrderStatus, Standing } from '@/lib/order-status';
 
-type Order = {
+type Order = Standing & {
     id: string;
     number?: string | null;
     name?: string | null;
@@ -155,7 +155,7 @@ export default function AllOrders() {
                                         </span>
                                         <span className="flex flex-wrap items-center gap-3 text-sm">
                                             <StatusPill
-                                                status={order.status}
+                                                order={order}
                                                 role="tailor"
                                             />
                                             <DueBadge
@@ -221,7 +221,7 @@ export default function AllOrders() {
                                             </td>
                                             <td className="px-4 py-3">
                                                 <StatusPill
-                                                    status={order.status}
+                                                    order={order}
                                                     role="tailor"
                                                 />
                                             </td>

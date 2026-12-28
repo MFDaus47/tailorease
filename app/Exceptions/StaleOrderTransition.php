@@ -9,6 +9,6 @@ class StaleOrderTransition extends HttpException
 {
     public function __construct(public readonly string $from, public readonly string $to)
     {
-        parent::__construct(409, 'This order was changed by someone else. Reload and try again.');
+        parent::__construct(409, 'This order has already moved on, so nothing was changed.');
     }
 }

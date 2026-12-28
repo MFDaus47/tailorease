@@ -52,7 +52,7 @@ export default function MainLayout({
     }
 
     return (
-        <div className="flex h-screen overflow-hidden">
+        <div className="flex h-dvh overflow-hidden">
             {title && <Head title={title} />}
             <a
                 href="#main"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Design;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
@@ -180,4 +181,12 @@ test('dates in the export are ISO dates in Malaysian time', function () {
     $header = array_flip($rows[0]);
 
     expect($rows[1][$header['Order Date']])->toBe('2027-01-05')->and($rows[1][$header['Due Date']])->toBe('2027-02-01');
+});
+
+test('a new order tells the tailor whether its picture is a studio print sheet', function () {
+    $design = Design::factory()->create(['shirt_color' => '#112233', 'preview_layout' => 'sheet']);
+    Order::factory()->create(['design_id' => (string) $design->id]);
+
+    $this->actingAs(User::factory()->tailor()->create())->get(route('incoming'))
+        ->assertInertia(fn ($page) => $page->where('orders.0.designSheet', true)->where('orders.0.designColor', '#112233'));
 });

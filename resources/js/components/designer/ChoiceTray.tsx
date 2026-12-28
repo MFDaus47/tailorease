@@ -3,10 +3,11 @@ import { useRef, useState } from 'react';
 import type { BackgroundRecipe } from '../../lib/backgrounds/recipe';
 import type { GarmentTemplate, PanelId } from '../../lib/garment-template';
 import type { PartColors, PartKey } from '../../lib/part-colors';
-import { CLOTH_COLOURS } from '../../lib/studio-parts';
+import { CLOTH_COLOURS, clothName } from '../../lib/studio-parts';
 import type { StudioPart } from '../../lib/studio-parts';
 import { buildLook, STUDIO_TEMPLATES } from '../../lib/studio-templates';
 import type { Look } from '../../lib/studio-templates';
+import type { TeamKit } from '../../lib/team-kit';
 import type {
     BackgroundElement,
     DesignElement,
@@ -22,7 +23,7 @@ interface ChoiceTrayProps {
     template: GarmentTemplate | null;
     shirtColor: string;
     partColors: PartColors;
-    onPartColor: (part: PartKey, color: string) => void;
+    onPartColor: (part: PartKey, color: string, control?: string) => void;
     onApplyLook: (look: Look) => void;
     background: BackgroundElement | null;
     /** An uploaded design lies over the whole shirt, so a background would not be seen. */
@@ -39,15 +40,15 @@ interface ChoiceTrayProps {
     onSelect: (id: string | null) => void;
     onAddText: () => void;
     onAddImage: (src: string, name: string) => void;
+    /** Says why a chosen file was not added. */
+    onWrongFile: (message: string) => void;
     onAddShape: (shape: ShapeType) => void;
     onAddLine: () => void;
     stickers: LibrarySticker[];
     onAddSticker: (sticker: { id: string; name: string; svg: string }) => void;
-    onAddTeamKit: (kit: {
-        name: string;
-        number: string;
-        fontFamily: string;
-    }) => void;
+    /** The name and number already on the back, if any. */
+    kit: TeamKit | null;
+    onAddTeamKit: (kit: TeamKit) => void;
 }
 
 const SHAPES: { id: ShapeType; label: string }[] = [
@@ -60,6 +61,18 @@ const SHAPES: { id: ShapeType; label: string }[] = [
 ];
 
 const KIT_FONTS = ['Bebas Neue', 'Oswald', 'Montserrat', 'Poppins'] as const;
+
+/** What a browser can draw and the shop can print. Naming them also makes an iPhone hand over a JPG, not a HEIC. */
+const PICTURES = [
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'image/gif',
+    'image/svg+xml',
+];
+
+/** The server keeps pictures up to this size. */
+const MAX_PICTURE_MB = 25;
 
 const big =
     'flex min-h-14 min-w-20 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/60 hover:bg-foreground/10';
@@ -152,17 +165,14 @@ function ColourChoices({
             ? shirtColor
             : (partColors[part.part] ?? shirtColor);
     const following = part.part !== 'body' && !partColors[part.part];
-    const name = CLOTH_COLOURS.find(
-        (colour) => colour.hex.toLowerCase() === current.toLowerCase(),
-    )?.label;
 
     return (
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="text-base font-bold text-foreground">
-                    {part.label} colour
+                    {part.label} colour{' '}
                     <span className="ml-2 text-sm font-normal text-muted-foreground">
-                        {following ? 'Same as the body' : (name ?? current)}
+                        {following ? 'Same as the body' : clothName(current)}
                     </span>
                 </h2>
                 {part.part !== 'body' && !following && (
@@ -219,6 +229,8 @@ function ColourChoices({
 }
 
 function StyleChoices({ template, onApplyLook }: ChoiceTrayProps) {
+    const [last, setLast] = useState(-1);
+
     if (!template) {
         return (
             <p className="text-sm text-muted-foreground">
@@ -231,35 +243,39 @@ function StyleChoices({ template, onApplyLook }: ChoiceTrayProps) {
         spec,
         look: buildLook(spec, template),
     }));
+    const wear = (index: number) => {
+        setLast(index);
+        onApplyLook(looks[index].look);
+    };
 
     return (
         <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-foreground">
-                    Start from a style
+                    Start from a style{' '}
                     <span className="ml-2 text-sm font-normal text-muted-foreground">
                         You can change every part after.
                     </span>
                 </h2>
                 <button
                     type="button"
-                    onClick={() =>
-                        onApplyLook(
-                            looks[Math.floor(Math.random() * looks.length)]
-                                .look,
-                        )
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-foreground/10"
+                    onClick={() => {
+                        // Any style but the one that is on, or a tap could seem to do nothing.
+                        const others = looks.length - (last < 0 ? 0 : 1);
+                        const step = 1 + Math.floor(Math.random() * others);
+                        wear((last + step) % looks.length);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-foreground hover:bg-foreground/10"
                 >
                     <Shuffle size={14} aria-hidden="true" /> Surprise me
                 </button>
             </div>
             <div className="flex gap-2 overflow-x-auto pb-1">
-                {looks.map(({ spec, look }) => (
+                {looks.map(({ spec, look }, index) => (
                     <button
                         key={spec.id}
                         type="button"
-                        onClick={() => onApplyLook(look)}
+                        onClick={() => wear(index)}
                         className="flex w-28 shrink-0 flex-col items-center gap-1 rounded-xl border border-border bg-secondary p-2 text-center transition-colors hover:border-primary/60"
                     >
                         <LookThumb look={look} />
@@ -286,6 +302,7 @@ function ArtChoices({
     onSelect,
     onAddText,
     onAddImage,
+    onWrongFile,
     onAddShape,
     onAddLine,
     stickers,
@@ -303,13 +320,32 @@ function ArtChoices({
         template?.panels.some((panel) => panel.id === piece) ?? false;
 
     const readFile = (file: File | undefined) => {
-        if (!file || !file.type.startsWith('image/')) {
+        if (!file) {
+            return;
+        }
+
+        if (!PICTURES.includes(file.type)) {
+            onWrongFile(
+                /\.(ai|pdf|eps)$/i.test(file.name)
+                    ? 'Upload AI, PDF and EPS files on the order form. Here you can add a PNG, JPG, WebP, GIF or SVG.'
+                    : 'That file can\u2019t be added. Use a PNG, JPG, WebP, GIF or SVG picture.',
+            );
+
+            return;
+        }
+
+        if (file.size > MAX_PICTURE_MB * 1024 * 1024) {
+            onWrongFile(
+                `That picture is over ${MAX_PICTURE_MB} MB. Use a smaller one.`,
+            );
+
             return;
         }
 
         const reader = new FileReader();
-        reader.onload = (event) =>
-            onAddImage(event.target?.result as string, file.name);
+        reader.onload = () => onAddImage(reader.result as string, file.name);
+        reader.onerror = () =>
+            onWrongFile('That picture could not be read. Try another one.');
         reader.readAsDataURL(file);
     };
 
@@ -317,7 +353,7 @@ function ArtChoices({
         <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-foreground">
-                    {part.label}
+                    {part.label}{' '}
                     <span className="ml-2 text-sm font-normal text-muted-foreground">
                         {layers.length === 0
                             ? 'Nothing here yet. Add something.'
@@ -350,7 +386,7 @@ function ArtChoices({
             <input
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept={PICTURES.join()}
                 className="hidden"
                 aria-label="Upload image file"
                 onChange={(event) => {
@@ -460,12 +496,12 @@ function ArtChoices({
     );
 }
 
-function KitChoices({ onAddTeamKit }: ChoiceTrayProps) {
-    const [kit, setKit] = useState({
-        name: '',
-        number: '10',
-        fontFamily: 'Bebas Neue',
-    });
+function KitChoices({ kit: worn, onAddTeamKit }: ChoiceTrayProps) {
+    const [kit, setKit] = useState<TeamKit>(
+        () => worn ?? { name: '', number: '10', fontFamily: 'Bebas Neue' },
+    );
+    // A font picked under Fine-tune stays in the list, so the box never shows a different one.
+    const fonts = [...new Set<string>([...KIT_FONTS, kit.fontFamily])];
 
     return (
         <form
@@ -476,9 +512,9 @@ function KitChoices({ onAddTeamKit }: ChoiceTrayProps) {
             }}
         >
             <h2 className="text-base font-bold text-foreground">
-                Name and number
+                Name and number{' '}
                 <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    Goes on the back, centred. Add one per player.
+                    Goes on the back, centred.
                 </span>
             </h2>
             <div className="grid gap-2 sm:grid-cols-[1fr_96px_160px_auto]">
@@ -515,7 +551,7 @@ function KitChoices({ onAddTeamKit }: ChoiceTrayProps) {
                             setKit({ ...kit, fontFamily: event.target.value })
                         }
                     >
-                        {KIT_FONTS.map((font) => (
+                        {fonts.map((font) => (
                             <option key={font} value={font}>
                                 {font}
                             </option>
@@ -526,7 +562,7 @@ function KitChoices({ onAddTeamKit }: ChoiceTrayProps) {
                     type="submit"
                     className="self-end rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:brightness-110"
                 >
-                    Add to back
+                    {worn ? 'Update the back' : 'Add to back'}
                 </button>
             </div>
         </form>

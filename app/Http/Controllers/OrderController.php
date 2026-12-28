@@ -2,20 +2,26 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\StaleOrderTransition;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Rules\IsUploadKind;
+use App\Support\Amendments;
+use App\Support\ChipPayments;
 use App\Support\Documents;
+use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Support\OrderStatus;
 use App\Support\PaymentFormatter;
+use App\Support\QrCode;
 use App\Support\RasterizerBusy;
 use App\Support\Shop;
 use App\Support\StoredFile;
@@ -68,7 +74,7 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $this->withModels($orders),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders)),
             // For the garment each order is drawn with, and the "make another" shelf.
             'products' => ProductController::shelf(),
         ]);
@@ -91,29 +97,6 @@ class OrderController extends Controller
                 ->all();
 
         return array_map(fn (array $order) => [...$order, 'modelPath' => $models[$order['productId'] ?? ''] ?? null], $orders);
-    }
-
-    /**
-     * The shirt colour and picture kind of each studio design, so the order page can show it on a 3D shirt.
-     *
-     * @param  array<int, array<string, mixed>>  $orders
-     * @return array<int, array<string, mixed>>
-     */
-    private function withDesign(array $orders): array
-    {
-        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
-        $designs = $ids === []
-            ? []
-            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout', 'elements.type', 'elements.panels'])->keyBy(fn (Design $design) => (string) $design->id)->all();
-
-        return array_map(fn (array $order) => [
-            ...$order,
-            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
-            'designSheet' => $design?->preview_layout === 'sheet',
-            'designPatternedSleeves' => collect($design->elements ?? [])->contains(
-                fn ($element) => is_array($element) && ($element['type'] ?? null) === 'background' && in_array('sleeve_left', (array) ($element['panels'] ?? []), true),
-            ),
-        ], $orders);
     }
 
     public function create(Request $request): Response
@@ -141,12 +124,12 @@ class OrderController extends Controller
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
                 'via' => (string) ($message->channel ?? 'web'),
-                'time' => Shop::format($message->created_at, 'M d, g:i A'),
+                'time' => Shop::format($message->created_at, 'j M, g:i a'),
             ])
             ->all();
 
         return Inertia::render('OrderTracking', [
-            'order' => $this->withDesign($this->withModels([OrderFormatter::forCustomer($order)]))[0],
+            'order' => OrderFormatter::withDesigns($this->withModels([OrderFormatter::forCustomer($order)]))[0],
             'messages' => $messages,
             'payments' => Payment::query()
                 ->where('order_id', (string) $order->id)
@@ -155,7 +138,67 @@ class OrderController extends Controller
                 ->map(fn (Payment $payment) => PaymentFormatter::present($payment))
                 ->all(),
             'viewer' => $this->viewer($request, $order),
+            'amendments' => OrderAmendment::query()
+                ->where('order_id', (string) $order->id)
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (OrderAmendment $amendment) => Amendments::present($amendment))
+                ->all(),
+            'amendable' => $this->amendable($request, $order),
+            // Only the customer sees their code. The tailor types what they are shown.
+            'pickupCode' => (string) $order->customer_id === (string) $request->user()->id && $order->status === 'ready'
+                ? $order->pickup_code
+                : null,
+            'paymentQr' => $this->paymentQr($request, $order),
         ]);
+    }
+
+    /**
+     * What the change-request form needs, or null when this person cannot send one now.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function amendable(Request $request, Order $order): ?array
+    {
+        if ((string) $order->customer_id !== (string) $request->user()->id || $request->user()->isTailor() || Amendments::problem($order) !== null) {
+            return null;
+        }
+
+        $closes = Amendments::closesAt($order);
+
+        return [
+            'closesAt' => $closes ? Shop::format($closes, 'd M Y, g:i a') : null,
+            // Sen, so the page adds up exactly as the server does.
+            'lines' => array_map(fn (array $line) => [
+                'product' => $line['product_name'],
+                'sizes' => array_map(
+                    fn (string $size, int $price) => ['size' => $size, 'quantity' => $line['sizes'][$size], 'priceSen' => $price],
+                    array_map(strval(...), array_keys($line['prices'])),
+                    array_values($line['prices']),
+                ),
+            ], Amendments::lines($order)),
+            'deliveryFeeSen' => (int) $order->delivery_fee_sen,
+            'totalSen' => (int) $order->total_sen,
+            'paidSen' => Amendments::paidSen($order),
+        ];
+    }
+
+    /**
+     * The QR for an unpaid online payment, for the tailor's screen.
+     *
+     * @return array{image: string, kind: string, amount: float}|null
+     */
+    private function paymentQr(Request $request, Order $order): ?array
+    {
+        if ($request->user()?->getAttribute('role') !== 'tailor') {
+            return null;
+        }
+
+        $payment = Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->where('status', Payment::PENDING)->first();
+
+        return $payment && filled($payment->chip_checkout_url)
+            ? ['image' => QrCode::dataUri((string) $payment->chip_checkout_url), 'kind' => (string) $payment->kind, 'amount' => Money::toRm((int) $payment->amount_sen)]
+            : null;
     }
 
     public function myOrders(Request $request): Response
@@ -167,7 +210,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all()),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all())),
             'pagination' => OrderFilters::pageInfo($orders),
             'filters' => $filters->toArray(),
         ]);
@@ -242,7 +285,8 @@ class OrderController extends Controller
                         'original' => $original,
                     ])."\n";
                     flush();
-                } catch (\RuntimeException $exception) {
+                } catch (\RuntimeException|ValidationException $exception) {
+                    // The answer has started, so nothing else can turn a refusal into a message any more.
                     echo json_encode([
                         'event' => 'error',
                         'message' => $exception->getMessage(),
@@ -273,19 +317,22 @@ class OrderController extends Controller
         }
     }
 
-    public function edit(Request $request, Order $order): Response
+    public function edit(Request $request, Order $order): Response|RedirectResponse
     {
         Gate::authorize('update', $order);
         $order = Order::findOrFail((string) $order->id);
-        $design = $order->design_id
-            ? $this->designFor($request, (string) $order->design_id)
-            : $this->designFor($request, $request->query('design'));
+
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
+        }
 
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
             'orderToEdit' => OrderFormatter::forEdit($order),
-            'design' => $design,
+            // The designer sends the customer back here with the design they just made, which replaces the order's own.
+            'design' => $this->designFor($request, $request->query('design') ?? (string) $order->design_id),
             'productId' => $order->product_id,
+            'needsPhone' => ! filled($request->user()->phone),
         ]);
     }
 
@@ -293,17 +340,21 @@ class OrderController extends Controller
     {
         $order = Order::findOrFail((string) $order->id);
 
-        if (! in_array($order->status, ['pending', 'rejected'], true)) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited.']);
-
-            return back();
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(back());
         }
 
-        $order->update($this->payload($request, $order));
+        $sentAgain = $order->status === 'rejected';
 
-        // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
-        if ($order->status === 'rejected') {
-            $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+        try {
+            $order->revise($this->payload($request, $order));
+
+            // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
+            if ($sentAgain) {
+                $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+            }
+        } catch (StaleOrderTransition) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
         }
 
         $this->attachDesign($request, $order);
@@ -311,14 +362,21 @@ class OrderController extends Controller
         Notifier::toTailors(
             'order',
             'Order updated',
-            "{$request->user()->name} resubmitted {$order->number}.",
+            $request->user()->name.' '.($sentAgain ? 'changed and sent again' : 'changed')." {$order->number}.",
             (string) $order->id,
             mail: true,
         );
 
         return redirect()
             ->route('my-orders')
-            ->with('success', 'Order resubmitted successfully!');
+            ->with('success', $sentAgain ? 'Your order was sent again.' : 'Your changes are saved.');
+    }
+
+    private function tooLateToEdit(RedirectResponse $response): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited. If something has to change, message the shop on the order page.']);
+
+        return $response;
     }
 
     /**
@@ -858,7 +916,13 @@ class OrderController extends Controller
                 ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'))
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
-            'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'canEdit' => $owns && ! $isTailor && OrderStatus::canEdit($status),
+            'canShowPaymentQr' => $isTailor && ChipPayments::enabled() && (
+                ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit', exceptChip: true))
+                || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance', exceptChip: true))
+            ),
+            'canDispatch' => $isTailor && $status === 'ready' && $order->fulfilment === 'delivery',
+            'canConfirmReceived' => $owns && ! $isTailor && $status === 'ready' && (bool) $order->dispatched_at,
             'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
             'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
@@ -869,8 +933,11 @@ class OrderController extends Controller
         ];
     }
 
-    private function hasLivePayment(Order $order, string $kind): bool
+    /** With `exceptChip`, an online payment nobody has paid yet does not count: it can be shown again. */
+    private function hasLivePayment(Order $order, string $kind, bool $exceptChip = false): bool
     {
-        return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
+        $payment = Payment::query()->where('active_key', $order->id.':'.$kind)->first();
+
+        return $payment !== null && ! ($exceptChip && $payment->method === 'chip' && $payment->status === Payment::PENDING);
     }
 }

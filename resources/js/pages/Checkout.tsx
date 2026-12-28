@@ -13,6 +13,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { METHOD_LABELS } from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
+import { useClipboard } from '@/hooks/use-clipboard';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { formatRM } from '@/lib/money';
 import { orderNumber, orderTitle } from '@/lib/order-label';
@@ -29,11 +30,12 @@ type Order = {
     total: number;
 };
 
+/** Null where the shop has not filled the detail in yet. */
 type Instructions = {
-    bank_name: string;
-    account_name: string;
-    account_number: string;
-    duitnow_id: string;
+    bank_name: string | null;
+    account_name: string | null;
+    account_number: string | null;
+    duitnow_id: string | null;
 };
 
 type Props = {
@@ -54,33 +56,68 @@ const METHOD_ICON: Record<string, React.ReactNode> = {
     cash: <Banknote size={16} aria-hidden />,
 };
 
-function CopyRow({ label, value }: { label: string; value: string }) {
+/** Why checkout asks for nothing, going by where the order is. */
+function nothingToPay(order: Order): string {
+    if (order.status === 'cancelled') {
+        return 'This order was cancelled, so there is nothing to pay.';
+    }
+
+    if (order.status === 'pending' || order.status === 'rejected') {
+        return 'You can pay the deposit once the shop accepts the order.';
+    }
+
+    return order.owed > 0
+        ? `Your deposit is in. The other ${formatRM(order.owed)} is due when the order is ready.`
+        : 'This order is fully paid.';
+}
+
+function CopyRow({ label, value }: { label: string; value: string | null }) {
     const [done, setDone] = useState(false);
+    const [, copy] = useClipboard();
+
+    const onCopy = async () => {
+        if (!value) {
+            return;
+        }
+
+        if (!(await copy(value))) {
+            toast.error('Could not copy. Press and hold the text to copy it.');
+
+            return;
+        }
+
+        setDone(true);
+        toast.success(`${label} copied`);
+        setTimeout(() => setDone(false), 1500);
+    };
 
     return (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
+        <div className="flex min-h-15 items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2">
             <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">{label}</p>
-                <p className="truncate font-mono text-sm text-foreground">
-                    {value}
-                </p>
+                {value ? (
+                    <p className="font-mono text-sm break-words text-foreground">
+                        {value}
+                    </p>
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        To be confirmed by the shop
+                    </p>
+                )}
             </div>
-            <button
-                type="button"
-                onClick={() => {
-                    navigator.clipboard?.writeText(value);
-                    setDone(true);
-                    toast.success(`${label} copied`);
-                    setTimeout(() => setDone(false), 1500);
-                }}
-                aria-label={`Copy ${label}`}
-                className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-input px-3 text-xs font-medium hover:bg-muted"
-            >
-                {done ? <Check size={14} /> : <Copy size={14} />}
-                <span className="hidden sm:inline">
-                    {done ? 'Copied' : 'Copy'}
-                </span>
-            </button>
+            {value && (
+                <button
+                    type="button"
+                    onClick={() => void onCopy()}
+                    aria-label={`Copy ${label.toLowerCase()}`}
+                    className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-md border border-input px-3 text-xs font-medium hover:bg-muted"
+                >
+                    {done ? <Check size={14} /> : <Copy size={14} />}
+                    <span className="hidden sm:inline">
+                        {done ? 'Copied' : 'Copy'}
+                    </span>
+                </button>
+            )}
         </div>
     );
 }
@@ -142,20 +179,24 @@ export default function Checkout({
         );
     };
 
-    const payOnline = () => {
+    const send = (path: string, method: 'get' | 'post' = 'post') => {
         if (submitting) {
             return;
         }
 
         setSubmitting(true);
-        router.post(
-            `/orders/${order.id}/payments/chip`,
-            {},
-            { onFinish: () => setSubmitting(false) },
-        );
+        router.visit(`/orders/${order.id}/payments/${path}`, {
+            method,
+            onFinish: () => setSubmitting(false),
+        });
     };
 
-    const heading = kind === 'balance' ? 'Pay the balance' : 'Pay the deposit';
+    const heading =
+        kind === 'balance'
+            ? 'Pay the balance'
+            : kind === 'deposit'
+              ? 'Pay the deposit'
+              : 'Nothing to pay right now';
     const manualLabel =
         method === 'cash'
             ? "Tell the shop I'll pay cash"
@@ -187,30 +228,24 @@ export default function Checkout({
                                 {chipUrl && (
                                     <a
                                         href={chipUrl}
-                                        className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground"
+                                        className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground hover:opacity-90"
                                     >
                                         Continue to CHIP
                                     </a>
                                 )}
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        router.get(
-                                            `/orders/${order.id}/payments/chip-return`,
-                                        )
-                                    }
-                                    className="min-h-11 rounded-md border border-input bg-card px-4 text-sm font-semibold"
+                                    onClick={() => send('chip-return', 'get')}
+                                    disabled={submitting}
+                                    className="min-h-11 rounded-md border border-input bg-card px-4 text-sm font-semibold hover:bg-muted disabled:opacity-50"
                                 >
                                     I paid, check now
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        router.post(
-                                            `/orders/${order.id}/payments/chip-cancel`,
-                                        )
-                                    }
-                                    className="min-h-11 rounded-md px-4 text-sm text-muted-foreground underline"
+                                    onClick={() => send('chip-cancel')}
+                                    disabled={submitting}
+                                    className="min-h-11 rounded-md px-4 text-sm text-muted-foreground underline disabled:opacity-50"
                                 >
                                     Cancel and pay another way
                                 </button>
@@ -234,7 +269,7 @@ export default function Checkout({
                         </div>
                     ) : !kind ? (
                         <div className="rounded-xl border border-border bg-card p-5 text-sm text-muted-foreground">
-                            This order is not ready for a payment yet.
+                            {nothingToPay(order)}
                         </div>
                     ) : (
                         <>
@@ -254,7 +289,7 @@ export default function Checkout({
                                     </p>
                                     <button
                                         type="button"
-                                        onClick={payOnline}
+                                        onClick={() => send('chip')}
                                         disabled={submitting}
                                         className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
                                     >
@@ -348,6 +383,22 @@ export default function Checkout({
                                             {/* TODO(reezal): add the shop's DuitNow QR image here. */}
                                         </div>
                                     )}
+                                    {(method === 'bank_transfer'
+                                        ? [
+                                              instructions.bank_name,
+                                              instructions.account_name,
+                                              instructions.account_number,
+                                          ]
+                                        : method === 'duitnow'
+                                          ? [instructions.duitnow_id]
+                                          : []
+                                    ).includes(null) && (
+                                        <p className="text-sm text-foreground">
+                                            Some details are missing. Message
+                                            the shop on the order page before
+                                            you send money.
+                                        </p>
+                                    )}
                                     {method === 'cash' && (
                                         <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
                                             Bring {formatRM(amount)} to the
@@ -400,7 +451,7 @@ export default function Checkout({
                                                                 null,
                                                         )
                                                     }
-                                                    className="mt-1 block w-full text-sm"
+                                                    className="file-field"
                                                 />
                                                 {errors.receipt && (
                                                     <span className="mt-1 block text-xs text-destructive">

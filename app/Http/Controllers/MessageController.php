@@ -75,6 +75,7 @@ class MessageController extends Controller
             }
         }
 
-        return back()->with('success', 'Message sent.');
+        // The message shows up in the conversation, which says it was sent.
+        return back();
     }
 }

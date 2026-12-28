@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Bell, House, Package, Plus, Settings } from 'lucide-react';
 import type { ReactNode } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { HeaderActions } from '@/components/layouts/HeaderActions';
 import { cn } from '@/lib/utils';
@@ -84,7 +85,7 @@ export function CustomerShell({
                         href="/dashboard"
                         className="flex items-center gap-2.5 rounded-full pr-2"
                     >
-                        <ButtonMark className="size-8 flex-none" />
+                        <AppLogoIcon className="size-8 flex-none" />
                         <span className="font-display text-[22px] leading-none font-bold tracking-tight">
                             Tailor-Ease
                         </span>

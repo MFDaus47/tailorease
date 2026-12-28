@@ -13,8 +13,8 @@ export type OrderStatus =
 
 export type Role = 'customer' | 'tailor';
 
-/** you = the viewer must act, other = waiting on the other side, done = nothing left to do. */
-export type Who = 'you' | 'other' | 'done';
+/** you = the viewer must act, other = waiting on the other side, done = finished well, off = called off. */
+export type Who = 'you' | 'other' | 'done' | 'off';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
     pending: 'New',
@@ -50,6 +50,21 @@ export const THREAD: { status: OrderStatus; label: string; short: string }[] = [
     { status: 'completed', label: 'Collected', short: 'Collected' },
 ];
 
+/** The stops for one order. An order that is delivered ends at the customer's door, not at the shop. */
+export function threadStops(fulfilment?: string): typeof THREAD {
+    if (fulfilment !== 'delivery') {
+        return THREAD;
+    }
+
+    return THREAD.map((stop) =>
+        stop.status === 'ready'
+            ? { ...stop, label: 'Ready to deliver' }
+            : stop.status === 'completed'
+              ? { ...stop, label: 'Delivered', short: 'Delivered' }
+              : stop,
+    );
+}
+
 /** Where an order sits on THREAD, or -1 for rejected, cancelled or an unknown status. */
 export function threadIndex(status: string): number {
     return THREAD.findIndex((stop) => stop.status === status);
@@ -78,7 +93,7 @@ const CUSTOMER: Record<OrderStatus, [Who, string]> = {
     ready: ['you', 'Collect it and pay the balance'],
     completed: ['done', 'Collected'],
     rejected: ['you', 'Edit and send it again'],
-    cancelled: ['done', 'Cancelled'],
+    cancelled: ['off', 'Cancelled'],
 };
 
 const TAILOR: Record<OrderStatus, [Who, string]> = {
@@ -90,14 +105,98 @@ const TAILOR: Record<OrderStatus, [Who, string]> = {
     ready: ['other', 'Waiting for the customer to collect'],
     completed: ['done', 'Collected'],
     rejected: ['other', 'Waiting for the customer to resubmit'],
-    cancelled: ['done', 'Cancelled'],
+    cancelled: ['off', 'Cancelled'],
 };
 
-export function waitingOn(status: OrderStatus, role: Role) {
-    const [who, text] = (role === 'tailor' ? TAILOR : CUSTOMER)[status] ?? [
-        'done',
-        STATUS_LABEL[status] ?? String(status),
-    ];
+/** What the wording needs to know about an order besides its status. */
+export type Standing = {
+    status: string;
+    /** Ringgit still to pay, counting only payments the shop has confirmed. */
+    owed?: number;
+    fulfilment?: string;
+    /** A payment that does not count yet: `shop` is waiting for the shop to confirm it, `online` was started and not finished. */
+    paymentPending?: 'shop' | 'online' | null;
+    /** The day a delivery order was handed to the courier, or null while it is still at the shop. */
+    dispatchedAt?: string | null;
+    /** An open change request: `pending` waits for the shop, `awaiting_customer` for the customer. */
+    changeRequest?: 'pending' | 'awaiting_customer' | null;
+};
+
+/** Where the status alone would give the wrong answer: a payment on its way, a paid balance, or a delivery. */
+function exception(order: Standing, role: Role): [Who, string] | null {
+    const tailor = role === 'tailor';
+    const delivery = order.fulfilment === 'delivery';
+
+    // The order is held until a change request is settled, so that comes before anything else.
+    if (order.changeRequest === 'awaiting_customer') {
+        return tailor
+            ? ['other', 'Waiting for the customer to answer the new terms']
+            : ['you', 'Answer the shop’s new terms'];
+    }
+
+    if (order.changeRequest === 'pending' && tailor) {
+        return ['you', 'Answer the change request'];
+    }
+
+    if (order.status === 'accepted' || order.status === 'ready') {
+        if (order.paymentPending === 'shop') {
+            return tailor
+                ? ['you', 'Check the payment and confirm it']
+                : ['other', 'Waiting for the shop to confirm your payment'];
+        }
+
+        if (order.paymentPending === 'online' && !tailor) {
+            return ['you', 'Finish your online payment'];
+        }
+    }
+
+    if (order.status === 'completed' && delivery) {
+        return ['done', 'Delivered'];
+    }
+
+    if (order.status !== 'ready') {
+        return null;
+    }
+
+    // A parcel can leave before it is paid, when the shop gave a reason.
+    if (delivery && order.dispatchedAt) {
+        return order.owed === 0
+            ? [
+                  'other',
+                  tailor ? 'Sent. Waiting to arrive' : 'On its way to you',
+              ]
+            : tailor
+              ? ['other', 'Sent. Waiting for the balance']
+              : ['you', 'On its way. Pay the balance'];
+    }
+
+    if (order.owed === 0) {
+        return tailor
+            ? delivery
+                ? ['you', 'Send the parcel']
+                : null
+            : delivery
+              ? ['other', 'Paid. The shop delivers it next']
+              : ['you', 'Collect it from the shop'];
+    }
+
+    return delivery
+        ? tailor
+            ? ['other', 'Waiting for the balance, then deliver it']
+            : ['you', 'Pay the balance for delivery']
+        : null;
+}
+
+export function waitingOn(
+    order: Standing,
+    role: Role,
+): { who: Who; text: string } {
+    const status = order.status as OrderStatus;
+    const [who, text] = exception(order, role) ??
+        (role === 'tailor' ? TAILOR : CUSTOMER)[status] ?? [
+            'done',
+            STATUS_LABEL[status] ?? order.status,
+        ];
 
     return { who, text };
 }
@@ -107,6 +206,7 @@ export const WHO_CLASS: Record<Who | 'late', string> = {
     other: 'bg-shop-bg text-shop',
     done: 'bg-done-bg text-done',
     late: 'bg-late-bg text-late',
+    off: 'bg-muted text-foreground',
 };
 
 const FINISHED: OrderStatus[] = ['completed', 'rejected', 'cancelled'];
@@ -165,13 +265,17 @@ export function dueInfo(
     };
 }
 
-/** What the customer has to pay right now: the deposit once the shop accepts, the balance once it is ready. */
-export function payNow(order: {
-    status: string;
-    deposit: number;
-    paid: number;
-    owed: number;
-}): number {
+/**
+ * What the customer has to pay right now: the deposit once the shop accepts, the balance once it is ready, and
+ * nothing while the shop still has to confirm what they sent.
+ */
+export function payNow(
+    order: Standing & { deposit: number; paid: number; owed: number },
+): number {
+    if (order.paymentPending === 'shop') {
+        return 0;
+    }
+
     if (order.status === 'accepted') {
         return Math.max(0, order.deposit - order.paid);
     }

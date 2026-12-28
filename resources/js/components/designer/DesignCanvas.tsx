@@ -22,6 +22,7 @@ import {
 import useImage from 'use-image';
 import { useAppearance } from '../../hooks/use-appearance';
 import { paintBackground } from '../../lib/backgrounds/render';
+import { clampZoom, TOUCH } from '../../lib/canvas-zoom';
 import { ensureFonts, fontStack, textFamilies } from '../../lib/designer-fonts';
 import { layoutText, shapePolygon } from '../../lib/element-render';
 import type { Panel } from '../../lib/garment-template';
@@ -42,10 +43,16 @@ import type {
 
 const RULER = 24;
 const PAD = 26;
-const MIN_ZOOM = 0.25;
-const MAX_ZOOM = 6;
 const SNAP_PX = 7;
 const ANGLE_SNAPS = [0, 45, 90, 135, 180, 225, 270, 315];
+
+// A phone has three pixels to a point. Two are sharp enough, and dragging stays smooth.
+if (TOUCH) {
+    Konva.pixelRatio = Math.min(window.devicePixelRatio, 2);
+}
+
+/** A millimetre of the piece, and where on the screen it should be. */
+type Hold = { clientX: number; clientY: number; mmX: number; mmY: number };
 
 type Handlers = {
     select: (id: string) => void;
@@ -79,6 +86,14 @@ interface DesignCanvasProps {
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;
+
+/** The rotate handle stands this far from its layer. Near the top of the piece it goes below, or it is cut off. */
+const ROTATE_REACH = 60;
+
+/** A finger is wider than the handle it aims at. */
+function easyToGrab(anchor: Konva.Rect) {
+    anchor.hitStrokeWidth(22);
+}
 
 // ── Element nodes ────────────────────────────────────────────────────────────
 
@@ -124,6 +139,8 @@ function nodeProps(
         opacity: el.opacity ?? 1,
         visible: el.visible && !hidden,
         draggable: !el.locked && el.visible,
+        // Something that cannot be moved must not stop a finger from scrolling the piece.
+        preventDefault: !el.locked,
         onMouseDown: (event: Konva.KonvaEventObject<MouseEvent>) => {
             event.cancelBubble = true;
             handlers.select(el.id);
@@ -321,12 +338,9 @@ export default function DesignCanvas({
     const statusRef = useRef<HTMLSpanElement>(null);
     const cursorXRef = useRef<HTMLDivElement>(null);
     const cursorYRef = useRef<HTMLDivElement>(null);
-    const zoomAnchor = useRef<{
-        clientX: number;
-        clientY: number;
-        mmX: number;
-        mmY: number;
-    } | null>(null);
+    const zoomAnchor = useRef<Hold | null>(null);
+    const centre = useRef<Hold | null>(null);
+    const pinching = useRef(false);
     const [viewport, setViewport] = useState({ width: 900, height: 640 });
     const [fontsReady, setFontsReady] = useState(0);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -401,29 +415,56 @@ export default function DesignCanvas({
     const stageWidth = Math.max(40, panel.widthMm * scale);
     const stageHeight = Math.max(40, panel.heightMm * scale);
 
-    // Zoom around the pointer: keep the millimetre under the cursor where it was.
-    useLayoutEffect(() => {
-        const anchor = zoomAnchor.current;
-        const host = hostRef.current;
-        const sheet = sheetRef.current;
-
-        if (!anchor || !host || !sheet) {
-            return;
-        }
-
-        zoomAnchor.current = null;
-        const box = sheet.getBoundingClientRect();
-        host.scrollLeft += box.left + anchor.mmX * scale - anchor.clientX;
-        host.scrollTop += box.top + anchor.mmY * scale - anchor.clientY;
-    }, [scale]);
-
     const zoomRef = useRef(zoom);
     const scaleRef = useRef(scale);
 
+    /** The millimetre under a point of the screen. */
+    const under = useCallback((clientX: number, clientY: number): Hold => {
+        const box = sheetRef.current?.getBoundingClientRect();
+
+        return {
+            clientX,
+            clientY,
+            mmX: (clientX - (box?.left ?? 0) - RULER) / scaleRef.current,
+            mmY: (clientY - (box?.top ?? 0) - RULER) / scaleRef.current,
+        };
+    }, []);
+
+    const underCentre = useCallback(() => {
+        const box = hostRef.current?.getBoundingClientRect();
+
+        centre.current = box
+            ? under(box.left + box.width / 2, box.top + box.height / 2)
+            : null;
+    }, [under]);
+
+    /** Scrolls so that the millimetre is at its place on the screen. */
+    const bringTo = useCallback(({ clientX, clientY, mmX, mmY }: Hold) => {
+        const host = hostRef.current;
+        const box = sheetRef.current?.getBoundingClientRect();
+
+        if (host && box) {
+            host.scrollLeft +=
+                box.left + RULER + mmX * scaleRef.current - clientX;
+            host.scrollTop +=
+                box.top + RULER + mmY * scaleRef.current - clientY;
+        }
+    }, []);
+
+    // Zoom around the pointer or the fingers; with the buttons, around the middle of the view.
     useLayoutEffect(() => {
+        const zoomed = scaleRef.current !== scale;
         zoomRef.current = zoom;
         scaleRef.current = scale;
-    }, [zoom, scale]);
+        const hold = zoomAnchor.current ?? centre.current;
+        zoomAnchor.current = null;
+
+        if (zoomed && hold) {
+            bringTo(hold);
+        }
+
+        underCentre();
+    }, [zoom, scale, bringTo, underCentre]);
 
     useEffect(() => {
         const host = hostRef.current;
@@ -432,45 +473,97 @@ export default function DesignCanvas({
             return;
         }
 
+        const zoomTo = (zoom: number, hold: Hold) => {
+            const next = clampZoom(zoom);
+
+            if (next === zoomRef.current) {
+                bringTo(hold);
+            } else {
+                zoomAnchor.current = hold;
+                onZoomChange(next);
+            }
+        };
+
+        // Two fingers zoom and move the piece. The canvas itself must not see them, or it drags a layer along.
+        let pinch: { spread: number; zoom: number; hold: Hold } | null = null;
+        const fingers = ({ touches: [a, b] }: TouchEvent) => ({
+            spread: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+            clientX: (a.clientX + b.clientX) / 2,
+            clientY: (a.clientY + b.clientY) / 2,
+        });
+        const onTouchStart = (event: TouchEvent) => {
+            if (event.touches.length < 2) {
+                return;
+            }
+
+            event.stopPropagation();
+            pinching.current = true;
+            stageRef.current
+                ?.find((node: Konva.Node) => node.isDragging())
+                .forEach((node: Konva.Node) => node.stopDrag());
+            const { spread, clientX, clientY } = fingers(event);
+            pinch = {
+                spread,
+                zoom: zoomRef.current,
+                hold: under(clientX, clientY),
+            };
+        };
+        const onTouchMove = (event: TouchEvent) => {
+            if (!pinching.current) {
+                return;
+            }
+
+            event.stopPropagation();
+
+            if (event.cancelable) {
+                event.preventDefault();
+            }
+
+            if (pinch && event.touches.length > 1) {
+                const { spread, clientX, clientY } = fingers(event);
+                zoomTo((pinch.zoom * spread) / pinch.spread, {
+                    ...pinch.hold,
+                    clientX,
+                    clientY,
+                });
+            }
+        };
+        const onTouchEnd = (event: TouchEvent) => {
+            pinch = null;
+
+            // The last finger to leave ends it, so a lifted finger does not turn the other into a drag.
+            if (event.touches.length === 0) {
+                pinching.current = false;
+            }
+        };
+
         const onWheel = (event: WheelEvent) => {
             if (!event.ctrlKey && !event.metaKey) {
                 return;
             }
 
             event.preventDefault();
-            const sheet = sheetRef.current?.getBoundingClientRect();
-
-            if (sheet) {
-                zoomAnchor.current = {
-                    clientX: event.clientX,
-                    clientY: event.clientY,
-                    mmX: (event.clientX - sheet.left) / scaleRef.current,
-                    mmY: (event.clientY - sheet.top) / scaleRef.current,
-                };
-            }
-
-            const next = Math.min(
-                MAX_ZOOM,
-                Math.max(
-                    MIN_ZOOM,
-                    zoomRef.current * Math.exp(-event.deltaY * 0.0016),
-                ),
+            zoomTo(
+                zoomRef.current * Math.exp(-event.deltaY * 0.0016),
+                under(event.clientX, event.clientY),
             );
-
-            if (next === zoomRef.current) {
-                // Already at a limit: nothing will re-run the layout effect, so do not leave the anchor behind.
-                zoomAnchor.current = null;
-
-                return;
-            }
-
-            onZoomChange(next);
         };
 
+        const early = { capture: true, passive: false };
         host.addEventListener('wheel', onWheel, { passive: false });
+        host.addEventListener('touchstart', onTouchStart, early);
+        host.addEventListener('touchmove', onTouchMove, early);
+        host.addEventListener('touchend', onTouchEnd, early);
+        host.addEventListener('touchcancel', onTouchEnd, early);
 
-        return () => host.removeEventListener('wheel', onWheel);
-    }, [onZoomChange]);
+        return () => {
+            host.removeEventListener('wheel', onWheel);
+            host.removeEventListener('touchstart', onTouchStart, early);
+            host.removeEventListener('touchmove', onTouchMove, early);
+            host.removeEventListener('touchend', onTouchEnd, early);
+            host.removeEventListener('touchcancel', onTouchEnd, early);
+        };
+    }, [onZoomChange, stageRef, under, bringTo]);
 
     // ── Hand tool: hold Space, or drag with the middle button ────────────────
     useEffect(() => {
@@ -779,6 +872,17 @@ export default function DesignCanvas({
                     return;
                 }
 
+                // A second finger turned the drag into a zoom, so the layer goes back.
+                if (pinching.current) {
+                    node.position({
+                        x: el.x + el.width / 2,
+                        y: el.y + el.height / 2,
+                    });
+
+                    return;
+                }
+
+                onSelect(id);
                 onUpdateCommit(id, {
                     x: round(node.x() - el.width / 2),
                     y: round(node.y() - el.height / 2),
@@ -976,6 +1080,15 @@ export default function DesignCanvas({
                     'bottom-center',
                     'bottom-right',
                 ];
+    // Handles are as big as a fingertip on a phone, so a small layer keeps only those that do not touch.
+    const crowded = (length = 0) => TOUCH && length * scale < 70;
+    const anchors =
+        selected?.type === 'line' ||
+        !(crowded(selected?.width) || crowded(selected?.height))
+            ? stretchAnchors
+            : crowded(selected?.width) && crowded(selected?.height)
+              ? ['bottom-right']
+              : ['top-left', 'bottom-right'];
     const keepRatio =
         selected?.type === 'image' ||
         selected?.type === 'sticker' ||
@@ -990,16 +1103,18 @@ export default function DesignCanvas({
         >
             <div
                 ref={hostRef}
-                className="canvas-viewport relative min-h-0 flex-1 overflow-auto"
+                className="canvas-viewport relative min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto"
                 onMouseDown={dragPan}
+                onScroll={underCentre}
                 style={{
                     backgroundImage: `radial-gradient(${table.dot} 1px, transparent 1px)`,
                     backgroundSize: '18px 18px',
                     cursor: panMode ? 'grab' : 'default',
                 }}
             >
+                {/* As wide as the zoomed piece, or its left side would be out of reach. */}
                 <div
-                    className="flex min-h-full min-w-full items-center justify-center"
+                    className="flex min-h-full w-max min-w-full items-center justify-center"
                     style={{ padding: PAD }}
                 >
                     <div
@@ -1042,13 +1157,14 @@ export default function DesignCanvas({
                                 scaleX={scale}
                                 scaleY={scale}
                                 onMouseDown={deselect}
-                                onTouchStart={deselect}
+                                onTap={deselect}
                                 onMouseMove={trackPointer}
                                 onMouseLeave={hideCursor}
                             >
                                 <Layer>
                                     <Rect
                                         name="artboard"
+                                        preventDefault={false}
                                         width={panel.widthMm}
                                         height={panel.heightMm}
                                         fill={bleed}
@@ -1058,6 +1174,7 @@ export default function DesignCanvas({
                                     />
                                     <Path
                                         name="garment"
+                                        preventDefault={false}
                                         data={panel.outline}
                                         fill={shirtColor}
                                         stroke={ink}
@@ -1197,15 +1314,24 @@ export default function DesignCanvas({
                                         ignoreStroke
                                         keepRatio={keepRatio}
                                         shiftBehavior="inverted"
-                                        anchorSize={9}
-                                        anchorCornerRadius={2}
+                                        anchorSize={TOUCH ? 15 : 9}
+                                        anchorCornerRadius={TOUCH ? 8 : 2}
+                                        anchorStyleFunc={
+                                            TOUCH ? easyToGrab : undefined
+                                        }
+                                        rotateAnchorAngle={
+                                            (selected?.y ?? 0) * scale <
+                                            ROTATE_REACH
+                                                ? 180
+                                                : 0
+                                        }
                                         anchorFill="#ffffff"
                                         anchorStroke="#6366f1"
                                         anchorStrokeWidth={1.5}
                                         borderStroke="#6366f1"
                                         borderStrokeWidth={1.25}
                                         padding={2}
-                                        enabledAnchors={stretchAnchors}
+                                        enabledAnchors={anchors}
                                         onTransformStart={() => {
                                             anchorRef.current =
                                                 transformerRef.current?.getActiveAnchor() ??
@@ -1405,6 +1531,8 @@ function ZoneMark({
     );
 }
 
+const SLEEVE_TOP = 'SHOULDER (TOP)';
+
 /** Small orientation labels so a sleeve or a back panel is never a blank rectangle. */
 function PieceHints({
     panel,
@@ -1416,7 +1544,12 @@ function PieceHints({
     scale: number;
 }) {
     const size = 9.5 / scale;
-    const top = useMemo(() => firstInsideY(panel), [panel]);
+    // The top of a sleeve is a point, so its label goes down to where the piece is wide enough for it.
+    const half =
+        panel.id === 'sleeve_left' || panel.id === 'sleeve_right'
+            ? SLEEVE_TOP.length * size * 0.35
+            : 0;
+    const top = useMemo(() => firstInsideY(panel, half), [panel, half]);
     const label = (text: string, y: number) => (
         <Text
             key={text}
@@ -1449,14 +1582,14 @@ function PieceHints({
 
     return (
         <>
-            {label('SHOULDER (TOP)', top + 10)}
+            {label(SLEEVE_TOP, top + 10)}
             {label('CUFF HEM', panel.heightMm - 16 / scale - 6)}
         </>
     );
 }
 
-/** The first millimetre down the piece's centre line that is inside the cut outline. */
-function firstInsideY(panel: Panel): number {
+/** The first millimetre down the piece where its middle, and this much to both sides, is inside the cut outline. */
+function firstInsideY(panel: Panel, half: number): number {
     if (typeof document === 'undefined' || typeof Path2D === 'undefined') {
         return 0;
     }
@@ -1470,7 +1603,10 @@ function firstInsideY(panel: Panel): number {
     const path = new Path2D(panel.outline);
 
     for (let y = 0; y < panel.heightMm; y += 1) {
-        if (context.isPointInPath(path, panel.widthMm / 2, y)) {
+        if (
+            context.isPointInPath(path, panel.widthMm / 2 - half, y) &&
+            context.isPointInPath(path, panel.widthMm / 2 + half, y)
+        ) {
             return y;
         }
     }

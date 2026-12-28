@@ -1,50 +1,62 @@
-import { OrbitControls, Environment } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
-import { MousePointer2 } from 'lucide-react';
-import { useEffect } from 'react';
-import { Component, useState } from 'react';
-import type { ReactNode } from 'react';
+import { Rotate3d } from 'lucide-react';
+import {
+    Component,
+    useEffect,
+    useImperativeHandle,
+    useRef,
+    useState,
+} from 'react';
+import type { ReactNode, RefObject } from 'react';
+import type { PerspectiveCamera } from 'three';
 import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
-import type { ProductType } from '../../types/designer';
+import { canDraw3d } from '@/lib/webgl';
 import CameraController from '../apparel/CameraController';
+import type { Facing } from '../apparel/CameraController';
+import FlatShirt from '../apparel/FlatShirt';
 import ShirtModel from '../apparel/ShirtModel';
+import StudioLight from '../apparel/StudioLight';
+import type { Lighting } from '../apparel/StudioLight';
+
+/** Draws the shirt as it is turned now, at a size worth keeping, and gives back a JPEG address. */
+export type TakePicture = () => string;
 
 interface Studio3DLiveViewProps {
     color: string;
     designUrl: string | null;
-    productType?: ProductType;
     modelPath?: string | null;
     trimColor?: string;
     collarUrl?: string | null;
-    height?: string;
-    className?: string;
     /** Turn the shirt to this side when it changes. */
     view?: 'front' | 'back';
-    /** Leave out the title badge and the lighting menu. */
-    calm?: boolean;
+    /** Offer other lights to see the shirt in. */
+    lighting?: boolean;
+    takePicture?: RefObject<TakePicture | null>;
 }
 
-// Lighting maps are served from this site (public/hdri). The drei presets download them from a third-party host at run time.
-const ENVIRONMENTS = {
-    city: '/hdri/potsdamer_platz_1k.hdr',
-    studio: '/hdri/studio_small_03_1k.hdr',
-    sunset: '/hdri/venice_sunset_1k.hdr',
-    dawn: '/hdri/kiara_1_dawn_1k.hdr',
-} as const;
+const LIGHTS: { id: Lighting; label: string }[] = [
+    { id: 'city', label: 'Daylight' },
+    { id: 'studio', label: 'Studio' },
+    { id: 'sunset', label: 'Sunset' },
+    { id: 'dawn', label: 'Dawn' },
+];
+
+const PICTURE = { width: 1200, height: 1400, ground: '#ece4d0' };
 
 export default function Studio3DLiveView({
     color,
     designUrl,
-    productType = 'tshirt',
     modelPath = null,
     trimColor = '#ffffff',
     collarUrl = null,
-    height = '100%',
-    className = '',
     view: wantedView,
-    calm = false,
+    lighting = false,
+    takePicture,
 }: Studio3DLiveViewProps) {
-    const [view, setView] = useState<'front' | 'back'>(wantedView ?? 'front');
+    const [facing, setFacing] = useState<Facing>({
+        side: wantedView ?? 'front',
+    });
+    const [light, setLight] = useState<Lighting>('city');
 
     // Turn the shirt when the part being edited asks for the other side.
     const [seenView, setSeenView] = useState(wantedView);
@@ -53,89 +65,68 @@ export default function Studio3DLiveView({
         setSeenView(wantedView);
 
         if (wantedView) {
-            setView(wantedView);
+            setFacing({ side: wantedView });
         }
     }
 
-    const [envPreset, setEnvPreset] = useState<
-        'city' | 'studio' | 'sunset' | 'dawn'
-    >('city');
+    if (!canDraw3d()) {
+        return <FlatShirt designUrl={designUrl} />;
+    }
 
     return (
-        <div
-            className={`studio-3d-container relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-primary/20 bg-background/80 shadow-2xl ${className}`}
-            style={{ height }}
-        >
-            {/* 3D Toolbar overlay */}
-            <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex items-center justify-between">
+        <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-primary/20 bg-background/80 shadow-2xl">
+            <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
                 <div
-                    className={`pointer-events-auto hidden items-center gap-2 rounded-lg border border-border bg-card/90 px-3 py-1.5 shadow-lg backdrop-blur-md ${calm ? '' : 'sm:flex'}`}
+                    className="flex rounded-lg border border-border bg-card/90 p-1 backdrop-blur-md"
+                    role="group"
+                    aria-label="Side of the shirt"
                 >
-                    <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-                    <span className="text-xs font-bold tracking-wide text-foreground uppercase">
-                        Real-Time 3D Studio
-                    </span>
-                    <span className="rounded-full border border-primary/30 bg-primary/20 px-2 py-0.5 text-[10px] font-semibold text-brass">
-                        {productType.toUpperCase()}
-                    </span>
-                </div>
-
-                {/* View & Lighting controls */}
-                <div className="pointer-events-auto ml-auto flex items-center gap-2">
-                    <div className="flex rounded-lg border border-border bg-card/90 p-1 backdrop-blur-md">
+                    {(
+                        [
+                            ['front', 'Front 3D'],
+                            ['back', 'Back 3D'],
+                        ] as const
+                    ).map(([side, label]) => (
                         <button
-                            onClick={() => setView('front')}
-                            className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
-                                view === 'front'
+                            key={side}
+                            type="button"
+                            aria-pressed={facing.side === side}
+                            onClick={() => setFacing({ side })}
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-colors pointer-coarse:min-h-9 ${
+                                facing.side === side
                                     ? 'bg-primary text-primary-foreground shadow-sm'
                                     : 'text-muted-foreground hover:text-foreground'
                             }`}
                         >
-                            Front 3D
+                            {label}
                         </button>
-                        <button
-                            onClick={() => setView('back')}
-                            className={`rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap transition-all ${
-                                view === 'back'
-                                    ? 'bg-primary text-primary-foreground shadow-sm'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            }`}
-                        >
-                            Back 3D
-                        </button>
-                    </div>
-
-                    {!calm && (
-                        <select
-                            value={envPreset}
-                            onChange={(e: any) => setEnvPreset(e.target.value)}
-                            className="cursor-pointer rounded-lg border border-border bg-card/90 px-2.5 py-1.5 text-xs font-medium text-foreground backdrop-blur-md outline-none hover:border-primary/40"
-                        >
-                            <option value="city">Studio City</option>
-                            <option value="studio">Soft Studio</option>
-                            <option value="sunset">Warm Sunset</option>
-                            <option value="dawn">Cool Dawn</option>
-                        </select>
-                    )}
+                    ))}
                 </div>
+
+                {lighting && (
+                    <select
+                        aria-label="Light"
+                        value={light}
+                        onChange={(event) =>
+                            setLight(event.target.value as Lighting)
+                        }
+                        className="cursor-pointer rounded-lg border border-border bg-card/90 px-2 py-1.5 text-xs font-medium text-foreground backdrop-blur-md outline-none hover:border-primary/40 pointer-coarse:min-h-11"
+                    >
+                        {LIGHTS.map(({ id, label }) => (
+                            <option key={id} value={id}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                )}
             </div>
 
-            {/* Three.js Canvas */}
-            <div className="w-full flex-1">
-                <StudioBoundary>
+            {/* min-h-0 lets the view shrink again when the choices under it grow, or the hem is cut off. */}
+            <div className="min-h-0 w-full flex-1">
+                <StudioBoundary fallback={<FlatShirt designUrl={designUrl} />}>
                     <Canvas camera={{ position: [0, 0, 5.5], fov: 22 }}>
                         <StudioRendererProbe />
-                        <ambientLight intensity={1.6} />
-                        <directionalLight
-                            position={[2, 5, 3]}
-                            intensity={2.2}
-                            castShadow
-                        />
-                        <directionalLight
-                            position={[-2, -3, -2]}
-                            intensity={0.6}
-                        />
-
+                        <StudioLight map={light} />
                         <ShirtModel
                             color={color}
                             rotation={0}
@@ -146,28 +137,71 @@ export default function Studio3DLiveView({
                             layout={designUrl ? 'sheet' : 'full'}
                             mapSleeves={Boolean(designUrl)}
                         />
-
-                        <Environment files={ENVIRONMENTS[envPreset]} />
-                        <OrbitControls
-                            makeDefault
-                            enableZoom
-                            maxPolarAngle={Math.PI / 1.7}
+                        <CameraController
+                            facing={facing}
+                            minDistance={2.2}
+                            maxDistance={8}
                             minPolarAngle={Math.PI / 4}
+                            maxPolarAngle={Math.PI / 1.7}
                         />
-                        <CameraController view={view} />
+                        {takePicture && <PictureTaker into={takePicture} />}
                     </Canvas>
                 </StudioBoundary>
             </div>
 
-            {/* Orbit hint footer */}
-            <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3 py-1 text-[10px] font-medium whitespace-nowrap text-muted-foreground shadow-md backdrop-blur-md">
-                    <MousePointer2 size="1em" aria-hidden="true" />
-                    Click & drag to orbit | Scroll to zoom
+            <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-3 py-1 text-[11px] font-medium whitespace-nowrap text-muted-foreground shadow-md backdrop-blur-md">
+                <Rotate3d size="1.2em" aria-hidden="true" />
+                <span className="pointer-coarse:hidden">
+                    Drag to turn, scroll to zoom
                 </span>
-            </div>
+                <span className="hidden pointer-coarse:inline">
+                    Drag to turn, pinch to zoom
+                </span>
+            </p>
         </div>
     );
+}
+
+function PictureTaker({ into }: { into: RefObject<TakePicture | null> }) {
+    const get = useThree((state) => state.get);
+    const canvas = useRef<HTMLCanvasElement | null>(null);
+
+    useImperativeHandle(
+        into,
+        () => () => {
+            const { gl, scene, camera, size, viewport } = get();
+            const lens = camera as PerspectiveCamera;
+            const { width, height, ground } = PICTURE;
+            const draw = (w: number, h: number, ratio: number) => {
+                gl.setPixelRatio(ratio);
+                gl.setSize(w, h, false);
+                lens.aspect = w / h;
+                lens.updateProjectionMatrix();
+                gl.render(scene, lens);
+            };
+
+            draw(width, height, 1);
+
+            const picture = (canvas.current ??=
+                document.createElement('canvas'));
+            const context = picture.getContext('2d');
+            picture.width = width;
+            picture.height = height;
+
+            if (context) {
+                context.fillStyle = ground;
+                context.fillRect(0, 0, width, height);
+                context.drawImage(gl.domElement, 0, 0, width, height);
+            }
+
+            draw(size.width, size.height, viewport.dpr);
+
+            return picture.toDataURL('image/jpeg', 0.92);
+        },
+        [get],
+    );
+
+    return null;
 }
 
 function StudioRendererProbe() {
@@ -183,28 +217,18 @@ function StudioRendererProbe() {
     return null;
 }
 
+/** When the shirt itself cannot be loaded, the studio still works on the flat pieces. */
 class StudioBoundary extends Component<
-    { children: ReactNode },
-    { message: string | null }
+    { children: ReactNode; fallback: ReactNode },
+    { failed: boolean }
 > {
-    state = { message: null as string | null };
+    state = { failed: false };
 
-    static getDerivedStateFromError(error: unknown) {
-        const message =
-            error instanceof Error ? error.message : 'The 3D preview failed.';
-
-        return { message };
+    static getDerivedStateFromError() {
+        return { failed: true };
     }
 
     render() {
-        if (this.state.message) {
-            return (
-                <p className="p-4 text-sm text-foreground">
-                    {this.state.message}
-                </p>
-            );
-        }
-
-        return this.props.children;
+        return this.state.failed ? this.props.fallback : this.props.children;
     }
 }

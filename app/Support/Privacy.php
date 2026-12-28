@@ -6,6 +6,7 @@ use App\Models\AppNotification;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -43,6 +44,7 @@ class Privacy
             'account' => self::clean($user),
             'orders' => $orders->map(self::clean(...))->all(),
             'payments' => Payment::query()->whereIn('order_id', $orderIds)->get()->map(self::clean(...))->all(),
+            'change_requests' => OrderAmendment::query()->whereIn('order_id', $orderIds)->get()->map(self::clean(...))->all(),
             'messages' => Message::query()->where('user_id', $id)->get()->map(self::clean(...))->all(),
             'notifications' => AppNotification::query()->where('user_id', $id)->get()->map(self::clean(...))->all(),
             'designs' => Design::query()->where('user_id', $id)->get()->map(self::clean(...))->all(),

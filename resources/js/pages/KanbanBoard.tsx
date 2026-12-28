@@ -1,4 +1,4 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Archive, ChevronRight, Image } from 'lucide-react';
 import { useState } from 'react';
 import { DueBadge } from '@/components/orders/order-ui';
@@ -25,6 +25,7 @@ type Order = {
     due_date: string | null;
     status: OrderStatus;
     hasDesign: boolean;
+    changeRequest: 'pending' | 'awaiting_customer' | null;
 };
 
 const COLUMNS: {
@@ -56,15 +57,14 @@ const COLUMNS: {
 ];
 
 export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
-    const page = usePage<{ orders?: Order[] }>();
-    const boardOrders = orders.length ? orders : (page.props.orders ?? []);
-
     // Set when completing an order that is not fully paid: the tailor must say why.
     const [asking, setAsking] = useState<{
         id: string;
         message: string;
     } | null>(null);
     const [reason, setReason] = useState('');
+    // The order being moved, so a second tap cannot push it on twice.
+    const [moving, setMoving] = useState<string | null>(null);
 
     const moveForward = (order: Order, next: OrderStatus | 'completed') => {
         router.post(
@@ -75,6 +75,8 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
             },
             {
                 preserveScroll: true,
+                onStart: () => setMoving(order.id),
+                onFinish: () => setMoving(null),
                 onSuccess: () => {
                     setAsking(null);
                     setReason('');
@@ -100,7 +102,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
             </div>
             <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 {COLUMNS.map((column) => {
-                    const columnOrders = boardOrders.filter(
+                    const columnOrders = orders.filter(
                         (order) => order.status === column.key,
                     );
 
@@ -114,13 +116,13 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                     {columnOrders.length}
                                 </span>
                             </div>
-                            <div className="min-h-80 space-y-2 rounded-b-lg border-x border-b border-border bg-muted/30 p-2">
+                            <div className="space-y-2 rounded-b-lg border-x border-b border-border bg-muted/30 p-2 sm:min-h-80">
                                 {columnOrders.map((order) => (
                                     <div
                                         key={order.id}
                                         className="rounded-lg border border-border bg-card p-3"
                                     >
-                                        <div className="mb-2 flex items-center justify-between">
+                                        <div className="mb-2 flex items-center justify-between gap-2">
                                             <button
                                                 onClick={() =>
                                                     router.visit(
@@ -133,8 +135,10 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                             </button>
                                             {order.hasDesign && (
                                                 <Image
-                                                    size={11}
-                                                    className="text-muted-foreground"
+                                                    size={14}
+                                                    role="img"
+                                                    aria-label="Has a design"
+                                                    className="shrink-0 text-muted-foreground"
                                                 />
                                             )}
                                         </div>
@@ -142,7 +146,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                             {orderNumber(order)} ·{' '}
                                             {order.customer}
                                         </p>
-                                        <div className="flex items-center justify-between">
+                                        <div className="flex flex-wrap items-center justify-between gap-x-3">
                                             <span className="text-xs font-semibold text-foreground">
                                                 {formatRM(order.total)}
                                             </span>
@@ -150,7 +154,7 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                 {order.size}
                                             </span>
                                         </div>
-                                        <div className="mt-2 flex items-center justify-between text-xs">
+                                        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs whitespace-nowrap">
                                             <DueBadge
                                                 due={order.due_date}
                                                 status={order.status}
@@ -169,7 +173,10 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                         )}
                                         {asking?.id === order.id && (
                                             <div className="mt-2 space-y-1.5">
-                                                <p className="text-[11px] text-red-700">
+                                                <p
+                                                    role="alert"
+                                                    className="text-xs text-destructive"
+                                                >
                                                     {asking.message}
                                                 </p>
                                                 <input
@@ -179,28 +186,58 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                             event.target.value,
                                                         )
                                                     }
+                                                    aria-label="Reason to complete anyway"
                                                     placeholder="Reason to complete anyway"
                                                     maxLength={255}
-                                                    className="w-full rounded-md border border-input bg-[var(--field)] px-2 py-1.5 text-xs focus:outline-none"
+                                                    className="min-h-11 w-full rounded-md border border-input bg-[var(--field)] px-2 text-sm"
                                                 />
                                             </div>
                                         )}
-                                        {column.next && (
+                                        {order.changeRequest && (
                                             <button
+                                                type="button"
                                                 onClick={() =>
-                                                    moveForward(
-                                                        order,
-                                                        column.next as
-                                                            | OrderStatus
-                                                            | 'completed',
+                                                    router.visit(
+                                                        `/order-tracking/${order.id}`,
                                                     )
                                                 }
-                                                className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-input text-xs font-medium"
+                                                className={`mt-2 min-h-11 w-full rounded-md px-2 text-xs font-semibold ${order.changeRequest === 'pending' ? 'bg-you-bg text-you' : 'bg-shop-bg text-shop'}`}
                                             >
-                                                {column.action}{' '}
-                                                <ChevronRight size={11} />
+                                                {order.changeRequest ===
+                                                'pending'
+                                                    ? 'Change requested. Answer it'
+                                                    : 'Waiting for the customer on a change'}
                                             </button>
                                         )}
+                                        {column.next &&
+                                            !(
+                                                order.changeRequest &&
+                                                (column.next ===
+                                                    'in_production' ||
+                                                    column.next ===
+                                                        'quality_check')
+                                            ) && (
+                                                <button
+                                                    onClick={() =>
+                                                        moveForward(
+                                                            order,
+                                                            column.next as
+                                                                | OrderStatus
+                                                                | 'completed',
+                                                        )
+                                                    }
+                                                    disabled={moving !== null}
+                                                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-input text-xs font-medium hover:bg-muted disabled:opacity-50"
+                                                >
+                                                    {moving === order.id
+                                                        ? 'Moving…'
+                                                        : column.action}{' '}
+                                                    <ChevronRight
+                                                        size={11}
+                                                        aria-hidden
+                                                    />
+                                                </button>
+                                            )}
                                     </div>
                                 ))}
                                 {columnOrders.length === 0 && (

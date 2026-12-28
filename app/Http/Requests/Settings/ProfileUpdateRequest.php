@@ -12,7 +12,7 @@ class ProfileUpdateRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge($this->tidyProfileInput($this->only(['phone', 'organisation'])));
+        $this->merge($this->tidyProfileInput($this->only(['email', 'phone', 'organisation'])));
     }
 
     /**

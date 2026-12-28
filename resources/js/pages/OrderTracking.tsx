@@ -7,6 +7,8 @@ import {
     CreditCard,
     MessageSquare,
     Package,
+    Pencil,
+    QrCode,
     Scissors,
     Send,
     Star,
@@ -16,10 +18,23 @@ import { useEffect, useRef, useState } from 'react';
 import { OrderStage } from '@/components/atelier/OrderStage';
 import CancelOrderDialog from '@/components/orders/CancelOrderDialog';
 import type { Settlement } from '@/components/orders/CancelOrderDialog';
+import {
+    ChangeHistory,
+    ChangeRequestPanel,
+    RequestChange,
+    isOpen,
+} from '@/components/orders/ChangeRequest';
+import type {
+    Amendable,
+    ChangeRequest,
+} from '@/components/orders/ChangeRequest';
 import DesignPreview, {
     designFileGroups,
 } from '@/components/orders/DesignPreview';
+import HandoverCard from '@/components/orders/HandoverCard';
 import { DueBadge, StatusPill } from '@/components/orders/order-ui';
+import PaymentQrDialog from '@/components/orders/PaymentQrDialog';
+import type { PaymentQr } from '@/components/orders/PaymentQrDialog';
 import PaymentsCard from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
@@ -79,6 +94,7 @@ type Order = {
     product: string;
     productId?: string | null;
     modelPath?: string | null;
+    paymentPending?: 'shop' | 'online' | null;
     customer?: string;
     quantity: number;
     size: string;
@@ -102,10 +118,8 @@ type Order = {
     history?: HistoryEntry[];
     hasDesign: boolean;
     items?: OrderItem[] | null;
-    remaining?: number | null;
-    owed?: number | null;
-    paid?: number | null;
-    remaining_balance?: number | null;
+    owed: number;
+    paid: number;
     due_date?: string | null;
     designPreview?: string | null;
     designColor?: string | null;
@@ -117,6 +131,10 @@ type Order = {
     designVector?: string | null;
     designLayout?: string | null;
     designPanels?: Array<{ id: string; label: string; path: string }> | null;
+    trackingNumber?: string | null;
+    dispatchedAt?: string | null;
+    dispatchPhotos?: string[];
+    changeRequest?: 'pending' | 'awaiting_customer' | null;
 };
 
 type Viewer = {
@@ -131,6 +149,9 @@ type Viewer = {
     canCancel: boolean;
     cancelNeedsSettlement: boolean;
     advanceTo: OrderStatus | null;
+    canShowPaymentQr: boolean;
+    canDispatch: boolean;
+    canConfirmReceived: boolean;
 };
 
 const DEPOSIT_RECORDED: OrderStatus[] = [
@@ -204,34 +225,27 @@ function getOrderItems(order: Order): OrderItem[] {
     ];
 }
 
-function getRemainingBalance(order: Order) {
-    if (typeof order.owed === 'number') {
-        return order.owed;
-    }
-
-    if (typeof order.remaining === 'number') {
-        return order.remaining;
-    }
-
-    if (typeof order.remaining_balance === 'number') {
-        return order.remaining_balance;
-    }
-
-    return order.total - order.deposit;
-}
-
 export default function OrderTracking() {
     const {
         order,
         messages = [],
         payments = [],
         viewer,
+        pickupCode = null,
+        paymentQr = null,
+        amendments = [],
+        amendable = null,
     } = usePage<{
+        amendments?: ChangeRequest[];
+        amendable?: Amendable | null;
         order?: Order;
         messages?: Message[];
         payments?: Payment[];
         viewer?: Viewer;
+        pickupCode?: string | null;
+        paymentQr?: PaymentQr | null;
     }>().props;
+    const [qrOpen, setQrOpen] = useState(false);
     const [newMsg, setNewMsg] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState('');
@@ -239,6 +253,7 @@ export default function OrderTracking() {
     const [cancelOpen, setCancelOpen] = useState(false);
     const [deliveryFee, setDeliveryFee] = useState('');
     const [cancelError, setCancelError] = useState<string | null>(null);
+    const [stepError, setStepError] = useState<string | null>(null);
     const [deciding, setDeciding] = useState(false);
     const [reason, setReason] = useState('');
     const [needReason, setNeedReason] = useState(false);
@@ -266,7 +281,18 @@ export default function OrderTracking() {
     // Every 2 seconds, so a WhatsApp reply shows up without a refresh. Pauses while the tab is hidden.
     usePoll(
         2000,
-        { only: ['messages', 'order', 'payments', 'viewer'] },
+        {
+            only: [
+                'messages',
+                'order',
+                'payments',
+                'viewer',
+                'pickupCode',
+                'paymentQr',
+                'amendments',
+                'amendable',
+            ],
+        },
         { keepAlive: false },
     );
 
@@ -304,6 +330,9 @@ export default function OrderTracking() {
 
     const rejectedAt = reachedAt.rejected ?? null;
     const depositRecorded = DEPOSIT_RECORDED.includes(order.status);
+    // Nothing is owed on an order that will not be made.
+    const closed = order.status === 'rejected' || order.status === 'cancelled';
+    const delivery = order.fulfilment === 'delivery';
     const reference = orderNumber(order);
     const title = orderTitle(order);
 
@@ -341,6 +370,7 @@ export default function OrderTracking() {
     // Tailor: move the job one step. Completing it before it is paid in full needs a reason.
     const advance = () => {
         setDeciding(true);
+        setStepError(null);
         router.post(
             `/all-orders/${encodeURIComponent(order.id)}/status`,
             {
@@ -353,6 +383,8 @@ export default function OrderTracking() {
                     if (errors.override_reason) {
                         setNeedReason(true);
                     }
+
+                    setStepError(errors.override_reason ?? null);
                 },
                 onFinish: () => setDeciding(false),
             },
@@ -361,13 +393,15 @@ export default function OrderTracking() {
 
     const accept = () => {
         setDeciding(true);
+        setStepError(null);
         router.post(
             `/incoming/${encodeURIComponent(order.id)}/accept`,
-            order.fulfilment === 'delivery' && deliveryFee.trim() !== ''
+            delivery && deliveryFee.trim() !== ''
                 ? { delivery_fee: deliveryFee.trim() }
                 : {},
             {
                 preserveScroll: true,
+                onError: (errors) => setStepError(errors.delivery_fee ?? null),
                 onFinish: () => setDeciding(false),
             },
         );
@@ -381,12 +415,24 @@ export default function OrderTracking() {
                 `Record the ${kind} as received in cash? It counts as paid straight away.`,
             )
         ) {
+            setDeciding(true);
             router.post(
                 `/orders/${encodeURIComponent(order.id)}/payments/record`,
                 { kind },
-                { preserveScroll: true },
+                {
+                    preserveScroll: true,
+                    onFinish: () => setDeciding(false),
+                },
             );
         }
+    };
+
+    const showQr = () => {
+        router.post(
+            `/orders/${encodeURIComponent(order.id)}/payments/qr`,
+            {},
+            { preserveScroll: true, onSuccess: () => setQrOpen(true) },
+        );
     };
 
     const reject = (reason: string, notes: string) => {
@@ -423,7 +469,21 @@ export default function OrderTracking() {
     };
 
     const items = getOrderItems(order);
-    const waiting = waitingOn(order.status, viewer.role);
+    const openRequest = amendments.find(isOpen);
+    // An open request holds back the next production step until it is settled.
+    const held =
+        !!openRequest &&
+        (viewer.advanceTo === 'in_production' ||
+            viewer.advanceTo === 'quality_check');
+    const waiting = waitingOn(order, viewer.role);
+    const handover = (
+        <HandoverCard
+            order={order}
+            pickupCode={pickupCode}
+            canDispatch={viewer.canDispatch}
+            canConfirmReceived={viewer.canConfirmReceived}
+        />
+    );
 
     return (
         <div ref={pageRef} className="space-y-5">
@@ -448,18 +508,22 @@ export default function OrderTracking() {
                             {title}
                         </h1>
                     </div>
-                    <StatusPill status={order.status} role={viewer.role} />
+                    <StatusPill order={order} role={viewer.role} />
                 </div>
 
-                {viewer.role === 'customer' ? (
-                    <OrderStage
-                        order={{
-                            ...order,
-                            owed: order.owed ?? 0,
-                            paid: order.paid ?? 0,
-                        }}
-                        reachedAt={reachedAt}
+                {viewer.role === 'customer' && handover}
+
+                {viewer.role === 'customer' && openRequest && (
+                    <ChangeRequestPanel
+                        key={`${openRequest.id}-${openRequest.status}`}
+                        request={openRequest}
+                        role="customer"
+                        delivery={order.fulfilment === 'delivery'}
                     />
+                )}
+
+                {viewer.role === 'customer' ? (
+                    <OrderStage order={order} reachedAt={reachedAt} />
                 ) : (
                     <div
                         className={`flex flex-col gap-3 rounded-md p-4 sm:flex-row sm:items-center sm:justify-between ${WHO_CLASS[waiting.who]}`}
@@ -470,45 +534,41 @@ export default function OrderTracking() {
                                     ? 'Your move'
                                     : waiting.who === 'other'
                                       ? 'Waiting'
-                                      : 'Finished'}
+                                      : waiting.who === 'done'
+                                        ? 'Finished'
+                                        : 'Called off'}
                             </p>
                             <p className="font-display text-xl font-semibold">
                                 {waiting.text}
-                                {viewer.canPayDeposit &&
-                                    ` · ${formatRM(Math.max(0, order.deposit - (order.paid ?? 0)))}`}
-                                {viewer.canPayBalance &&
-                                    ` · ${formatRM(order.owed ?? 0)}`}
                             </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {(viewer.canPayDeposit || viewer.canPayBalance) && (
-                                <Link
-                                    href={`/orders/${order.id}/checkout`}
-                                    className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground"
+                            {stepError && (
+                                <p
+                                    role="alert"
+                                    className="mt-1 text-sm font-medium"
                                 >
-                                    <CreditCard size={15} aria-hidden />
-                                    {viewer.canPayDeposit
-                                        ? 'Pay the deposit'
-                                        : 'Pay the balance'}
-                                </Link>
+                                    {stepError}
+                                </p>
                             )}
-                            {viewer.canDecide &&
-                                order.fulfilment === 'delivery' && (
-                                    <label className="flex items-center gap-2 text-sm">
-                                        Delivery fee RM
-                                        <input
-                                            type="number"
-                                            min="0"
-                                            step="0.01"
-                                            value={deliveryFee}
-                                            onChange={(e) =>
-                                                setDeliveryFee(e.target.value)
-                                            }
-                                            placeholder="0.00"
-                                            className="min-h-11 w-24 rounded-md border border-input bg-card px-2 text-sm text-foreground"
-                                        />
-                                    </label>
-                                )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+                            {viewer.canDecide && delivery && (
+                                <label className="flex items-center gap-2 text-sm">
+                                    Delivery fee RM
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        min="0"
+                                        max="1000"
+                                        step="0.01"
+                                        value={deliveryFee}
+                                        onChange={(e) =>
+                                            setDeliveryFee(e.target.value)
+                                        }
+                                        placeholder="0.00"
+                                        className="min-h-11 w-24 rounded-md border border-input bg-card px-2 text-sm text-foreground"
+                                    />
+                                </label>
+                            )}
                             {viewer.canDecide && (
                                 <>
                                     <button
@@ -537,6 +597,7 @@ export default function OrderTracking() {
                                             onChange={(e) =>
                                                 setReason(e.target.value)
                                             }
+                                            maxLength={255}
                                             aria-label="Why complete it before it is paid in full"
                                             placeholder="Why complete it unpaid?"
                                             className="min-h-11 w-56 rounded-md border border-input bg-card px-3 text-sm text-foreground"
@@ -545,7 +606,7 @@ export default function OrderTracking() {
                                     <button
                                         type="button"
                                         onClick={advance}
-                                        disabled={deciding}
+                                        disabled={deciding || held}
                                         className="min-h-11 rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
                                     >
                                         Move to {STATUS_LABEL[viewer.advanceTo]}
@@ -554,6 +615,45 @@ export default function OrderTracking() {
                             )}
                         </div>
                     </div>
+                )}
+
+                {viewer.role === 'tailor' && openRequest && (
+                    <ChangeRequestPanel
+                        key={`${openRequest.id}-${openRequest.status}`}
+                        request={openRequest}
+                        role="tailor"
+                        delivery={order.fulfilment === 'delivery'}
+                    />
+                )}
+
+                {amendable && (
+                    <RequestChange orderId={order.id} amendable={amendable} />
+                )}
+
+                {viewer.role === 'tailor' && (
+                    <>
+                        {order.status === 'ready' && (order.owed ?? 0) > 0 && (
+                            <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-4">
+                                <p className="mr-auto text-sm font-semibold text-foreground">
+                                    {formatRM(order.owed ?? 0)} still to pay.{' '}
+                                    {order.dispatchedAt
+                                        ? 'The parcel has already been sent.'
+                                        : 'Take it before the order leaves the shop.'}
+                                </p>
+                                {viewer.canShowPaymentQr && (
+                                    <button
+                                        type="button"
+                                        onClick={showQr}
+                                        className="btn-secondary"
+                                    >
+                                        <QrCode size={15} aria-hidden /> Show
+                                        payment QR
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {handover}
+                    </>
                 )}
 
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-md border border-border bg-card p-4 sm:grid-cols-4">
@@ -568,7 +668,7 @@ export default function OrderTracking() {
                             Paid so far
                         </dt>
                         <dd className="font-mono text-lg">
-                            {formatRM(order.paid ?? 0)}
+                            {formatRM(order.paid)}
                         </dd>
                     </div>
                     <div>
@@ -576,10 +676,7 @@ export default function OrderTracking() {
                             Still to pay
                         </dt>
                         <dd className="font-mono text-lg">
-                            {order.status === 'cancelled' ||
-                            order.status === 'rejected'
-                                ? '—'
-                                : formatRM(order.owed ?? 0)}
+                            {closed ? '—' : formatRM(order.owed)}
                         </dd>
                     </div>
                     <div>
@@ -594,16 +691,35 @@ export default function OrderTracking() {
                 </dl>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {viewer.canEdit && !closed && (
+                        <Link
+                            href={`/orders/${order.id}/edit`}
+                            className="btn-secondary"
+                        >
+                            <Pencil size={15} aria-hidden /> Edit order
+                        </Link>
+                    )}
                     <a
                         href={`/orders/${order.id}/invoice.pdf`}
                         className="btn-secondary"
                     >
                         Download {viewer.documentTitle.toLowerCase()} (PDF)
                     </a>
+                    {/* At ready the balance notice above has the button. */}
+                    {viewer.canShowPaymentQr && order.status !== 'ready' && (
+                        <button
+                            type="button"
+                            onClick={showQr}
+                            className="btn-secondary"
+                        >
+                            <QrCode size={15} aria-hidden /> Show payment QR
+                        </button>
+                    )}
                     {viewer.canRecordCash && (
                         <button
                             type="button"
                             onClick={recordCash}
+                            disabled={deciding}
                             className="btn-secondary"
                         >
                             <CreditCard size={15} aria-hidden /> Record cash
@@ -629,7 +745,7 @@ export default function OrderTracking() {
                     {/* The customer's panel above already shows the thread with times, unless the order is off it. */}
                     {(viewer.role !== 'customer' ||
                         threadIndex(order.status) < 0) && (
-                        <Card className="p-5">
+                        <Card className="gap-0 p-5">
                             <h3 className="mb-5 text-sm font-semibold text-foreground">
                                 Order Progress
                             </h3>
@@ -715,27 +831,15 @@ export default function OrderTracking() {
                                             <p className="mt-0.5 text-xs text-destructive">
                                                 {order.rejectionReason
                                                     ? `Reason: ${order.rejectionReason}`
-                                                    : 'Review the notes and resubmit if this is your order.'}
+                                                    : 'The shop gave no reason. Ask in the conversation below.'}
                                             </p>
                                             {rejectedAt && (
-                                                <p className="mt-0.5 text-[11px] text-destructive/70">
+                                                <p className="mt-0.5 text-xs text-destructive">
                                                     {rejectedAt}
                                                 </p>
                                             )}
                                         </div>
                                     </div>
-                                    {viewer.canEdit && (
-                                        <button
-                                            onClick={() =>
-                                                router.visit(
-                                                    `/orders/${order.id}/edit`,
-                                                )
-                                            }
-                                            className="min-h-11 self-start rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
-                                        >
-                                            Edit & Resubmit
-                                        </button>
-                                    )}
                                 </div>
                             ) : (
                                 <div className="relative">
@@ -771,7 +875,14 @@ export default function OrderTracking() {
                                                         <p
                                                             className={`text-sm font-medium ${active ? 'text-primary' : done ? 'text-foreground' : 'text-muted-foreground'}`}
                                                         >
-                                                            {step.label}
+                                                            {step.key !==
+                                                            'ready'
+                                                                ? step.label
+                                                                : order.dispatchedAt
+                                                                  ? 'Sent out'
+                                                                  : delivery
+                                                                    ? 'Ready for Delivery'
+                                                                    : step.label}
                                                         </p>
                                                         {reachedAt[
                                                             step.key
@@ -791,16 +902,6 @@ export default function OrderTracking() {
                                     </div>
                                 </div>
                             )}
-                            {viewer.canEdit && order.status === 'pending' && (
-                                <button
-                                    onClick={() =>
-                                        router.visit(`/orders/${order.id}/edit`)
-                                    }
-                                    className="mt-4 text-sm font-medium text-primary"
-                                >
-                                    Edit order
-                                </button>
-                            )}
                         </Card>
                     )}
 
@@ -809,8 +910,12 @@ export default function OrderTracking() {
                         canVerify={viewer.canVerifyPayments}
                     />
 
+                    <ChangeHistory
+                        requests={amendments.filter((r) => !isOpen(r))}
+                    />
+
                     {viewer.role === 'tailor' && history.length > 0 && (
-                        <Card className="p-5">
+                        <Card className="gap-0 p-5">
                             <h3 className="mb-3 text-sm font-semibold text-foreground">
                                 Status history
                             </h3>
@@ -843,7 +948,7 @@ export default function OrderTracking() {
                         </Card>
                     )}
 
-                    <Card className="flex h-[380px] flex-col">
+                    <Card className="h-[380px] gap-0 py-0">
                         <div className="flex flex-shrink-0 items-center gap-3 border-b border-border px-5 py-3.5">
                             <MessageSquare size={16} className="text-primary" />
                             <h3 className="text-sm font-semibold text-foreground">
@@ -912,15 +1017,23 @@ export default function OrderTracking() {
                                     onKeyDown={(event) =>
                                         event.key === 'Enter' && sendMsg()
                                     }
+                                    maxLength={2000}
+                                    aria-label={
+                                        viewer.role === 'tailor'
+                                            ? 'Message to the customer'
+                                            : 'Message to the shop'
+                                    }
                                     placeholder="Type a message..."
-                                    className="flex-1 rounded-lg border border-input bg-[var(--field)] px-3.5 py-2 text-sm focus:outline-none"
+                                    className="min-w-0 flex-1 rounded-lg border border-input bg-[var(--field)] px-3.5 py-2 text-sm focus:outline-none"
                                 />
                                 <button
+                                    type="button"
                                     onClick={sendMsg}
                                     disabled={sending || !newMsg.trim()}
-                                    className="rounded-lg bg-primary p-2 text-primary-foreground disabled:opacity-40"
+                                    aria-label="Send message"
+                                    className="flex size-11 flex-shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
                                 >
-                                    <Send size={16} />
+                                    <Send size={16} aria-hidden />
                                 </button>
                             </div>
                             {sendError && (
@@ -933,7 +1046,7 @@ export default function OrderTracking() {
                 </div>
 
                 <div className="space-y-4">
-                    <Card className="p-4">
+                    <Card className="gap-0 p-4">
                         <h3 className="mb-3 text-sm font-semibold text-foreground">
                             Order Details
                         </h3>
@@ -982,7 +1095,7 @@ export default function OrderTracking() {
                         </div>
                     </Card>
 
-                    <Card className="p-4">
+                    <Card className="gap-0 p-4">
                         <h3 className="mb-3 text-sm font-semibold text-foreground">
                             {viewer.role === 'tailor'
                                 ? 'Customer & delivery'
@@ -1023,7 +1136,7 @@ export default function OrderTracking() {
                         </div>
                     </Card>
 
-                    <Card className="p-4">
+                    <Card className="gap-0 p-4">
                         <h3 className="mb-3 text-sm font-semibold text-foreground">
                             Financial Summary
                         </h3>
@@ -1036,16 +1149,18 @@ export default function OrderTracking() {
                                     {formatRM(order.total)}
                                 </span>
                             </div>
-                            <div className="flex justify-between">
-                                <span className="text-muted-foreground">
-                                    {depositRecorded
-                                        ? 'Deposit paid'
-                                        : 'Deposit due'}
-                                </span>
-                                <span className="font-medium text-foreground">
-                                    {formatRM(order.deposit)}
-                                </span>
-                            </div>
+                            {!closed && (
+                                <div className="flex justify-between">
+                                    <span className="text-muted-foreground">
+                                        {depositRecorded
+                                            ? 'Deposit paid'
+                                            : 'Deposit due'}
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                        {formatRM(order.deposit)}
+                                    </span>
+                                </div>
+                            )}
                             {Number(order.deliveryFee ?? 0) > 0 && (
                                 <div className="flex justify-between">
                                     <span className="text-muted-foreground">
@@ -1062,14 +1177,14 @@ export default function OrderTracking() {
                                     Still to pay
                                 </span>
                                 <span className="font-semibold text-foreground">
-                                    {formatRM(getRemainingBalance(order))}
+                                    {closed ? 'Nothing' : formatRM(order.owed)}
                                 </span>
                             </div>
                         </div>
                     </Card>
 
                     {order.hasDesign && (
-                        <Card className="p-4">
+                        <Card className="gap-0 p-4">
                             <h3 className="mb-3 text-sm font-semibold text-foreground">
                                 Design
                             </h3>
@@ -1094,7 +1209,7 @@ export default function OrderTracking() {
                     )}
 
                     {order.notes && (
-                        <Card className="p-4">
+                        <Card className="gap-0 p-4">
                             <h3 className="mb-2 text-sm font-semibold text-foreground">
                                 Special Instructions
                             </h3>
@@ -1106,6 +1221,18 @@ export default function OrderTracking() {
                 </div>
             </div>
 
+            {viewer.role === 'tailor' && (
+                <PaymentQrDialog
+                    open={qrOpen}
+                    onClose={() => setQrOpen(false)}
+                    orderId={order.id}
+                    qr={paymentQr}
+                    paid={
+                        payments.filter((p) => p.method === 'chip').at(-1)
+                            ?.status === 'verified'
+                    }
+                />
+            )}
             <CancelOrderDialog
                 open={cancelOpen}
                 byTailor={viewer.role === 'tailor'}
