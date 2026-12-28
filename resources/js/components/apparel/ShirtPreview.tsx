@@ -13,19 +13,21 @@ export default function ShirtPreview(
 ) {
     return (
         <NotLoaded fallback={<FlatShirt designUrl={props.designUrl} />}>
-            <Suspense
-                fallback={
-                    <div
-                        role="status"
-                        className="mt-4 flex h-[500px] w-full items-center justify-center rounded-lg border bg-muted/40 text-sm text-muted-foreground"
-                    >
-                        Getting the shirt ready
-                    </div>
-                }
-            >
+            <Suspense fallback={<GettingReady />}>
                 <ShirtViewer {...props} />
             </Suspense>
         </NotLoaded>
+    );
+}
+
+export function GettingReady() {
+    return (
+        <div
+            role="status"
+            className="mt-4 flex h-[500px] w-full items-center justify-center rounded-lg border bg-muted/40 text-sm text-muted-foreground"
+        >
+            Getting the shirt ready
+        </div>
     );
 }
 

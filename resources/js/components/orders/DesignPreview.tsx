@@ -1,6 +1,5 @@
 import { Box, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
-import ShirtPreview from '@/components/apparel/ShirtPreview';
 import { GarmentShot } from '@/components/atelier/GarmentShot';
 import {
     Dialog,
@@ -12,6 +11,7 @@ import {
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
 import { fileNameFromPath, isImagePreview } from '@/lib/order-label';
 import { cn } from '@/lib/utils';
+import MockupShirt from './MockupShirt';
 
 export type Mockup = {
     color: string;
@@ -281,15 +281,7 @@ export default function DesignPreview({
                             </DialogDescription>
                         </DialogHeader>
                         {show3d && (
-                            <ShirtPreview
-                                color={mockup.color}
-                                designUrl={src}
-                                modelPath={mockup.modelPath}
-                                layout={mockup.sheet ? 'sheet' : 'full'}
-                                mapSleeves={mockup.sheet}
-                                repeatSleeves={mockup.patternedSleeves}
-                                zoom
-                            />
+                            <MockupShirt designUrl={src} mockup={mockup} />
                         )}
                     </DialogContent>
                 </Dialog>
