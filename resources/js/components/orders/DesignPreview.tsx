@@ -1,6 +1,6 @@
 import { Box, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
-import ShirtViewer from '@/components/apparel/ShirtViewer';
+import ShirtPreview from '@/components/apparel/ShirtPreview';
 import {
     Dialog,
     DialogContent,
@@ -263,7 +263,7 @@ export default function DesignPreview({
                             </DialogDescription>
                         </DialogHeader>
                         {show3d && (
-                            <ShirtViewer
+                            <ShirtPreview
                                 color={mockup.color}
                                 designUrl={src}
                                 modelPath={mockup.modelPath}

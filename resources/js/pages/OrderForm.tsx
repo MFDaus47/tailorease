@@ -15,9 +15,7 @@ import {
     Package,
 } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
-import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
-import type { PrintLayout } from '@/components/apparel/ShirtModel';
-import ShirtViewer from '@/components/apparel/ShirtViewer';
+import ShirtPreview from '@/components/apparel/ShirtPreview';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
 import {
     Dialog,
@@ -44,6 +42,8 @@ import {
 } from '@/lib/order-draft';
 import { dueInfo } from '@/lib/order-status';
 import type { PartColors } from '@/lib/part-colors';
+import type { PrintLayout } from '@/lib/print-atlas';
+import { DEFAULT_MODEL_PATH } from '@/lib/print-atlas';
 import { composeSheetPreview } from '@/lib/print-sheet';
 import { emptyDesign } from '@/lib/production-doc';
 import { exportProductionFiles } from '@/lib/production-export';
@@ -1897,7 +1897,7 @@ export default function OrderForm({
                             </button>
                         )}
                         {(!isMobile || showPreview) && (
-                            <ShirtViewer
+                            <ShirtPreview
                                 color={color}
                                 trimColor={
                                     studio?.partColors?.collar ??

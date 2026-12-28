@@ -2,12 +2,13 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Component, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
+import type { PrintLayout } from '@/lib/print-atlas';
 import { canDraw3d } from '@/lib/webgl';
 import CameraController from './CameraController';
 import type { Facing } from './CameraController';
 import FlatShirt from './FlatShirt';
 import ShirtModel from './ShirtModel';
-import type { PrintFit, PrintLayout } from './ShirtModel';
+import type { PrintFit } from './ShirtModel';
 import StudioLight from './StudioLight';
 
 interface Props {

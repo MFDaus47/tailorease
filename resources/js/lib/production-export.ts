@@ -1,5 +1,3 @@
-import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
-import type { PixelRect } from '@/components/apparel/ShirtModel';
 import { backgroundMarkup } from '@/lib/backgrounds/render';
 import { fontStack } from '@/lib/designer-fonts';
 import {
@@ -16,6 +14,8 @@ import { bleedPath } from '@/lib/outline-geometry';
 import { legacyToMm } from '@/lib/panel-space';
 import { panelColor } from '@/lib/part-colors';
 import type { PartColors } from '@/lib/part-colors';
+import type { PixelRect } from '@/lib/print-atlas';
+import { ATLAS_SIZE } from '@/lib/print-atlas';
 import { printPicture } from '@/lib/print-picture';
 import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
 import type { ProductionDesign } from '@/lib/production-doc';
