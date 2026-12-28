@@ -13,7 +13,7 @@ import { garmentFor } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 import { orderCopy } from '@/lib/order-copy';
 import type { Copy } from '@/lib/order-copy';
-import { orderNumber, orderTitle } from '@/lib/order-label';
+import { orderNumber, orderPreviewSrc, orderTitle } from '@/lib/order-label';
 import {
     STATUS_LABEL,
     THREAD,
@@ -181,6 +181,8 @@ export default function CustomerDashboard({
         lead?.product ?? sample?.name,
     );
 
+    const leadDesign = lead ? orderPreviewSrc(lead) : null;
+
     const copy: Copy = lead
         ? orderCopy(lead)
         : {
@@ -308,6 +310,21 @@ export default function CustomerDashboard({
                             model={garment.model}
                             poster={garment.poster}
                             colour={garment.colour}
+                            artwork={
+                                leadDesign
+                                    ? {
+                                          url: leadDesign,
+                                          sheet: lead?.designSheet,
+                                          patternedSleeves:
+                                              lead?.designPatternedSleeves,
+                                      }
+                                    : null
+                            }
+                            // The poster is a plain shirt: with a design it only stands in, greyed, when 3D cannot run.
+                            posterOffColour={leadDesign !== null}
+                            posterClass={
+                                leadDesign ? 'opacity-40 grayscale' : undefined
+                            }
                             mode={building ? 'build' : 'sway'}
                             progress={lead ? madeFraction(lead.status) : 1}
                             label={
@@ -332,7 +349,7 @@ export default function CustomerDashboard({
                                         days={due.days}
                                         late={due.tone === 'late'}
                                         date={lead.due_date}
-                                        className="absolute right-8 bottom-[11%] z-10 hidden rounded-full bg-background/60 py-2 pr-6 pl-2 backdrop-blur-sm lg:flex"
+                                        className="absolute right-8 bottom-[3%] z-10 hidden rounded-full bg-background/60 py-2 pr-6 pl-2 backdrop-blur-sm lg:flex"
                                     />
                                 )}
                             </>
