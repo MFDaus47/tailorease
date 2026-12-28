@@ -3,7 +3,6 @@ import { ArrowRight } from 'lucide-react';
 import { BigFigure } from '@/components/atelier/BigFigure';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { Garment3D } from '@/components/atelier/Garment3D';
-import { GarmentShot } from '@/components/atelier/GarmentShot';
 import { OrderSwatch } from '@/components/atelier/OrderSwatch';
 import type { SwatchOrder } from '@/components/atelier/OrderSwatch';
 import { ProductTile } from '@/components/atelier/ProductTile';
@@ -181,10 +180,8 @@ export default function CustomerDashboard({
         lead ? lead.modelPath : sample?.modelPath,
         lead?.product ?? sample?.name,
     );
+
     const leadDesign = lead ? orderPreviewSrc(lead) : null;
-    const leadColour = leadDesign
-        ? (lead?.designColor ?? '#ffffff')
-        : garment.colour;
 
     const copy: Copy = lead
         ? orderCopy(lead)
@@ -309,34 +306,35 @@ export default function CustomerDashboard({
                             aria-hidden
                             className="border-line absolute inset-x-[20%] bottom-[7%] h-[9%] rounded-[50%] border border-dashed"
                         />
-                        {lead && leadDesign ? (
-                            <GarmentShot
-                                modelPath={lead.modelPath}
-                                product={lead.product}
-                                colour={leadColour}
-                                designUrl={leadDesign}
-                                sheet={Boolean(lead.designSheet)}
-                                patternedSleeves={lead.designPatternedSleeves}
-                                label={`${orderTitle(lead)} garment`}
-                                fill
-                                className="absolute inset-0"
-                            />
-                        ) : (
-                            <Garment3D
-                                model={garment.model}
-                                poster={garment.poster}
-                                colour={garment.colour}
-                                mode={building ? 'build' : 'sway'}
-                                progress={lead ? madeFraction(lead.status) : 1}
-                                label={
-                                    lead
-                                        ? `${orderTitle(lead)}, shown as far as it has been made`
-                                        : 'A garment turning slowly'
-                                }
-                                zoom={1.1}
-                                className="absolute inset-0"
-                            />
-                        )}
+                        <Garment3D
+                            model={garment.model}
+                            poster={garment.poster}
+                            colour={garment.colour}
+                            artwork={
+                                leadDesign
+                                    ? {
+                                          url: leadDesign,
+                                          sheet: lead?.designSheet,
+                                          patternedSleeves:
+                                              lead?.designPatternedSleeves,
+                                      }
+                                    : null
+                            }
+                            // The poster is a plain shirt: with a design it only stands in, greyed, when 3D cannot run.
+                            posterOffColour={leadDesign !== null}
+                            posterClass={
+                                leadDesign ? 'opacity-40 grayscale' : undefined
+                            }
+                            mode={building ? 'build' : 'sway'}
+                            progress={lead ? madeFraction(lead.status) : 1}
+                            label={
+                                lead
+                                    ? `${orderTitle(lead)}, shown as far as it has been made`
+                                    : 'A garment turning slowly'
+                            }
+                            zoom={1.1}
+                            className="absolute inset-0"
+                        />
                         {lead && (
                             <>
                                 <Callout
@@ -351,7 +349,7 @@ export default function CustomerDashboard({
                                         days={due.days}
                                         late={due.tone === 'late'}
                                         date={lead.due_date}
-                                        className="absolute right-8 bottom-[11%] z-10 hidden rounded-full bg-background/60 py-2 pr-6 pl-2 backdrop-blur-sm lg:flex"
+                                        className="absolute right-8 bottom-[3%] z-10 hidden rounded-full bg-background/60 py-2 pr-6 pl-2 backdrop-blur-sm lg:flex"
                                     />
                                 )}
                             </>
