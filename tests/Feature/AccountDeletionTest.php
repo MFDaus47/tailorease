@@ -5,6 +5,7 @@ use App\Models\Message;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 function deleteAccount($test, User $user, string $password = 'password')
@@ -34,6 +35,7 @@ test('the deleted customer is kept as an anonymous record that nobody can sign i
     $customer = User::factory()->create(['name' => 'Aisyah Rahman', 'email' => 'aisyah@example.com']);
     $customer->forceFill(['phone' => '0123456789', 'organisation' => 'Kelab Aisyah', 'address' => '1 Jalan Satu', 'remember_token' => 'abc'])->save();
     AppNotification::create(['user_id' => (string) $customer->id, 'type' => 'x', 'title' => 'Hi', 'body' => 'b']);
+    DB::table('passkeys')->insert(['user_id' => (string) $customer->id, 'credential_id' => 'left-over']);
 
     deleteAccount($this, $customer)->assertSessionHasNoErrors();
 
@@ -48,7 +50,8 @@ test('the deleted customer is kept as an anonymous record that nobody can sign i
         ->and($kept->remember_token)->toBeNull()
         ->and($kept->role)->toBe('customer')
         ->and(Hash::check('password', $kept->password))->toBeFalse()
-        ->and(AppNotification::query()->where('user_id', (string) $customer->id)->count())->toBe(0);
+        ->and(AppNotification::query()->where('user_id', (string) $customer->id)->count())->toBe(0)
+        ->and(DB::table('passkeys')->where('user_id', (string) $customer->id)->count())->toBe(0);
 
     // The old address is free again, and the old password no longer opens anything.
     $this->post(route('login'), ['email' => 'aisyah@example.com', 'password' => 'password'])->assertSessionHasErrors();
