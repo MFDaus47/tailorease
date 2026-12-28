@@ -40,6 +40,7 @@ import {
     takeFiles,
     writeDraft,
 } from '@/lib/order-draft';
+import { isImagePreview } from '@/lib/order-label';
 import { dueInfo } from '@/lib/order-status';
 import type { PartColors } from '@/lib/part-colors';
 import type { PrintLayout } from '@/lib/print-atlas';
@@ -708,17 +709,14 @@ export default function OrderForm({
     const uploadAbort = useRef<AbortController | null>(null);
     const draftRestored = useRef(false);
 
-    const showOnShirt = (
+    /** Finds the garment pieces in a print file and lays each on its part of the shirt. A single picture stays as it is. */
+    const placePieces = (
         url: string,
         pages: string[] = [],
         onPlace?: (done: number, total: number) => void,
     ) => {
         const token = previewToken.current + 1;
         previewToken.current = token;
-        setDesignUrl(url);
-        setShirtLayout('full');
-        setMapSleeves(false);
-        setCollarUrl(null);
 
         // The product's pattern says where each piece's cut line belongs on the 3D shirt.
         const pattern = modelPath
@@ -743,6 +741,19 @@ export default function OrderForm({
                 setMapSleeves(true);
             })
             .catch(() => undefined);
+    };
+
+    const showOnShirt = (
+        url: string,
+        pages: string[] = [],
+        onPlace?: (done: number, total: number) => void,
+    ) => {
+        setDesignUrl(url);
+        setShirtLayout('full');
+        setMapSleeves(false);
+        setCollarUrl(null);
+
+        return placePieces(url, pages, onPlace);
     };
     const [orderName, setOrderName] = useState(
         draft?.orderName ?? orderToEdit?.order_name ?? '',
@@ -860,6 +871,16 @@ export default function OrderForm({
             })
             .catch(() => undefined);
     }, [studio, modelPath]);
+
+    // An order opened for editing already has its file. Its pieces are placed as they were when it was uploaded; without
+    // this the flat print file would be stretched over the shirt.
+    useEffect(() => {
+        if (!design && designUrl && isImagePreview(designUrl)) {
+            void placePieces(designUrl);
+        }
+        // Only for the file the page opened with. Later files place themselves.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // ── Derived totals ──────────────────────────────────────────────────────
     const totalQty = orderItems.reduce(
