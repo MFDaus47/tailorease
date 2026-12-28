@@ -1,4 +1,6 @@
 import { browserStore } from './browser-store';
+import { countSizes } from './team-list';
+import type { Player } from './team-list';
 
 /**
  * Keeps an unfinished order form alive while the customer is in the designer.
@@ -19,7 +21,15 @@ export type OrderDraft = {
     deliveryAddress: string;
     /** The product the page was opened with, or null when it was opened without one. */
     product: string | null;
-    items: { productId: string; sizes: Record<string, number> }[];
+    items: {
+        productId: string;
+        sizes: Record<string, number>;
+        /** The team list, or null when the line is ordered by quantity. Drafts from before it have none. */
+        players?: Player[] | null;
+        /** The product's name and sizes, so the designer can fill in the list without loading the catalog. */
+        name?: string;
+        codes?: string[];
+    }[];
     /** An uploaded file was in the form when the customer left. */
     hadFile: boolean;
 };
@@ -85,6 +95,30 @@ export function writeDraft(scope: string, draft: OrderDraft): void {
     } catch {
         // Private mode or a full quota: the form simply starts fresh on return.
     }
+}
+
+/** The draft with another team list on one line. The line's quantities always follow its list. */
+export function withTeam(
+    draft: OrderDraft,
+    line: number,
+    players: Player[] | null,
+    now = Date.now(),
+): OrderDraft {
+    return {
+        ...draft,
+        savedAt: now,
+        items: draft.items.map((item, index) =>
+            index === line
+                ? {
+                      ...item,
+                      players,
+                      sizes: players
+                          ? countSizes(players, item.codes ?? [])
+                          : item.sizes,
+                  }
+                : item,
+        ),
+    };
 }
 
 export function clearDraft(scope: string): void {

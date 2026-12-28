@@ -176,6 +176,7 @@ class OrderController extends Controller
                     array_map(strval(...), array_keys($line['prices'])),
                     array_values($line['prices']),
                 ),
+                'players' => $line['players'],
             ], Amendments::lines($order)),
             'deliveryFeeSen' => (int) $order->delivery_fee_sen,
             'totalSen' => (int) $order->total_sen,

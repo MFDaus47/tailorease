@@ -25,6 +25,8 @@ interface Props {
     regionPreview?: boolean;
     /** Let the wheel and a pinch zoom, for looking closely at a print. The wheel then no longer scrolls the page. */
     zoom?: boolean;
+    /** The side to turn to, such as the back while player names are shown. The buttons still turn it by hand. */
+    side?: Facing['side'];
 }
 
 export default function ShirtViewer({
@@ -40,9 +42,16 @@ export default function ShirtViewer({
     repeatSleeves = false,
     regionPreview = false,
     zoom = false,
+    side: asked = 'front',
 }: Props) {
     const [rotation] = useState(0);
-    const [facing, setFacing] = useState<Facing>({ side: 'front' });
+    const [facing, setFacing] = useState<Facing>({ side: asked });
+    const [lastAsked, setLastAsked] = useState(asked);
+
+    if (asked !== lastAsked) {
+        setLastAsked(asked);
+        setFacing({ side: asked });
+    }
 
     if (!canDraw3d()) {
         return (

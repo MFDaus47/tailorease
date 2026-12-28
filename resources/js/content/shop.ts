@@ -5,7 +5,8 @@
  * the demo, not confirmed by Reezal: phone, email, hours, times, deadlines and policies. This is the only file to edit.
  *
  * The placeholder phone cannot reach a stranger: a real 011 number has eight digits after the 011, and this one has
- * seven. The placeholder email is on the project's own domain for the same reason.
+ * seven. The email is on the project's own domain for the same reason, and is the one the live server has as
+ * SHOP_EMAIL, which the privacy page, invoices and receipts show. Change both together.
  */
 const ADDRESS =
     "6575, Jalan Kluang, Kampung Parit Jelutong, 86400 Parit Raja, Johor Darul Ta'zim";
@@ -14,7 +15,7 @@ export const SHOP = {
     name: 'Reezal Apparels & Services',
     address: ADDRESS,
     phone: '011-274 6583',
-    email: 'reezalapparels@mfdaus.dev',
+    email: 'shop.tailor-ease@mfdaus.dev',
     hours: [
         ['Monday to Friday', '10:00 am to 6:00 pm'],
         ['Saturday', '10:00 am to 2:00 pm'],

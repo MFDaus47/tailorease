@@ -34,6 +34,8 @@ function accessWorld(): array
     $layout = 'designs/'.fake()->uuid().'.svg';
     Storage::disk('local')->put($layout, '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><g id="front-print"><rect width="10" height="10"/></g></svg>');
     $order = Order::factory()->forCustomer($a)->accepted()->create(['design_file_path' => $path, 'design_layout_svg_path' => $layout]);
+    // One player, so that the print file of a player exists to be asked for.
+    $order->update(['items' => [[...$order->items[0], 'players' => [['name' => 'Aiman', 'number' => '7', 'size' => 'M']]]]]);
 
     $designPath = 'designs/'.fake()->uuid().'.png';
     Storage::disk('local')->put($designPath, 'image');
@@ -117,6 +119,7 @@ function accessRows(): array
         'orders.payment-failed' => ['get', 'orders.payment-failed', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.files' => ['get', 'orders.files', fn ($w) => ['order' => $w['order']->id, 'key' => 'preview'], [], 'no', 'ok', 'no', 'ok'],
         'orders.ai' => ['get', 'orders.ai', $order, [], 'no', 'no', 'no', 'ok'],
+        'orders.players.ai' => ['get', 'orders.players.ai', fn ($w) => ['order' => $w['order']->id, 'line' => 0, 'player' => 0], [], 'no', 'no', 'no', 'ok'],
         'designs.files' => ['get', 'designs.files', fn ($w) => ['design' => $w['design']->id, 'key' => 'preview'], [], 'no', 'ok', 'no', 'ok'],
         'designs.previews' => ['get', 'designs.previews', fn () => ['name' => '00000000-0000-0000-0000-000000000000.png'], [], 'no', 'no', 'no', 'no'],
         'designs.images' => ['get', 'designs.images', fn () => ['name' => '00000000-0000-0000-0000-000000000000.png'], [], 'no', 'no', 'no', 'no'],

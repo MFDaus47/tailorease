@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { draftMatches } from './order-draft';
+import { draftMatches, withTeam } from './order-draft';
+import type { OrderDraft } from './order-draft';
 
 const draft = {
     product: 'polo',
@@ -22,5 +23,48 @@ describe('draftMatches', () => {
 
     it('starts fresh when the customer picked another product meanwhile', () => {
         expect(draftMatches(draft, 'muslimah')).toBe(false);
+    });
+});
+
+describe('withTeam', () => {
+    const order: OrderDraft = {
+        savedAt: 1,
+        orderName: 'Home kit',
+        notes: '',
+        dueDate: null,
+        trimColor: '#ffffff',
+        fulfilment: 'pickup',
+        deliveryAddress: '',
+        product: 'polo',
+        hadFile: false,
+        items: [
+            { productId: 'polo', sizes: { S: 0, M: 4 }, codes: ['S', 'M'] },
+            { productId: 'retro', sizes: { M: 5 }, codes: ['M'] },
+        ],
+    };
+    const players = [
+        { name: 'Aiman', number: '1', size: 'S' },
+        { name: 'Danish', number: '2', size: 'M' },
+        { name: '', number: '', size: 'M' },
+    ];
+
+    it('counts the quantities of that line from its list and leaves the rest of the form alone', () => {
+        const next = withTeam(order, 0, players, 9);
+
+        expect(next.items[0]).toMatchObject({
+            players,
+            sizes: { S: 1, M: 1 },
+        });
+        expect(next.items[1]).toEqual(order.items[1]);
+        expect(next).toMatchObject({ orderName: 'Home kit', savedAt: 9 });
+    });
+
+    it('keeps the quantities when the list is put away', () => {
+        const next = withTeam(withTeam(order, 0, players), 0, null);
+
+        expect(next.items[0]).toMatchObject({
+            players: null,
+            sizes: { S: 1, M: 1 },
+        });
     });
 });

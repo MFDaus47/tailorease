@@ -1,5 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+    ChevronLeft,
+    ChevronRight,
+    Maximize2,
+    ZoomIn,
+    ZoomOut,
+} from 'lucide-react';
 import {
     useEffect,
     useCallback,
@@ -23,9 +29,11 @@ import StudioShowcaseModal from '../components/designer/StudioShowcaseModal';
 import Topbar from '../components/designer/Topbar';
 import type { PrintCheck } from '../components/designer/Topbar';
 import { useDesignDraft } from '../hooks/use-design-draft';
-import { useDesigner } from '../hooks/use-designer';
+import { generateId, useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
 import { useLeaveWarning } from '../hooks/use-leave-warning';
+import { useOrderTeam } from '../hooks/use-order-team';
+import { inkOn } from '../lib/contrast';
 import { designDraftKey } from '../lib/design-draft';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
@@ -55,8 +63,15 @@ import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
 import { partsFor } from '../lib/studio-parts';
 import type { StudioPart } from '../lib/studio-parts';
 import type { Look } from '../lib/studio-templates';
-import { teamKitOf } from '../lib/team-kit';
+import {
+    SAMPLE_KIT,
+    teamKitOf,
+    withPlayer,
+    withTeamKit,
+} from '../lib/team-kit';
 import type { TeamKit } from '../lib/team-kit';
+import { isBlank, realPlayers } from '../lib/team-list';
+import type { Player } from '../lib/team-list';
 import type {
     BackgroundElement,
     DesignElement,
@@ -133,7 +148,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
     // Fine-tune opens the full properties panel beside the stage.
     const [fineTune, setFineTune] = useState(false);
-    const [partId, setPartId] = useState<string>('style');
+    const [partId, setPartId] = useState<string>(
+        searchParams.get('part') === 'kit' ? 'kit' : 'style',
+    );
     const [hintSeen, setHintSeen] = useState(
         () =>
             typeof window === 'undefined' ||
@@ -354,6 +371,46 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         }
     }, [template, state.activeView, setActiveView]);
 
+    // ── The team this design is for ──────────────────────────────────────────
+    const team = useOrderTeam(
+        searchParams.get('order'),
+        Number(searchParams.get('line')) || 0,
+    );
+    const [askedRow, setAskedRow] = useState(0);
+    const teamPlayers = team?.players ?? [];
+    const teamRows = teamPlayers.flatMap((player, row) =>
+        isBlank(player) ? [] : [row],
+    );
+    // A row that was emptied or removed gives way to the first player there is.
+    const shownRow =
+        partId !== 'kit' || teamRows.length === 0
+            ? null
+            : teamRows.includes(askedRow)
+              ? askedRow
+              : teamRows[0];
+    const shownPlayer = shownRow === null ? null : teamPlayers[shownRow];
+    const shownName = shownPlayer?.name;
+    const shownNumber = shownPlayer?.number;
+    const wornElements = useMemo(
+        () =>
+            shownName === undefined || shownNumber === undefined
+                ? state.elements
+                : withPlayer(
+                      state.elements,
+                      { name: shownName, number: shownNumber },
+                      template?.panels.find((item) => item.id === 'back') ??
+                          null,
+                  ),
+        [state.elements, shownName, shownNumber, template],
+    );
+    // Counted from the latest row, not the one on screen, so quick taps all count.
+    const stepPlayer = (step: number) =>
+        setAskedRow((current) => {
+            const at = Math.max(0, teamRows.indexOf(current));
+
+            return teamRows[(at + step + teamRows.length) % teamRows.length];
+        });
+
     // Paint every panel into the same sheet an uploaded print file uses, then put that on the shirt.
     const sync3dTexture = useCallback(() => {
         const token = previewToken.current + 1;
@@ -363,7 +420,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             .then((template) =>
                 composeDesignerPreview(
                     template,
-                    state.elements,
+                    wornElements,
                     state.shirtColor,
                     1024,
                     'image/jpeg',
@@ -381,7 +438,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             .catch(() => undefined);
     }, [
         garmentModel,
-        state.elements,
+        wornElements,
         state.shirtColor,
         state.partColors,
         updateLive3dTexture,
@@ -664,6 +721,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         }
 
         savingRef.current = true;
+        team?.keep();
         setIsSaving(true);
 
         let previewUrl = '';
@@ -769,6 +827,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         searchParams,
         setIsSaving,
         forgetDraft,
+        team,
     ]);
 
     // ── More shortcuts: save, zoom, copy and paste, layer cycling, jump to a piece ─────
@@ -933,7 +992,23 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     };
 
     const handleApplyLook = (look: Look) => {
-        applyLook(look);
+        const back = template?.panels.find((item) => item.id === 'back');
+
+        // A style replaces everything on the shirt. A team still needs its lettering after that.
+        applyLook(
+            back && teamRows.length > 0
+                ? {
+                      ...look,
+                      elements: withTeamKit(
+                          look.elements,
+                          teamKitOf(state.elements) ?? SAMPLE_KIT,
+                          back,
+                          inkOn(look.shirtColor),
+                          generateId,
+                      ),
+                  }
+                : look,
+        );
         setViewMode('3d');
         showToast('Style applied. Change any part you like.', 'success');
     };
@@ -944,6 +1019,19 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         }
 
         setViewMode('3d');
+    };
+
+    const handleTeam = (players: Player[] | null) => {
+        team?.setPlayers(players);
+
+        // The names have nowhere to go until there is lettering on the back to follow.
+        if (
+            players &&
+            realPlayers(players).length > 0 &&
+            !teamKitOf(state.elements)
+        ) {
+            addTeamKit(SAMPLE_KIT);
+        }
     };
 
     const handleRecolour = () => {
@@ -996,11 +1084,11 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     />
 
                     <main
-                        className="designer-canvas-area relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                        className={`designer-canvas-area relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${part.kind === 'kit' && team?.players ? 'lg:flex-row!' : ''}`}
                         role="main"
                         aria-label="Design stage"
                     >
-                        <div className="relative flex min-h-0 flex-1">
+                        <div className="relative flex min-h-0 min-w-0 flex-1">
                             {state.viewMode === '2d' && part.kind === 'art' ? (
                                 <div className="flex h-full min-h-0 w-full min-w-0">
                                     {activePanel ? (
@@ -1036,6 +1124,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                 <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-2">
                                     <Studio3DLiveView
                                         view={
+                                            part.kind === 'kit' ||
                                             state.activeView === 'back'
                                                 ? 'back'
                                                 : 'front'
@@ -1117,6 +1206,40 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                             </button>
                                         </div>
                                     )}
+                                </div>
+                            )}
+
+                            {shownPlayer && (
+                                <div className="absolute bottom-4 left-1/2 z-10 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center rounded-full border border-border bg-card shadow-lg">
+                                    <button
+                                        type="button"
+                                        aria-label="Previous player"
+                                        onClick={() => stepPlayer(-1)}
+                                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-foreground/10"
+                                    >
+                                        <ChevronLeft size={18} />
+                                    </button>
+                                    <p
+                                        aria-live="polite"
+                                        // One width for every name, so the arrows stay under the finger.
+                                        className="w-56 min-w-0 truncate text-center text-sm font-semibold text-foreground"
+                                    >
+                                        {shownPlayer.name || 'No name'}{' '}
+                                        <span className="font-normal text-muted-foreground">
+                                            {shownPlayer.size || 'no size'} ·{' '}
+                                            {teamRows.indexOf(shownRow ?? 0) +
+                                                1}{' '}
+                                            of {teamRows.length}
+                                        </span>
+                                    </p>
+                                    <button
+                                        type="button"
+                                        aria-label="Next player"
+                                        onClick={() => stepPlayer(1)}
+                                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-foreground/10"
+                                    >
+                                        <ChevronRight size={18} />
+                                    </button>
                                 </div>
                             )}
 
@@ -1258,6 +1381,10 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             onAddSticker={addSticker}
                             kit={teamKitOf(state.elements)}
                             onAddTeamKit={handleTeamKit}
+                            team={team}
+                            onTeam={handleTeam}
+                            shownRow={shownRow}
+                            onShowRow={setAskedRow}
                         />
                     </main>
 

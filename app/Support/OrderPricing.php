@@ -14,7 +14,7 @@ final class OrderPricing
     public const MAX_PER_SIZE = 1000;
 
     /**
-     * @param  array<int, mixed>  $items  Each `{product_id, sizes: {size: quantity}}`
+     * @param  array<int, mixed>  $items  Each `{product_id, sizes: {size: quantity}, players?: [{name, number, size}]}`
      * @return array{
      *     product_id: string, product_name: string, sizes: array<string, int>, total_quantity: int,
      *     total_sen: int, deposit_sen: int, remaining_balance_sen: int, items: array<int, array<string, mixed>>
@@ -43,7 +43,11 @@ final class OrderPricing
                 throw ValidationException::withMessages(["items.{$index}.product_id" => 'This product is not available.']);
             }
 
-            $sizes = self::sizes($item['sizes'] ?? null, $index, $product);
+            // A team list decides the quantities. Whatever sizes came with it are not looked at.
+            $players = isset($item['players'])
+                ? TeamList::parse($item['players'], array_column($product->sizeList(), 'code'), "items.{$index}.players")
+                : [];
+            $sizes = self::sizes($players !== [] ? TeamList::sizes($players, array_column($product->sizeList(), 'code')) : ($item['sizes'] ?? null), $index, $product);
             $quantity = array_sum($sizes);
             $unit = (int) $product->base_price_sen;
             $rate = (float) ($product->deposit_rate ?? OrderNumbers::DEFAULT_DEPOSIT_RATE);
@@ -68,6 +72,7 @@ final class OrderPricing
                 'base_price_sen' => $unit,
                 'size_prices' => $prices,
                 'subtotal_sen' => $subtotal,
+                ...($players !== [] ? ['players' => $players] : []),
             ];
         }
 

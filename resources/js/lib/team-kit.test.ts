@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignElement, TextElement } from '../types/designer';
 import type { Panel } from './garment-template';
-import { teamKitOf, withTeamKit } from './team-kit';
+import {
+    fitLetters,
+    letterRoom,
+    teamKitOf,
+    withPlayer,
+    withTeamKit,
+} from './team-kit';
 
 const back = {
     id: 'back',
@@ -73,5 +79,63 @@ describe('a name and number on the back', () => {
         const [long] = add([], 'Balasubramaniam', '');
 
         expect(long.fontSize).toBeLessThan(short.fontSize);
+    });
+});
+
+describe('a player from the team list on the shirt', () => {
+    const sample = add([], 'Aiman', '7');
+    const other = { ...sample[0], id: 'motto', name: 'Motto', text: 'GO' };
+
+    it('replaces the sample and nothing else', () => {
+        const shirt = withPlayer(
+            [...sample, other],
+            {
+                name: 'Danish',
+                number: '10',
+            },
+            back,
+        ) as TextElement[];
+
+        expect(shirt.map((element) => element.text)).toEqual([
+            'DANISH',
+            '10',
+            'GO',
+        ]);
+        expect(shirt[0].fontSize).toBe(sample[0].fontSize);
+    });
+
+    it('makes a long name smaller, and leaves out what a player does not have', () => {
+        const shirt = withPlayer(
+            sample,
+            {
+                name: 'Muhammad Firdaus Abdullah',
+                number: '',
+            },
+            back,
+        ) as TextElement[];
+
+        expect(shirt).toHaveLength(1);
+        expect(shirt[0].fontSize).toBeLessThan(sample[0].fontSize);
+        expect(shirt[0].y).toBe(sample[0].y);
+    });
+
+    it('stays on the cloth where the armholes cut into the back', () => {
+        const cut = {
+            ...back,
+            outline:
+                'M 70 0 L 470 0 L 470 300 L 540 300 L 540 720 L 0 720 L 0 300 L 70 300 Z',
+        } as Panel;
+
+        // 400 mm of cloth at the name, and the full box further down.
+        expect(letterRoom(sample[0], cut)).toBeCloseTo(300, 0);
+        expect(letterRoom({ ...sample[0], y: 400 }, cut)).toBeCloseTo(405, 0);
+        expect(letterRoom(sample[0], null)).toBe(sample[0].width);
+    });
+
+    // The same figures as PlayerSheet::fit gets in tests/Feature/TeamListTest.php.
+    it('fits letters exactly like the print file', () => {
+        expect(
+            fitLetters('MUHAMMAD FIRDAUS ABDULLAH', 'Oswald', 50, 400, 3),
+        ).toBeCloseTo(23.691, 2);
     });
 });

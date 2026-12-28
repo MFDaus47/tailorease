@@ -38,6 +38,7 @@ import type { PaymentQr } from '@/components/orders/PaymentQrDialog';
 import PaymentsCard from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
 import RejectOrderDialog from '@/components/orders/RejectOrderDialog';
+import TeamListCard from '@/components/orders/TeamListCard';
 import { Card } from '@/components/ui/card';
 import { formatMyt } from '@/lib/datetime';
 import { gsap, motionReduced, useGSAP } from '@/lib/gsap';
@@ -1207,6 +1208,16 @@ export default function OrderTracking() {
                             />
                         </Card>
                     )}
+
+                    <TeamListCard
+                        orderId={order.id}
+                        reference={reference}
+                        items={order.items ?? []}
+                        printable={
+                            viewer.role === 'tailor' &&
+                            Boolean(order.designLayout || order.designPrint)
+                        }
+                    />
 
                     {order.notes && (
                         <Card className="gap-0 p-4">

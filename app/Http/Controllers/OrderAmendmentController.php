@@ -30,14 +30,14 @@ class OrderAmendmentController extends Controller
             'reason' => ['required', 'string', 'max:500'],
         ]);
 
-        $sizes = Amendments::requested($order, $data['items']);
+        ['sizes' => $sizes, 'players' => $players] = Amendments::requested($order, $data['items']);
         $quote = Amendments::quote($order, $sizes, (int) $order->delivery_fee_sen);
 
         if ($problem = Amendments::belowPaid($order, $quote['total_sen'])) {
             return back()->withErrors(['items' => $problem]);
         }
 
-        if (! Amendments::open($order, $request->user(), $sizes, $data['reason'])) {
+        if (! Amendments::open($order, $request->user(), $sizes, $players, $data['reason'])) {
             return $this->refuse('The order changed just now. Check it and send your request again.');
         }
 
