@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -77,4 +78,62 @@ test('editing an order that has moved on is a message', function () {
 
     $this->actingAs($customer)->from('/my-orders')->put(route('orders.update', $order), stringyOrderPayload(numbersProduct()))
         ->assertRedirect('/my-orders')->assertInertiaFlash('toast.type', 'error');
+});
+
+/** A button press in the app, as Inertia sends it. */
+function press(User $user, string $url, array $data = [], string $from = '/kanban')
+{
+    return test()->actingAs($user)->from($from)->withHeader('X-Inertia', 'true')->post($url, $data);
+}
+
+test('a second tap on a button is a message on the same page, not an error page', function () {
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->depositPaid()->create();
+
+    // The other tap lands after this one has read the order (its customer is read with it) and before it writes.
+    User::retrieved(function (User $read) use ($order, $tailor): void {
+        if ((string) $read->id === (string) $order->customer_id && $order->fresh()?->status === 'deposit_paid') {
+            $order->fresh()?->transitionTo('in_production', $tailor);
+        }
+    });
+
+    press($tailor, route('all-orders.update-status', $order), ['status' => 'in_production'])
+        ->assertRedirect('/kanban')->assertInertiaFlash('toast.type', 'error');
+    expect($order->fresh()->status)->toBe('in_production');
+});
+
+test('verifying or rejecting a payment twice is a message', function () {
+    $tailor = User::factory()->tailor()->create();
+    $order = Order::factory()->accepted()->create();
+    $payment = Payment::factory()->pending()->create(['order_id' => (string) $order->id]);
+
+    press($tailor, route('payments.verify', $payment), from: '/payments')->assertRedirect('/payments')->assertInertiaFlashMissing('toast.type');
+    press($tailor, route('payments.verify', $payment), from: '/payments')->assertRedirect('/payments')->assertInertiaFlash('toast.type', 'error');
+    press($tailor, route('payments.reject', $payment), ['reason' => 'No'], '/payments')->assertRedirect('/payments')->assertInertiaFlash('toast.type', 'error');
+    expect($payment->fresh()->status)->toBe(Payment::VERIFIED);
+});
+
+test('cancelling an order that can no longer be cancelled is a message', function () {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->create(['status' => 'in_production']);
+
+    press($customer, route('orders.cancel', $order), ['reason' => 'Changed my mind'], '/my-orders')
+        ->assertRedirect('/my-orders')->assertInertiaFlash('toast.message', 'This order can no longer be cancelled.');
+});
+
+test('being too fast or away too long keeps the person on their page, with what they typed', function (int $code, string $message) {
+    Route::middleware('web')->post('/_t/{code}', fn (int $code) => abort($code, 'internal detail that must not show'));
+
+    press(User::factory()->create(), "/_t/{$code}", from: '/order-form')
+        ->assertRedirect('/order-form')
+        ->assertInertiaFlash('toast.message', $message)
+        ->assertSessionHasErrors('refused');
+})->with([
+    'too fast' => [429, 'You\'re going a little fast. Wait a minute and try again.'],
+    'session over' => [419, 'You were away for a while, so nothing was sent. Please try again.'],
+]);
+
+test('a press that is not allowed still gets the error page', function () {
+    press(User::factory()->create(), route('all-orders.update-status', Order::factory()->create()), ['status' => 'accepted'])
+        ->assertForbidden();
 });

@@ -7,8 +7,6 @@ import {
     useState,
 } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode, Ref } from 'react';
-import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
-import type { PixelRect } from '@/components/apparel/ShirtModel';
 import ShirtViewer from '@/components/apparel/ShirtViewer';
 import {
     loadGarmentTemplate,
@@ -17,6 +15,8 @@ import {
     sampleOutline,
 } from '@/lib/garment-template';
 import type { GarmentTemplate, PanelId } from '@/lib/garment-template';
+import type { PixelRect } from '@/lib/print-atlas';
+import { ATLAS_SIZE } from '@/lib/print-atlas';
 import {
     emptyDesign,
     normalizeDesign,

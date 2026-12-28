@@ -2,8 +2,17 @@ import { useState, useCallback, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import { backgroundElement } from '../lib/backgrounds/recipe';
 import type { BackgroundRecipe } from '../lib/backgrounds/recipe';
+import { clampZoom } from '../lib/canvas-zoom';
+import { inkOn, readsOn } from '../lib/contrast';
+import {
+    addStep,
+    hasChanged,
+    moveStep,
+    startFrom,
+} from '../lib/design-history';
+import type { DesignStep } from '../lib/design-history';
 import { panelById } from '../lib/garment-template';
-import type { GarmentTemplate, Panel, PanelId } from '../lib/garment-template';
+import type { GarmentTemplate, Panel } from '../lib/garment-template';
 import {
     clampIntoPanel,
     legacyToMm,
@@ -11,11 +20,14 @@ import {
     safeFrame,
     toMillimetres,
 } from '../lib/panel-space';
-import { cleanPartColors } from '../lib/part-colors';
+import { cleanPartColors, panelColor } from '../lib/part-colors';
 import type { PartColors, PartKey } from '../lib/part-colors';
 import { fitIntoZone } from '../lib/placement-zones';
 import type { PlacementZone } from '../lib/placement-zones';
 import { elementOnPanel } from '../lib/production-doc';
+import { STARTING_CLOTH } from '../lib/studio-parts';
+import { teamKitOf, withTeamKit } from '../lib/team-kit';
+import type { TeamKit } from '../lib/team-kit';
 import type {
     ArtOrigin,
     DesignElement,
@@ -66,25 +78,6 @@ function centerIn(
     };
 }
 
-/** Black or white, whichever reads on the shirt. */
-export function inkOn(shirt: string): string {
-    const clean = (shirt || '#ffffff').replace('#', '');
-    const full =
-        clean.length === 3
-            ? clean
-                  .split('')
-                  .map((c) => c + c)
-                  .join('')
-            : clean;
-    const red = parseInt(full.substring(0, 2), 16) || 0;
-    const green = parseInt(full.substring(2, 4), 16) || 0;
-    const blue = parseInt(full.substring(4, 6), 16) || 0;
-
-    return (red * 299 + green * 587 + blue * 114) / 1000 > 150
-        ? '#111111'
-        : '#ffffff';
-}
-
 export type StickerRecord = {
     id: string;
     name: string;
@@ -110,29 +103,27 @@ export function useDesigner(
         libraryRef.current = library;
     }, [library]);
 
-    const startingElements = initial?.elements ?? [];
-
-    const [state, setState] = useState<DesignerState>({
-        elements: startingElements,
-        selectedId: null,
-        shirtColor: initial?.shirtColor ?? '#1a1a2e',
-        partColors: cleanPartColors(
-            initial?.partColors,
-            initial?.shirtColor ?? '#1a1a2e',
-        ),
-        activeView: 'front',
-        viewMode: '2d',
-        productType: initial?.productType ?? 'tshirt',
-        printZone: 'front',
-        history: [startingElements],
-        historyIndex: 0,
-        zoom: 1,
-        panX: 0,
-        panY: 0,
-        showGrid: false,
-        snapEnabled: true,
-        live3dDataUrl: null,
-    });
+    const [state, setState] = useState<DesignerState>(() =>
+        startFrom({
+            elements: initial?.elements ?? [],
+            selectedId: null,
+            shirtColor: initial?.shirtColor ?? STARTING_CLOTH.hex,
+            partColors: cleanPartColors(
+                initial?.partColors,
+                initial?.shirtColor ?? STARTING_CLOTH.hex,
+            ),
+            activeView: 'front',
+            viewMode: '2d',
+            productType: initial?.productType ?? 'tshirt',
+            printZone: 'front',
+            zoom: 1,
+            panX: 0,
+            panY: 0,
+            showGrid: false,
+            snapEnabled: true,
+            live3dDataUrl: null,
+        }),
+    );
     const viewRef = useRef(state.activeView);
 
     useLayoutEffect(() => {
@@ -140,99 +131,69 @@ export function useDesigner(
     }, [state.activeView]);
 
     // ── History ──────────────────────────────────────────────────────────────
-    /** The background control that made the newest history step, while its drag may still be going on. */
+    /** The control that made the newest history step, while its drag may still be going on. */
     const lastEdit = useRef({ control: '', at: 0 });
 
-    /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
-    const pushHistory = useCallback((change: ElementChange) => {
-        lastEdit.current.control = '';
-        setState((prev) => {
-            const elements =
-                typeof change === 'function' ? change(prev.elements) : change;
-            const newHistory = prev.history.slice(0, prev.historyIndex + 1);
-            newHistory.push([...elements]);
-
-            return {
-                ...prev,
-                elements,
-                history: newHistory.slice(-50),
-                historyIndex: Math.min(newHistory.length - 1, 49),
-            };
-        });
-    }, []);
-
-    const undo = useCallback(() => {
-        lastEdit.current.control = '';
-        setState((prev) => {
-            if (prev.historyIndex <= 0) {
-                return prev;
-            }
-
-            const newIndex = prev.historyIndex - 1;
-
-            const restored = [...prev.history[newIndex]];
-
-            return {
-                ...prev,
-                elements: restored,
-                historyIndex: newIndex,
-                // Keep the selection when the element still exists, so a few undos do not lose your place.
-                selectedId: restored.some(
-                    (element) => element.id === prev.selectedId,
-                )
-                    ? prev.selectedId
-                    : null,
-            };
-        });
-    }, []);
-
-    const redo = useCallback(() => {
-        lastEdit.current.control = '';
-        setState((prev) => {
-            if (prev.historyIndex >= prev.history.length - 1) {
-                return prev;
-            }
-
-            const newIndex = prev.historyIndex + 1;
-
-            const restored = [...prev.history[newIndex]];
-
-            return {
-                ...prev,
-                elements: restored,
-                historyIndex: newIndex,
-                // Keep the selection when the element still exists, so a few undos do not lose your place.
-                selectedId: restored.some(
-                    (element) => element.id === prev.selectedId,
-                )
-                    ? prev.selectedId
-                    : null,
-            };
-        });
-    }, []);
-
     /**
-     * Change the background, add it if there is none, or remove it with null. Dragging a slider sends many
-     * small changes; naming the `control` keeps them as one step, so a single undo takes the drag back.
+     * Every change goes through here, so undo takes back colours as well as artwork. Dragging a slider or a
+     * colour picker sends many small changes; naming the `control` keeps them as one step.
      */
-    const setBackground = useCallback(
-        (change: Partial<BackgroundRecipe> | null, control = '') => {
+    const record = useCallback(
+        (
+            change: (current: DesignerState) => Partial<DesignStep>,
+            control = '',
+        ) => {
             const now = Date.now();
             const sameDrag =
                 control !== '' &&
                 lastEdit.current.control === control &&
                 now - lastEdit.current.at < 1200;
-            const newId = generateId();
             lastEdit.current = { control, at: now };
 
-            setState((prev) => {
-                const current = prev.elements.find(
+            setState((prev) => addStep(prev, change(prev), sameDrag));
+        },
+        [],
+    );
+
+    /** Pass a function when the change follows something slow, so work done meanwhile is not lost. */
+    const pushHistory = useCallback(
+        (change: ElementChange, control = '') =>
+            record(
+                (current) => ({
+                    elements:
+                        typeof change === 'function'
+                            ? change(current.elements)
+                            : change,
+                }),
+                control,
+            ),
+        [record],
+    );
+
+    const undo = useCallback(() => {
+        lastEdit.current.control = '';
+        setState((prev) => moveStep(prev, -1));
+    }, []);
+
+    const redo = useCallback(() => {
+        lastEdit.current.control = '';
+        setState((prev) => moveStep(prev, 1));
+    }, []);
+
+    /** Change the background, add it if there is none, or remove it with null. */
+    const setBackground = useCallback(
+        (change: Partial<BackgroundRecipe> | null, control = '') => {
+            const newId = generateId();
+
+            pushHistory((elements) => {
+                const current = elements.find(
                     (element) => element.type === 'background',
                 );
-                const others = prev.elements.filter(
+                const others = elements.filter(
                     (element) => element.type !== 'background',
                 );
-                const elements = change
+
+                return change
                     ? [
                           backgroundElement(current?.id ?? newId, {
                               ...current,
@@ -241,21 +202,9 @@ export function useDesigner(
                           ...others,
                       ]
                     : others;
-                const kept = prev.history.slice(
-                    0,
-                    prev.historyIndex + (sameDrag ? 0 : 1),
-                );
-                kept.push(elements);
-
-                return {
-                    ...prev,
-                    elements,
-                    history: kept.slice(-50),
-                    historyIndex: Math.min(kept.length - 1, 49),
-                };
-            });
+            }, control);
         },
-        [],
+        [pushHistory],
     );
 
     // ── Add Elements ─────────────────────────────────────────────────────────
@@ -295,7 +244,13 @@ export function useDesigner(
                 fontStyle: style.fontStyle ?? 'normal',
                 fontWeight: style.fontWeight ?? 'bold',
                 textDecoration: '',
-                fill: inkOn(state.shirtColor),
+                fill: inkOn(
+                    panelColor(
+                        viewRef.current,
+                        state.shirtColor,
+                        state.partColors,
+                    ),
+                ),
                 align: 'center',
                 letterSpacing: style.letterSpacing ?? 0.5,
                 lineHeight: 1.2,
@@ -312,100 +267,38 @@ export function useDesigner(
             pushHistory(next);
             setState((prev) => ({ ...prev, selectedId: el.id }));
         },
-        [state.elements, state.shirtColor, pushHistory, panelRef],
+        [
+            state.elements,
+            state.shirtColor,
+            state.partColors,
+            pushHistory,
+            panelRef,
+        ],
     );
 
-    /** A player's name over their number, centred on the back piece. The number is selected so it can be restyled at once. */
+    /** The number is selected so it can be restyled at once. False when there is nothing to put on. */
     const addTeamKit = useCallback(
-        (kit: { name: string; number: string; fontFamily: string }) => {
+        (kit: TeamKit) => {
             const back = templateRef?.current
                 ? panelById(templateRef.current, 'back')
                 : null;
 
             if (!back) {
-                return;
+                return false;
             }
 
-            const frame = safeFrame(back);
-            const name = kit.name.trim().toUpperCase();
-            const number = kit.number.trim();
-            const ink = inkOn(state.shirtColor);
-            const text = (
-                label: string,
-                value: string,
-                fontSize: number,
-                top: number,
-            ): TextElement & { panel: PanelId } => ({
-                id: generateId(),
-                type: 'text',
-                name: label,
-                units: 'mm',
-                panel: 'back',
-                x: frame.x,
-                y: top,
-                width: frame.width,
-                height: fontSize * 1.2,
-                rotation: 0,
-                opacity: 1,
-                locked: false,
-                visible: true,
-                scaleX: 1,
-                scaleY: 1,
-                text: value,
-                fontSize,
-                fontFamily: kit.fontFamily,
-                fontStyle: 'normal',
-                fontWeight: 'bold',
-                textDecoration: '',
-                fill: ink,
-                align: 'center',
-                letterSpacing: label === 'Name' ? 3 : 0,
-                lineHeight: 1,
-                curvature: 0,
-                stroke: '',
-                strokeWidth: 0,
-                shadowColor: '#000000',
-                shadowBlur: 0,
-                shadowOffsetX: 0,
-                shadowOffsetY: 0,
-                textTransform: 'none',
-            });
-            const numberSize = Math.round(frame.height * 0.3);
-            // A long surname shrinks to stay inside the piece; roughly 0.62 of the size is the width of a letter.
-            const nameSize = Math.round(
-                Math.min(
-                    frame.width * 0.1,
-                    (frame.width * 0.9) / Math.max(name.length, 1) / 0.72,
-                ),
+            const next = withTeamKit(
+                state.elements,
+                kit,
+                back,
+                inkOn(state.shirtColor),
+                generateId,
             );
-            const nameTop = back.heightMm * 0.2;
-            const added: Array<TextElement & { panel: PanelId }> = [];
 
-            if (name) {
-                added.push(text('Name', name, nameSize, nameTop));
-            }
+            pushHistory(next);
+            setState((prev) => ({ ...prev, activeView: 'back' }));
 
-            if (number) {
-                added.push(
-                    text(
-                        'Number',
-                        number,
-                        numberSize,
-                        nameTop + nameSize * 1.5,
-                    ),
-                );
-            }
-
-            if (added.length === 0) {
-                return;
-            }
-
-            pushHistory([...state.elements, ...added]);
-            setState((prev) => ({
-                ...prev,
-                activeView: 'back',
-                selectedId: added[added.length - 1].id,
-            }));
+            return teamKitOf(next) !== null;
         },
         [state.elements, state.shirtColor, pushHistory, templateRef],
     );
@@ -483,9 +376,23 @@ export function useDesigner(
         [state.elements, pushHistory, panelRef],
     );
 
+    /** `opened` marks the picture the page was opened with, which undo does not take away. */
     const addImage = useCallback(
-        (src: string, name: string, origin?: ArtOrigin) => {
+        (
+            src: string,
+            name: string,
+            {
+                origin,
+                opened = false,
+                onError,
+            }: {
+                origin?: ArtOrigin;
+                opened?: boolean;
+                onError?: () => void;
+            } = {},
+        ) => {
             const img = new window.Image();
+            img.onerror = () => onError?.();
             img.onload = () => {
                 const frame = activeFrame(panelRef);
 
@@ -493,7 +400,11 @@ export function useDesigner(
                     return;
                 }
 
-                const ratio = img.height / Math.max(img.width, 1);
+                // An SVG that names no size has none in some browsers, so it starts as a square.
+                const ratio =
+                    img.width > 0 && img.height > 0
+                        ? img.height / img.width
+                        : 1;
                 let w = frame.width * 0.42;
                 let h = w * ratio;
 
@@ -521,8 +432,18 @@ export function useDesigner(
                     scaleX: 1,
                     scaleY: 1,
                 };
-                const panel = viewRef.current;
-                pushHistory((current) => [...current, { ...el, panel }]);
+                const placed = { ...el, panel: viewRef.current };
+
+                if (opened) {
+                    setState((prev) =>
+                        startFrom(prev, {
+                            elements: [...prev.elements, placed],
+                        }),
+                    );
+                } else {
+                    pushHistory((current) => [...current, placed]);
+                }
+
                 setState((prev) => ({ ...prev, selectedId: el.id }));
             };
             img.src = src;
@@ -530,17 +451,21 @@ export function useDesigner(
         [pushHistory, panelRef],
     );
 
-    /** Lays an uploaded print file under whatever is already there, with a plain colour for the trim. */
+    /**
+     * Lays an uploaded print file under whatever is already there, with a plain colour for the trim. It is
+     * what the page was opened with, so undo does not take it away.
+     */
     const placeUploadedSheet = useCallback(
         (sheet: DesignElement[], trimColor: string) => {
-            pushHistory((current) => [...sheet, ...current]);
-            setState((prev) => ({
-                ...prev,
-                shirtColor: trimColor,
-                partColors: {},
-            }));
+            setState((prev) =>
+                startFrom(prev, {
+                    elements: [...sheet, ...prev.elements],
+                    shirtColor: trimColor,
+                    partColors: {},
+                }),
+            );
         },
-        [pushHistory],
+        [],
     );
 
     const addLine = useCallback(() => {
@@ -871,17 +796,24 @@ export function useDesigner(
     );
 
     // ── Update Elements ──────────────────────────────────────────────────────
+    /** Name the `control` for typing, a slider or a colour picker, so all of it is one step. */
     const updateElement = useCallback(
-        (id: string, updates: Partial<DesignElement>) => {
+        (id: string, updates: Partial<DesignElement>, control = '') => {
             // An edited picture is no longer the page it was drawn from, so that page must not be printed.
             const edited =
                 'src' in updates ? { ...updates, origin: undefined } : updates;
-            const next = state.elements.map((el) =>
-                el.id === id ? ({ ...el, ...edited } as DesignElement) : el,
+
+            pushHistory(
+                (current) =>
+                    current.map((el) =>
+                        el.id === id
+                            ? ({ ...el, ...edited } as DesignElement)
+                            : el,
+                    ),
+                control && `${id}:${control}`,
             );
-            pushHistory(next);
         },
-        [state.elements, pushHistory],
+        [pushHistory],
     );
 
     const updateElementLive = useCallback(
@@ -924,41 +856,69 @@ export function useDesigner(
         setState((prev) => ({ ...prev, printZone: zone }));
     }, []);
 
-    const setShirtColor = useCallback((color: string) => {
-        setState((prev) => ({ ...prev, shirtColor: color }));
-    }, []);
-
     // Setting a part to the body colour drops it, so it follows the body again.
-    const setPartColor = useCallback((part: PartKey, color: string) => {
-        setState((prev) =>
-            part === 'body'
-                ? { ...prev, shirtColor: color }
-                : {
-                      ...prev,
-                      partColors: cleanPartColors(
-                          { ...prev.partColors, [part]: color },
-                          prev.shirtColor,
-                      ),
-                  },
-        );
-    }, []);
+    const setPartColor = useCallback(
+        (part: PartKey, color: string, control = `colour-${part}`) =>
+            record(
+                (current) =>
+                    part === 'body'
+                        ? { shirtColor: color }
+                        : {
+                              partColors: cleanPartColors(
+                                  { ...current.partColors, [part]: color },
+                                  current.shirtColor,
+                              ),
+                          },
+                control,
+            ),
+        [record],
+    );
 
-    /** Swap the whole look at once: colours and artwork. Undo brings the artwork back, not the colours. */
+    /** Text that cannot be read on its piece of cloth turns black or white. Returns how many changed. */
+    const recolourText = useCallback(() => {
+        const unreadable = state.elements.filter((el): el is TextElement => {
+            const cloth = panelColor(
+                pieceIdOf(el),
+                state.shirtColor,
+                state.partColors,
+            );
+
+            return el.type === 'text' && !readsOn(el.fill, cloth);
+        });
+
+        if (unreadable.length > 0) {
+            pushHistory(
+                state.elements.map((el) =>
+                    unreadable.includes(el as TextElement)
+                        ? ({
+                              ...el,
+                              fill: inkOn(
+                                  panelColor(
+                                      pieceIdOf(el),
+                                      state.shirtColor,
+                                      state.partColors,
+                                  ),
+                              ),
+                          } as DesignElement)
+                        : el,
+                ),
+            );
+        }
+
+        return unreadable.length;
+    }, [state.elements, state.shirtColor, state.partColors, pushHistory]);
+
+    /** Swap the whole look at once: colours and artwork. One undo brings all of it back. */
     const applyLook = useCallback(
-        (look: {
-            shirtColor: string;
-            partColors: PartColors;
-            elements: DesignElement[];
-        }) => {
-            pushHistory(look.elements);
-            setState((prev) => ({
-                ...prev,
+        (look: DesignStep) => {
+            record(() => ({
+                elements: look.elements,
                 shirtColor: look.shirtColor,
                 partColors: cleanPartColors(look.partColors, look.shirtColor),
-                selectedId: null,
             }));
+            setState((prev) => ({ ...prev, selectedId: null }));
         },
-        [pushHistory],
+        [record],
     );
 
     const setActiveView = useCallback((view: ShirtView) => {
@@ -1170,16 +1130,23 @@ export function useDesigner(
         [state.elements, pushHistory, panelRef],
     );
 
+    /** Holding an arrow key down is one step. A locked layer stays where it is, as it does under a finger. */
     const nudgeElement = useCallback(
-        (id: string, dx: number, dy: number) => {
-            const next = state.elements.map((el) =>
-                el.id === id
-                    ? ({ ...el, x: el.x + dx, y: el.y + dy } as DesignElement)
-                    : el,
-            );
-            pushHistory(next);
-        },
-        [state.elements, pushHistory],
+        (id: string, dx: number, dy: number) =>
+            pushHistory(
+                (current) =>
+                    current.map((el) =>
+                        el.id === id && !el.locked
+                            ? ({
+                                  ...el,
+                                  x: el.x + dx,
+                                  y: el.y + dy,
+                              } as DesignElement)
+                            : el,
+                    ),
+                `${id}:nudge`,
+            ),
+        [pushHistory],
     );
 
     /** Select the top layer on the current piece. */
@@ -1341,18 +1308,18 @@ export function useDesigner(
     const setZoom = useCallback((zoom: number) => {
         setState((prev) => ({
             ...prev,
-            zoom: Math.max(0.25, Math.min(6, zoom)),
+            zoom: clampZoom(zoom),
         }));
     }, []);
 
     const zoomIn = useCallback(() => {
-        setState((prev) => ({ ...prev, zoom: Math.min(6, prev.zoom * 1.2) }));
+        setState((prev) => ({ ...prev, zoom: clampZoom(prev.zoom * 1.2) }));
     }, []);
 
     const zoomOut = useCallback(() => {
         setState((prev) => ({
             ...prev,
-            zoom: Math.max(0.25, prev.zoom / 1.2),
+            zoom: clampZoom(prev.zoom / 1.2),
         }));
     }, []);
 
@@ -1369,13 +1336,8 @@ export function useDesigner(
     }, []);
 
     const renameElement = useCallback(
-        (id: string, name: string) => {
-            const next = state.elements.map((el) =>
-                el.id === id ? ({ ...el, name } as DesignElement) : el,
-            );
-            setState((prev) => ({ ...prev, elements: next }));
-        },
-        [state.elements],
+        (id: string, name: string) => updateElement(id, { name }),
+        [updateElement],
     );
 
     const migrateElements = useCallback((template: GarmentTemplate) => {
@@ -1384,13 +1346,15 @@ export function useDesigner(
                 return prev;
             }
 
-            const convert = (list: DesignElement[]) =>
-                toMillimetres(list, template);
+            const convert = <S extends DesignStep>(step: S): S => ({
+                ...step,
+                elements: toMillimetres(step.elements, template),
+            });
 
             return {
-                ...prev,
-                elements: convert(prev.elements),
+                ...convert(prev),
                 history: prev.history.map(convert),
+                opened: convert(prev.opened),
             };
         });
     }, []);
@@ -1441,8 +1405,8 @@ export function useDesigner(
         setViewMode,
         setProductType,
         setPrintZone,
-        setShirtColor,
         setPartColor,
+        recolourText,
         applyLook,
         setActiveView,
         bringForward,
@@ -1476,5 +1440,6 @@ export function useDesigner(
         exportToDataURL,
         canUndo: state.historyIndex > 0,
         canRedo: state.historyIndex < state.history.length - 1,
+        unsaved: hasChanged(state),
     };
 }

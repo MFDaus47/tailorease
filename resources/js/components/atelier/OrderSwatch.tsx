@@ -13,9 +13,9 @@ import {
     waitingChip,
     waitingOn,
 } from '@/lib/order-status';
-import type { OrderStatus } from '@/lib/order-status';
+import type { OrderStatus, Standing } from '@/lib/order-status';
 
-export type SwatchOrder = {
+export type SwatchOrder = Standing & {
     id: string;
     number?: string | null;
     name?: string | null;
@@ -43,7 +43,7 @@ export function OrderSwatch({
     tilt?: number;
 }) {
     const today = (usePage().props as { shop: { today: string } }).shop.today;
-    const { who } = waitingOn(order.status, 'customer');
+    const { who } = waitingOn(order, 'customer');
     const due = dueInfo(order.due_date, order.status, today);
     const pay = payNow(order);
     const stillOwed =
@@ -86,7 +86,7 @@ export function OrderSwatch({
                 {(pay > 0 || stillOwed) && (
                     <span className="flex items-baseline gap-1.5">
                         <span className="text-sm text-muted-foreground">
-                            {pay > 0 ? 'Pay' : 'Owes'}
+                            {pay > 0 ? 'Pay' : 'Left to pay'}
                         </span>
                         <b className="font-display text-[26px] leading-none font-bold">
                             {formatRM(pay > 0 ? pay : order.owed)}

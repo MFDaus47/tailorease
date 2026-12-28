@@ -533,13 +533,11 @@ export default function Reports({
                                 <li key={status}>
                                     <Link
                                         href={ordersLink(status)}
-                                        className={`block min-h-11 rounded-md px-2 py-1.5 hover:bg-muted ${n === 0 ? 'opacity-50' : ''}`}
+                                        className={`block min-h-11 rounded-md px-2 py-1.5 hover:bg-muted ${n === 0 ? 'text-muted-foreground' : 'text-foreground'}`}
                                     >
                                         <span className="mb-1 flex items-center justify-between text-xs">
-                                            <span className="text-foreground">
-                                                {STATUS_LABEL[status]}
-                                            </span>
-                                            <span className="font-mono font-semibold text-foreground">
+                                            <span>{STATUS_LABEL[status]}</span>
+                                            <span className="font-mono font-semibold">
                                                 {n}
                                             </span>
                                         </span>
@@ -632,7 +630,13 @@ export default function Reports({
                 title="Month by month"
                 hint="Ordered and still owed count accepted orders placed that month. Collected counts payments verified that month."
             >
-                <div className="overflow-x-auto">
+                {/* Eight columns do not fit a phone: the table scrolls, and the month stays in view. */}
+                <div
+                    role="region"
+                    aria-label="Month by month"
+                    tabIndex={0}
+                    className="overflow-x-auto"
+                >
                     <table className="w-full text-sm">
                         <thead>
                             <tr>
@@ -648,7 +652,7 @@ export default function Reports({
                                 ].map((h, index) => (
                                     <th
                                         key={h}
-                                        className={`px-3 py-2 text-xs font-semibold tracking-wide whitespace-nowrap uppercase ${index === 0 ? 'text-left' : 'text-right'}`}
+                                        className={`px-3 py-2 text-xs font-semibold tracking-wide whitespace-nowrap uppercase ${index === 0 ? 'sticky left-0 text-left' : 'text-right'}`}
                                     >
                                         {h}
                                     </th>
@@ -661,7 +665,7 @@ export default function Reports({
                                     key={row.key}
                                     className={`hover:bg-muted/30 ${row.orders === 0 && row.collected === 0 ? 'text-muted-foreground' : ''}`}
                                 >
-                                    <td className="px-3 py-3 font-semibold whitespace-nowrap">
+                                    <td className="sticky left-0 bg-card px-3 py-3 font-semibold whitespace-nowrap">
                                         {row.month} {row.year}
                                     </td>
                                     <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
@@ -690,7 +694,9 @@ export default function Reports({
                         </tbody>
                         <tfoot>
                             <tr className="border-t-2 border-border font-semibold">
-                                <td className="px-3 py-3">Total</td>
+                                <td className="sticky left-0 bg-card px-3 py-3">
+                                    Total
+                                </td>
                                 {[
                                     figure(totals.orderValue, true),
                                     figure(totals.collected, true),

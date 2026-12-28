@@ -35,8 +35,21 @@ class AppServiceProvider extends ServiceProvider
         Passkeys::usePasskeyModel(Passkey::class);
 
         $this->configureDefaults();
+        $this->configureProxies();
         $this->configureRateLimits();
         $this->configureMail();
+    }
+
+    /**
+     * The web server in front (Caddy on the same machine, seen through Docker) ends the HTTPS connection and passes on
+     * who is asking. Only private addresses are believed, so a visitor cannot make up their own. A server that names
+     * its own in config/trustedproxy.php keeps them.
+     */
+    protected function configureProxies(): void
+    {
+        config(['trustedproxy.proxies' => config('trustedproxy.proxies') ?? [
+            '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7',
+        ]]);
     }
 
     /**
@@ -61,8 +74,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messages', fn (Request $request) => Limit::perMinute(30)->by($who($request)));
         RateLimiter::for('designs', fn (Request $request) => Limit::perMinute(20)->by($who($request)));
         RateLimiter::for('payments', fn (Request $request) => Limit::perMinute(5)->by($who($request)));
+        // Counted on its own: someone who just paid must not be turned away because they needed a few tries.
+        RateLimiter::for('payment-returns', fn (Request $request) => Limit::perMinute(30)->by($who($request)));
         // Fortify has no limiter of its own on sign-up. Every Fortify route runs this one, so it only counts registrations.
-        RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(5)->by((string) $request->ip()) : Limit::none());
+        // A whole campus can share one address, so this leaves room for many people signing up at the same time.
+        RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(30)->by((string) $request->ip()) : Limit::none());
     }
 
     /**

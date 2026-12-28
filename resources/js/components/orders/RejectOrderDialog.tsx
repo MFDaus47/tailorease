@@ -54,7 +54,7 @@ export default function RejectOrderDialog({
                     {REASONS.map((option) => (
                         <label
                             key={option}
-                            className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${reason === option ? 'border-red-400 bg-red-50' : 'border-border'}`}
+                            className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 ${reason === option ? 'border-destructive bg-destructive/10' : 'border-border'}`}
                         >
                             <input
                                 type="radio"
@@ -62,7 +62,7 @@ export default function RejectOrderDialog({
                                 value={option}
                                 checked={reason === option}
                                 onChange={() => setReason(option)}
-                                className="accent-red-500"
+                                className="accent-destructive"
                             />
                             <span className="text-sm text-foreground">
                                 {option}
@@ -73,7 +73,13 @@ export default function RejectOrderDialog({
                 <textarea
                     value={notes}
                     onChange={(event) => setNotes(event.target.value)}
-                    placeholder="Additional notes"
+                    maxLength={1000}
+                    aria-label="Notes for the customer"
+                    placeholder={
+                        reason === 'Other'
+                            ? 'Tell the customer why'
+                            : 'Additional notes'
+                    }
                     rows={3}
                     className="w-full resize-none rounded-lg border border-input bg-[var(--field)] px-3 py-2.5 text-sm focus:outline-none"
                 />
@@ -87,7 +93,11 @@ export default function RejectOrderDialog({
                     </button>
                     <button
                         type="button"
-                        disabled={!reason || busy}
+                        disabled={
+                            !reason ||
+                            (reason === 'Other' && !notes.trim()) ||
+                            busy
+                        }
                         onClick={() => onConfirm(reason, notes.trim())}
                         className="min-h-11 flex-1 rounded-md bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-40"
                     >

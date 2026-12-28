@@ -33,12 +33,18 @@ class PaymentController extends Controller
         $kind = $this->kindFor($order);
         $pending = $kind ? $this->livePayment($order, $kind) : null;
 
+        // A verified payment keeps its slot, and a paid balance leaves nothing to ask for.
+        if ($kind && ($pending?->status === Payment::VERIFIED || $this->amountFor($order, $kind) <= 0)) {
+            $kind = $pending = null;
+        }
+
         return Inertia::render('Checkout', [
             'order' => OrderFormatter::forCustomer($order),
             'kind' => $kind,
             'amount' => $kind ? Money::toRm($this->amountFor($order, $kind)) : 0,
             'methods' => config('payment.methods'),
-            'instructions' => config('payment.instructions'),
+            // Null where the shop has not filled it in, so the page can say so.
+            'instructions' => array_map(fn (mixed $value) => filled($value) ? $value : null, config('payment.instructions')),
             'pending' => $pending ? PaymentFormatter::present($pending) : null,
             'chipEnabled' => ChipPayments::enabled(),
             // Where to send a customer who left CHIP's page before paying.
@@ -211,7 +217,7 @@ class PaymentController extends Controller
         $order = Order::with('customer')->findOrFail((string) $order->id);
 
         if ($problem = $this->problem($order, $kind)) {
-            return back()->with('error', $problem);
+            return $this->refuse($problem);
         }
 
         try {
@@ -230,7 +236,7 @@ class PaymentController extends Controller
                 throw $e;
             }
 
-            return back()->with('error', 'A payment for this is already waiting or has been verified.');
+            return $this->refuse('A payment for this is already waiting or has been verified.');
         }
 
         if ($kind === 'deposit') {
@@ -375,21 +381,26 @@ class PaymentController extends Controller
         ]);
     }
 
-    public function success(Request $request, Order $order): Response
+    public function success(Request $request, Order $order): Response|RedirectResponse
     {
         $order = $this->customerOrder($request, $order);
         $record = Payment::query()
             ->where('order_id', (string) $order->id)
             ->orderByDesc('created_at')
             ->first();
+
+        if (! $record || $record->status === Payment::REJECTED) {
+            return redirect()->route('order-tracking', $order);
+        }
+
         $flashed = session('payment');
 
         return Inertia::render('PaymentSuccess', [
             'order' => OrderFormatter::forCustomer($order),
             'payment' => [
-                'kind' => is_array($flashed) ? ($flashed['kind'] ?? $record?->kind) : $record?->kind,
+                'kind' => is_array($flashed) ? ($flashed['kind'] ?? $record->kind) : $record->kind,
                 'amount' => is_array($flashed) ? ($flashed['amount'] ?? self::recordAmount($record)) : self::recordAmount($record),
-                'status' => $record?->status,
+                'status' => $record->status,
             ],
         ]);
     }
@@ -404,14 +415,22 @@ class PaymentController extends Controller
         ]);
     }
 
+    /** A rule the tailor ran into: say so on the page they are on. */
+    private function refuse(string $message): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => $message]);
+
+        return back();
+    }
+
     private function redirectFailed(Order $order, string $message): RedirectResponse
     {
         return redirect()->route('orders.payment-failed', $order)->with('error', $message);
     }
 
-    private static function recordAmount(?Payment $payment): ?float
+    private static function recordAmount(Payment $payment): float
     {
-        return $payment ? Money::toRm((int) $payment->amount_sen) : null;
+        return Money::toRm((int) $payment->amount_sen);
     }
 
     /** Which payment the order is waiting for right now, if any. */

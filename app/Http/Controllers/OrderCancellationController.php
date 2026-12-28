@@ -10,6 +10,7 @@ use App\Support\OrderStatus;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,6 +68,7 @@ class OrderCancellationController extends Controller
     private function notify(Order $order, string $role, string $reason, int $refund, int $kept): void
     {
         $reference = (string) ($order->number ?: 'Your order');
+        $reason = Str::finish(trim($reason), '.');
 
         if ($role === 'customer') {
             Notifier::toTailors('order', 'Order cancelled', "{$reference} was cancelled by the customer. {$reason}", (string) $order->id, mail: true);
@@ -80,6 +82,6 @@ class OrderCancellationController extends Controller
             default => '',
         };
 
-        Notifier::to((string) $order->customer_id, 'order', 'Order cancelled', "{$reference} was cancelled by the shop. {$reason}.{$money}", (string) $order->id, mail: true);
+        Notifier::to((string) $order->customer_id, 'order', 'Order cancelled', "{$reference} was cancelled by the shop. {$reason}{$money}", (string) $order->id, mail: true);
     }
 }

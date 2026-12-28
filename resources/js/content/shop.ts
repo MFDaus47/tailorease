@@ -65,7 +65,7 @@ export const INFO_PAGES: Record<string, InfoPage> = {
             {
                 title: 'Can I change my order after sending it?',
                 body: [
-                    'Until you pay the deposit, yes: open the order and edit it. After that, message the shop on the order page and we will see what is still possible.',
+                    'Until the shop accepts it, yes: open the order and edit it. After that, message the shop on the order page and we will see what is still possible.',
                 ],
             },
             {

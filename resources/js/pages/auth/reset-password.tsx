@@ -1,5 +1,6 @@
 import { Form, Head } from '@inertiajs/react';
 import InputError from '@/components/input-error';
+import NewPasswordInput from '@/components/new-password-input';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,16 +45,16 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
 
                         <div className="grid gap-2">
                             <Label htmlFor="password">Password</Label>
-                            <PasswordInput
+                            <NewPasswordInput
                                 id="password"
                                 name="password"
-                                autoComplete="new-password"
                                 className="mt-1 block w-full"
                                 autoFocus
+                                required
                                 placeholder="Password"
-                                passwordrules={passwordRules}
+                                rules={passwordRules}
+                                error={errors.password}
                             />
-                            <InputError message={errors.password} />
                         </div>
 
                         <div className="grid gap-2">

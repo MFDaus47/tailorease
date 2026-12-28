@@ -194,3 +194,18 @@ test('a tailor never sees or verifies an online payment', function () {
 
     expect($payment->fresh()->status)->toBe('pending');
 });
+
+test('coming back from CHIP is not held up by earlier tries', function () {
+    chipFake(['status' => 'created']);
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->accepted()->create();
+    chipPending($order, $customer);
+
+    // Started, cancelled and started again within a minute: the limit on starting payments is used up.
+    for ($i = 0; $i < 6; $i++) {
+        $last = $this->actingAs($customer)->post(route('orders.payments.store', $order), []);
+    }
+
+    expect($last->getStatusCode())->toBe(429);
+    $this->actingAs($customer)->get(route('orders.payments.chip-return', $order))->assertRedirect(route('orders.checkout', $order));
+});

@@ -37,6 +37,14 @@ class OrderStatus
         return $byTailor ? self::isActive($status) : in_array($status, self::CUSTOMER_CAN_CANCEL, true);
     }
 
+    /** The customer can change an order until the shop accepts it. A rejected one can be changed and sent again. */
+    public const CUSTOMER_CAN_EDIT = ['pending', 'rejected'];
+
+    public static function canEdit(string $status): bool
+    {
+        return in_array($status, self::CUSTOMER_CAN_EDIT, true);
+    }
+
     /**
      * Every move an order may make: one step forward, a pending order rejected, a rejected
      * order sent back to pending when the customer edits and resubmits it, and any order

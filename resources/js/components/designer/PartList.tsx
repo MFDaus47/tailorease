@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { StudioPart } from '../../lib/studio-parts';
 
 interface PartListProps {
@@ -21,14 +22,23 @@ export default function PartList({
     orientation,
 }: PartListProps) {
     const column = orientation === 'column';
+    const listRef = useRef<HTMLElement>(null);
+
+    // On a phone only half the parts fit, so the one being worked on is brought into view.
+    useEffect(() => {
+        listRef.current
+            ?.querySelector('[aria-current]')
+            ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    }, [activeId]);
 
     return (
         <nav
+            ref={listRef}
             aria-label="Parts of the shirt"
             className={
                 column
                     ? 'hidden w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border bg-card p-3 md:flex'
-                    : 'flex shrink-0 gap-1.5 overflow-x-auto border-t border-border bg-card px-3 py-2 md:hidden'
+                    : 'flex shrink-0 gap-1.5 overflow-x-auto scroll-smooth border-t border-border bg-card px-3 py-2 motion-reduce:scroll-auto md:hidden'
             }
         >
             {column && (

@@ -26,6 +26,10 @@ class CreateNewUser implements CreatesNewUsers
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
             'consent' => ['accepted'],
+        ], [
+            'email.unique' => 'This email address already has an account. Log in instead.',
+            'password.confirmed' => 'The two passwords are not the same.',
+            'consent.accepted' => 'Tick this box to create an account.',
         ])->validate();
 
         return User::create([

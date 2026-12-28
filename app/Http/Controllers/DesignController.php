@@ -38,6 +38,10 @@ class DesignController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (is_array($request->input('elements'))) {
+            $request->merge(['elements' => self::withoutEmptyText($request->input('elements'))]);
+        }
+
         $data = $request->validate([
             'id' => ['nullable', 'string'],
             'name' => ['required', 'string', 'max:255'],
@@ -121,12 +125,30 @@ class DesignController extends Controller
             'productType' => (string) $design->product_type,
             'shirtColor' => (string) $design->shirt_color,
             'partColors' => (object) ($design->part_colors ?? []),
-            'elements' => $design->elements ?? [],
+            'elements' => self::withoutEmptyText($design->elements ?? []),
             'production' => $design->production ?? null,
             'preview' => (string) StoredFile::designUrl((string) $design->id, 'preview', $design->preview_path),
             'previewLayout' => $design->preview_layout === 'sheet' ? 'sheet' : 'full',
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
+    }
+
+    /**
+     * An emptied text box prints nothing, so it is not kept. It arrives with null for its text (Laravel turns
+     * '' into null), and the studio cannot draw a design that holds one. Designs saved with one open again too.
+     *
+     * @param  array<int, mixed>  $elements
+     * @return array<int, mixed>
+     */
+    private static function withoutEmptyText(array $elements): array
+    {
+        return array_values(array_filter(
+            $elements,
+            fn (mixed $element): bool => ! is_array($element)
+                || ($element['type'] ?? null) !== 'text'
+                || ! array_key_exists('text', $element)
+                || trim((string) $element['text']) !== '',
+        ));
     }
 
     private function findReadable(Request $request, mixed $id): ?Design

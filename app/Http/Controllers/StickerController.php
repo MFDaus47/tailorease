@@ -66,11 +66,24 @@ class StickerController extends Controller
 
         return [
             'name' => $data['name'],
-            'slug' => ($data['slug'] ?? null) ?: Str::slug($data['name']),
+            'slug' => ($data['slug'] ?? null) ?: $this->freeSlug($data['name'], $sticker),
             'category' => $data['category'],
             'tags' => $tags,
             'svg' => $svg,
             'active' => (bool) $data['active'],
         ];
+    }
+
+    /** The name as a slug, numbered when another sticker already uses it: star, star-2, star-3. */
+    private function freeSlug(string $name, ?Sticker $sticker): string
+    {
+        $base = Str::slug($name) ?: 'sticker';
+        $slug = $base;
+
+        for ($n = 2; Sticker::query()->where('slug', $slug)->where('_id', '!=', $sticker?->getKey())->exists(); $n++) {
+            $slug = "{$base}-{$n}";
+        }
+
+        return $slug;
     }
 }

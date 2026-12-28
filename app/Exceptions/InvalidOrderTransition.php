@@ -9,6 +9,6 @@ class InvalidOrderTransition extends HttpException
 {
     public function __construct(public readonly string $from, public readonly string $to)
     {
-        parent::__construct(422, "An order cannot move from {$from} to {$to}.");
+        parent::__construct(422, 'This order is '.str_replace('_', ' ', $from).' now, so that step no longer fits.');
     }
 }

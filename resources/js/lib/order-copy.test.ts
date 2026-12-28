@@ -43,4 +43,64 @@ describe('orderCopy', () => {
             '/order-form?product=p1',
         );
     });
+
+    it('passes on why the shop said no', () => {
+        const rejected = { ...order, status: 'rejected' };
+
+        expect(
+            orderCopy({ ...rejected, rejectionReason: 'Out of navy fabric.' })
+                .say,
+        ).toBe(
+            'The shop says: Out of navy fabric. Change the order and send it again.',
+        );
+        expect(orderCopy(rejected).say).toBe(
+            'Change the order and send it again.',
+        );
+    });
+
+    it('says the shop is checking once a payment is sent, and offers no second one', () => {
+        for (const status of ['accepted', 'ready']) {
+            const copy = orderCopy({
+                ...order,
+                status,
+                paymentPending: 'shop',
+            });
+
+            expect(copy.say).toContain('checking your');
+            expect(copy.action?.label).toBe('Open order');
+        }
+    });
+
+    it('sends an unfinished online payment back to the checkout', () => {
+        const copy = orderCopy({
+            ...order,
+            status: 'accepted',
+            paymentPending: 'online',
+        });
+
+        expect(copy.action).toEqual({
+            label: `Finish paying ${formatRM(175)}`,
+            href: '/orders/abc/checkout',
+        });
+    });
+
+    it('asks for no balance when the order is already paid', () => {
+        const paid = { ...order, status: 'ready', paid: 350, owed: 0 };
+
+        expect(orderCopy(paid).say).toBe(
+            'It is paid in full. Collect it from the shop.',
+        );
+        expect(orderCopy({ ...paid, fulfilment: 'delivery' }).say).toBe(
+            'It is paid in full. The shop delivers it next.',
+        );
+    });
+
+    it('does not say a delivered order was collected', () => {
+        const done = { ...order, status: 'completed' };
+
+        expect(orderCopy(done).headline).toBe('You collected Polo kelab.');
+        expect(orderCopy({ ...done, fulfilment: 'delivery' }).headline).toBe(
+            'Polo kelab was delivered.',
+        );
+    });
 });

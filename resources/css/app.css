@@ -310,7 +310,7 @@
     --muted-foreground: #dde3ee;
     --accent: #36559a;
     --accent-foreground: #fdfaf2;
-    --destructive: #f4948a;
+    --destructive: #ffb1a6;
     --destructive-foreground: #0f1c37;
     --border: rgba(239, 235, 223, 0.42);
     --input: #a7b3cc;
@@ -462,12 +462,17 @@ body {
     font-weight: 500;
 }
 
-/* The title of a working page: big enough to be the first thing read. */
 /* A quiet button: a raised card with an edge, so it reads as something to press. */
 @utility btn-secondary {
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-all hover:-translate-y-px hover:bg-muted hover:shadow active:translate-y-0 disabled:opacity-50;
 }
 
+/* A file picker's own button is bare text without this, so nothing says it can be pressed. */
+@utility file-field {
+    @apply mt-1 block w-full max-w-full cursor-pointer text-sm text-muted-foreground file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-input file:bg-card file:px-4 file:text-sm file:font-semibold file:text-foreground hover:file:bg-muted;
+}
+
+/* The title of a working page: big enough to be the first thing read. */
 @utility page-title {
     font-family: var(--font-display);
     font-size: clamp(1.75rem, 2.6vw, 2.4rem);

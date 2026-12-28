@@ -1,153 +1,180 @@
-import { Download } from 'lucide-react';
+import { Camera, Download } from 'lucide-react';
+import { useRef } from 'react';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { PATTERNS } from '../../lib/backgrounds/recipe';
+import type { GarmentTemplate } from '../../lib/garment-template';
+import type { PartColors } from '../../lib/part-colors';
+import { clothName, partsFor } from '../../lib/studio-parts';
+import type { DesignElement } from '../../types/designer';
 import Studio3DLiveView from './Studio3DLiveView';
+import type { TakePicture } from './Studio3DLiveView';
 
 interface StudioShowcaseModalProps {
     designName: string;
+    elements: DesignElement[];
+    template: GarmentTemplate | null;
     shirtColor: string;
+    partColors: PartColors;
     designUrl: string | null;
-    productType: string;
     modelPath?: string | null;
     collarUrl?: string | null;
     onClose: () => void;
-    onDownload: (format: 'png' | 'jpeg') => void;
+    /** Downloads the flat sheet the 3D view wears. */
+    onDownloadSheet: () => void;
 }
 
+const KINDS: [DesignElement['type'][], string, string][] = [
+    [['text'], 'piece of text', 'pieces of text'],
+    [['image'], 'picture', 'pictures'],
+    [['sticker'], 'sticker', 'stickers'],
+    [['shape', 'line'], 'shape', 'shapes'],
+];
+
+/** "2 pieces of text, 1 sticker", from what is really on the shirt. */
+function artworkOn(elements: DesignElement[]): string {
+    const shown = elements.filter((element) => element.visible);
+    const counted = KINDS.flatMap(([types, one, many]) => {
+        const count = shown.filter((element) =>
+            types.includes(element.type),
+        ).length;
+
+        return count > 0 ? [`${count} ${count === 1 ? one : many}`] : [];
+    });
+
+    return counted.join(', ') || 'None yet';
+}
+
+/** The finished shirt on its own, large, with a picture of it to keep or send to the team. */
 export default function StudioShowcaseModal({
     designName,
+    elements,
+    template,
     shirtColor,
+    partColors,
     designUrl,
-    productType,
     modelPath = null,
     collarUrl = null,
     onClose,
-    onDownload,
+    onDownloadSheet,
 }: StudioShowcaseModalProps) {
+    const takePicture = useRef<TakePicture>(null);
+    const background = elements.find(
+        (element) => element.type === 'background' && element.visible,
+    );
+    const pattern = PATTERNS.find(
+        (item) =>
+            background?.type === 'background' && item.id === background.pattern,
+    );
+
+    const savePicture = () => {
+        const href = takePicture.current?.();
+
+        if (!href) {
+            return;
+        }
+
+        const anchor = document.createElement('a');
+        anchor.href = href;
+        anchor.download = `${designName.replace(/[^\w-]+/g, '-') || 'shirt'}.jpg`;
+        anchor.click();
+    };
+
     return (
-        <div className="animate-fadeIn fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-md">
-            <div className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
-                {/* Header */}
-                <div className="flex items-center justify-between border-b border-border bg-background/40 px-6 py-4">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="text-xs font-extrabold tracking-widest text-brass uppercase">
-                                Studio Showcase Package
-                            </span>
-                            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                                PRO RENDER
-                            </span>
-                        </div>
-                        <h2 className="mt-0.5 text-lg font-bold text-foreground">
-                            {designName}
-                        </h2>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                    >
-                        ✕
-                    </button>
-                </div>
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>{designName}</DialogTitle>
+                    <DialogDescription>
+                        Turn the shirt the way you like it, then save a picture
+                        to send to your team.
+                    </DialogDescription>
+                </DialogHeader>
 
-                {/* Content Showcase Body */}
-                <div className="grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 md:grid-cols-2">
-                    {/* Left: Interactive 3D Orbit Model */}
-                    <div className="flex flex-col gap-2">
-                        <span className="text-xs font-bold text-foreground">
-                            Interactive 3D Render
-                        </span>
-                        <div className="h-[360px] overflow-hidden rounded-xl border border-border">
-                            <Studio3DLiveView
-                                color={shirtColor}
-                                designUrl={designUrl}
-                                productType={productType as any}
-                                modelPath={modelPath}
-                                collarUrl={collarUrl}
-                                trimColor={shirtColor}
-                            />
-                        </div>
+                <div className="grid gap-5 md:grid-cols-[3fr_2fr]">
+                    <div className="h-[48dvh] min-h-72">
+                        <Studio3DLiveView
+                            lighting
+                            color={shirtColor}
+                            designUrl={designUrl}
+                            modelPath={modelPath}
+                            collarUrl={collarUrl}
+                            trimColor={partColors.collar ?? shirtColor}
+                            takePicture={takePicture}
+                        />
                     </div>
 
-                    {/* Right: Product Details & Flat Art Card */}
-                    <div className="flex flex-col justify-between gap-4 rounded-xl border border-border/80 bg-background/50 p-5">
-                        <div>
-                            <span className="mb-3 block text-xs font-bold text-foreground">
-                                Garment Specifications
-                            </span>
-                            <div className="space-y-2.5 text-xs">
-                                <div className="flex justify-between border-b border-border py-1.5 text-muted-foreground">
-                                    <span>Product Model</span>
-                                    <span className="font-bold text-foreground uppercase">
-                                        {productType}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between border-b border-border py-1.5 text-muted-foreground">
-                                    <span>Base Color</span>
-                                    <div className="flex items-center gap-2">
+                    <div className="flex flex-col gap-5">
+                        <div className="flex flex-col gap-2">
+                            <Button
+                                type="button"
+                                onClick={savePicture}
+                                className="h-11 font-semibold"
+                            >
+                                <Camera aria-hidden="true" />
+                                Save this picture
+                            </Button>
+                            <button
+                                type="button"
+                                onClick={onDownloadSheet}
+                                className="btn-secondary"
+                            >
+                                <Download size={16} aria-hidden="true" />
+                                Download the flat sheet
+                            </button>
+                        </div>
+
+                        <dl className="divide-y divide-border border-y border-border text-sm">
+                            {partsFor(template).map((part) => {
+                                if (part.kind !== 'colour') {
+                                    return null;
+                                }
+
+                                const own =
+                                    part.part === 'body'
+                                        ? shirtColor
+                                        : partColors[part.part];
+                                const worn = own ?? shirtColor;
+
+                                return (
+                                    <Fact key={part.id} label={part.label}>
                                         <span
-                                            className="h-3.5 w-3.5 rounded-full border border-border"
-                                            style={{ background: shirtColor }}
+                                            aria-hidden="true"
+                                            className="h-4 w-4 shrink-0 rounded-full border border-foreground/30"
+                                            style={{ background: worn }}
                                         />
-                                        <span className="font-mono text-foreground uppercase">
-                                            {shirtColor}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div className="flex justify-between border-b border-border py-1.5 text-muted-foreground">
-                                    <span>Print Quality</span>
-                                    <span className="font-bold text-emerald-400">
-                                        300 DPI Vector Studio
-                                    </span>
-                                </div>
-                                <div className="flex justify-between border-b border-border py-1.5 text-muted-foreground">
-                                    <span>Printing Technique</span>
-                                    <span className="font-bold text-brass">
-                                        Direct-to-Garment (DTG)
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Design Art Thumbnail */}
-                        {designUrl && (
-                            <div className="flex items-center gap-3 rounded-lg border border-border bg-card/90 p-3">
-                                <img
-                                    src={designUrl}
-                                    alt="Design artwork"
-                                    className="h-16 w-16 rounded border border-border bg-background object-contain"
-                                />
-                                <div className="min-w-0 flex-1">
-                                    <span className="block truncate text-xs font-bold text-foreground">
-                                        Flat Print Texture
-                                    </span>
-                                    <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                                        High-resolution flattened artwork ready
-                                        for production print beds.
-                                    </span>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Download Buttons */}
-                        <div className="flex gap-3 pt-2">
-                            <button
-                                onClick={() => onDownload('png')}
-                                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground shadow-lg shadow-primary/30 transition-all hover:bg-primary"
-                            >
-                                <span>
-                                    <Download size="1em" aria-hidden="true" />
-                                </span>{' '}
-                                Download High-Res PNG
-                            </button>
-                            <button
-                                onClick={() => onDownload('jpeg')}
-                                className="rounded-xl border border-border bg-muted px-4 py-2.5 text-xs font-bold text-foreground transition-all hover:bg-muted"
-                            >
-                                JPEG
-                            </button>
-                        </div>
+                                        {own
+                                            ? clothName(worn)
+                                            : 'Same as the body'}
+                                    </Fact>
+                                );
+                            })}
+                            <Fact label="Background">
+                                {pattern?.label ?? 'None'}
+                            </Fact>
+                            <Fact label="Artwork">{artworkOn(elements)}</Fact>
+                        </dl>
                     </div>
                 </div>
-            </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className="flex items-center justify-between gap-4 py-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="flex items-center gap-2 text-right font-semibold text-foreground">
+                {children}
+            </dd>
         </div>
     );
 }
