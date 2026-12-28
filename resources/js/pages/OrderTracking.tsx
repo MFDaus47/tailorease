@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { OrderStage } from '@/components/atelier/OrderStage';
+import { BackLink } from '@/components/layouts/BackLink';
 import CancelOrderDialog from '@/components/orders/CancelOrderDialog';
 import type { Settlement } from '@/components/orders/CancelOrderDialog';
 import {
@@ -337,17 +338,13 @@ export default function OrderTracking() {
     const reference = orderNumber(order);
     const title = orderTitle(order);
 
-    const goBack = () => {
-        if (viewer.role === 'tailor') {
-            router.visit(
-                order.status === 'pending' ? '/incoming' : '/all-orders',
-            );
-
-            return;
-        }
-
-        router.visit('/my-orders');
-    };
+    // The list this order is in, for when it was opened from a link and there is no page to go back to.
+    const listPath =
+        viewer.role === 'customer'
+            ? '/my-orders'
+            : order.status === 'pending'
+              ? '/incoming'
+              : '/all-orders';
 
     const sendMsg = () => {
         if (!newMsg.trim() || sending) {
@@ -490,14 +487,7 @@ export default function OrderTracking() {
         <div ref={pageRef} className="space-y-5">
             <header className="space-y-4">
                 <div className="flex items-start gap-2">
-                    <button
-                        type="button"
-                        onClick={goBack}
-                        aria-label="Back"
-                        className="flex size-11 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                    >
-                        <ChevronLeft size={20} aria-hidden />
-                    </button>
+                    <BackLink fallback={listPath} compact />
                     <div className="min-w-0 flex-1">
                         <p className="font-mono text-xs text-muted-foreground">
                             {reference} · placed {order.date}

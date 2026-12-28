@@ -1,5 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
+import { homePath } from '@/lib/home-path';
 
 type ErrorProps = {
     status: number;
@@ -10,19 +11,25 @@ type ErrorProps = {
 /** Shown for any failure a person can meet. It stands alone: the page that failed may not have a signed-in user. */
 export default function ErrorPage({ status, title, message }: ErrorProps) {
     // A wrong address never reaches the sign-in check, so "nobody" can also mean "not known here".
-    const { auth } = usePage<{ auth?: { user: unknown } }>().props;
+    const { auth } = usePage<{
+        auth?: { user: { role: string } | null };
+    }>().props;
+    const home = homePath(auth?.user?.role);
     const [href, label] =
         status === 419
             ? ['/dashboard', 'Sign in again']
             : auth?.user
-              ? ['/dashboard', 'Go to my dashboard']
-              : ['/', 'Go to the home page'];
+              ? [home, 'Go to my dashboard']
+              : [home, 'Go to the home page'];
 
     return (
         <>
             <Head title={title} />
             <div className="flex min-h-svh flex-col items-center justify-center bg-background px-6 text-center">
-                <a href="/" className="mb-8 inline-flex items-center gap-2.5">
+                <a
+                    href={home}
+                    className="mb-8 inline-flex items-center gap-2.5"
+                >
                     <AppLogoIcon className="size-10 flex-none" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease

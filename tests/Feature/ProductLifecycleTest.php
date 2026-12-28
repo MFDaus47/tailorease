@@ -61,6 +61,11 @@ test('the tailor still sees an archived product, marked, and can restore it', fu
         ->assertInertia(fn ($p) => $p->where('products', fn ($products) => collect($products)->pluck('id')->contains((string) $product->id)));
 });
 
+test('the catalog page the tailor manages leaves stickers to the designer', function () {
+    $this->actingAs($this->tailor)->get(route('manage-catalog'))
+        ->assertInertia(fn ($p) => $p->component('ManageCatalog')->has('products')->missing('stickers'));
+});
+
 test('image rule', function (UploadedFile $file, bool $ok) {
     $response = $this->actingAs($this->tailor)->post(route('products.store'), productForm(['image' => $file]));
 

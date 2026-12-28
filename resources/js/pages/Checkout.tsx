@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { BackLink } from '@/components/layouts/BackLink';
 import { METHOD_LABELS } from '@/components/orders/PaymentsCard';
 import type { Payment } from '@/components/orders/PaymentsCard';
 import { useClipboard } from '@/hooks/use-clipboard';
@@ -204,11 +205,14 @@ export default function Checkout({
 
     return (
         <div ref={root} className="mx-auto max-w-4xl space-y-6">
-            <div data-pay-section>
-                <p className="font-mono text-xs text-muted-foreground">
-                    {orderNumber(order)} · {orderTitle(order)}
-                </p>
-                <h1 className="page-title">{heading}</h1>
+            <div data-pay-section className="flex items-start gap-2">
+                <BackLink fallback={`/order-tracking/${order.id}`} compact />
+                <div className="min-w-0">
+                    <p className="font-mono text-xs text-muted-foreground">
+                        {orderNumber(order)} · {orderTitle(order)}
+                    </p>
+                    <h1 className="page-title">{heading}</h1>
+                </div>
             </div>
 
             <div className="grid gap-5 lg:grid-cols-5">

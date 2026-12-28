@@ -39,16 +39,6 @@ type Products = {
     minimumOrder?: string | null;
 };
 
-type StickerRow = {
-    id: string;
-    name: string;
-    slug: string;
-    category: string;
-    tags: string[];
-    svg: string;
-    active: boolean;
-};
-
 /** A number box: empty while nothing is typed, so it never starts with a 0 to type around. */
 type Amount = number | '';
 
@@ -106,10 +96,8 @@ const emptyForm: ProductFormData = {
 export default function ManageCatalog() {
     const { props } = usePage<{
         products?: Products[];
-        stickers?: StickerRow[];
     }>();
     const products = useMemo(() => props.products ?? [], [props.products]);
-    const stickers = props.stickers ?? [];
 
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
@@ -120,14 +108,6 @@ export default function ManageCatalog() {
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [formErrors, setFormErrors] = useState<Errors>({});
-    const [stickerForm, setStickerForm] = useState({
-        name: '',
-        category: 'Badges',
-        tags: '',
-        svg: '',
-        active: true,
-    });
-    const [stickerErrors, setStickerErrors] = useState<Errors>({});
     // One change at a time, so a double tap cannot switch a product on and straight off again.
     const [busy, setBusy] = useState(false);
     const once = {
@@ -253,25 +233,6 @@ export default function ManageCatalog() {
         }
 
         change(`/products/${id}/archive`);
-    };
-
-    const saveSticker = (event: React.FormEvent) => {
-        event.preventDefault();
-        router.post('/stickers', stickerForm, {
-            ...once,
-            preserveScroll: true,
-            onError: setStickerErrors,
-            onSuccess: () => {
-                setStickerErrors({});
-                setStickerForm({
-                    name: '',
-                    category: 'Badges',
-                    tags: '',
-                    svg: '',
-                    active: true,
-                });
-            },
-        });
     };
 
     const updateSize = (index: number, patch: Partial<SizeRow>) =>
@@ -810,121 +771,6 @@ export default function ManageCatalog() {
                     </form>
                 </DialogContent>
             </Dialog>
-
-            <Card className="space-y-4 p-5">
-                <div>
-                    <h2 className="text-sm font-semibold text-foreground">
-                        Stickers
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                        SVG artwork used by the designer. Inactive stickers stay
-                        on old designs but leave the library.
-                    </p>
-                </div>
-                <form
-                    onSubmit={saveSticker}
-                    className="grid grid-cols-1 gap-3 md:grid-cols-2"
-                >
-                    <input
-                        value={stickerForm.name}
-                        onChange={(event) =>
-                            setStickerForm({
-                                ...stickerForm,
-                                name: event.target.value,
-                            })
-                        }
-                        aria-label="Name"
-                        placeholder="Name"
-                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm"
-                        required
-                    />
-                    <input
-                        value={stickerForm.category}
-                        onChange={(event) =>
-                            setStickerForm({
-                                ...stickerForm,
-                                category: event.target.value,
-                            })
-                        }
-                        aria-label="Category"
-                        placeholder="Category"
-                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm"
-                        required
-                    />
-                    <input
-                        value={stickerForm.tags}
-                        onChange={(event) =>
-                            setStickerForm({
-                                ...stickerForm,
-                                tags: event.target.value,
-                            })
-                        }
-                        aria-label="Tags, comma separated"
-                        placeholder="Tags, comma separated"
-                        className="rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm md:col-span-2"
-                    />
-                    <textarea
-                        value={stickerForm.svg}
-                        onChange={(event) =>
-                            setStickerForm({
-                                ...stickerForm,
-                                svg: event.target.value,
-                            })
-                        }
-                        aria-label="Paste SVG markup"
-                        placeholder="Paste SVG markup"
-                        className="min-h-24 rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm md:col-span-2"
-                        required
-                    />
-                    {Object.values(stickerErrors).map((message) => (
-                        <InputError
-                            key={message}
-                            className="md:col-span-2"
-                            message={message}
-                        />
-                    ))}
-                    <button
-                        type="submit"
-                        disabled={busy}
-                        className="min-h-11 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50 md:col-span-2"
-                    >
-                        Add sticker
-                    </button>
-                </form>
-                <div className="divide-y divide-border">
-                    {stickers.map((sticker) => (
-                        <div
-                            key={sticker.id}
-                            className="flex items-center gap-3 py-2"
-                        >
-                            <img
-                                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sticker.svg)}`}
-                                alt=""
-                                className="size-10 rounded-md bg-white p-1"
-                            />
-                            <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium text-foreground">
-                                    {sticker.name}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                    {sticker.category} ·{' '}
-                                    {sticker.active ? 'Active' : 'Hidden'}
-                                </p>
-                            </div>
-                            <button
-                                onClick={() =>
-                                    change(`/stickers/${sticker.id}/active`)
-                                }
-                                disabled={busy}
-                                aria-label={`${sticker.active ? 'Hide' : 'Show'} ${sticker.name}`}
-                                className="min-h-11 px-3 text-xs font-semibold text-primary disabled:opacity-50"
-                            >
-                                {sticker.active ? 'Hide' : 'Show'}
-                            </button>
-                        </div>
-                    ))}
-                </div>
-            </Card>
         </div>
     );
 }

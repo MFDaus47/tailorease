@@ -9,6 +9,7 @@ import { ProductTile } from '@/components/atelier/ProductTile';
 import type { TileProduct } from '@/components/atelier/ProductTile';
 import { INFO_LINKS } from '@/content/shop';
 import { garmentFor } from '@/lib/garments';
+import { homePath } from '@/lib/home-path';
 import { formatRM } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { dashboard, login, register } from '@/routes';
@@ -175,10 +176,12 @@ export default function Welcome({ products = [] }: { products?: Product[] }) {
                     <div className="ml-auto flex items-center gap-2">
                         {signedIn ? (
                             <Link
-                                href={dashboard()}
+                                href={homePath(auth.user.role)}
                                 className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
                             >
-                                Your orders
+                                {auth.user.role === 'tailor'
+                                    ? 'Shop counter'
+                                    : 'Your orders'}
                             </Link>
                         ) : (
                             <>

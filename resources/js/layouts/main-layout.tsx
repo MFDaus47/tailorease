@@ -77,7 +77,11 @@ export default function MainLayout({
                     <SheetDescription className="sr-only">
                         Pages in Tailor-Ease
                     </SheetDescription>
-                    <Sidebar user={auth.user} />
+                    {/* A link to the page already open changes no address, so the drawer is told to close. */}
+                    <Sidebar
+                        user={auth.user}
+                        onNavigate={() => setMenuUrl(null)}
+                    />
                 </SheetContent>
             </Sheet>
 

@@ -1,6 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import AppLogoIcon from '@/components/app-logo-icon';
+import { PublicTop } from '@/components/layouts/PublicTop';
 import { productPicture } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 
@@ -24,9 +24,8 @@ const TBC = 'To be confirmed';
 
 export default function ProductDetail({ product }: { product: Product }) {
     const [qty, setQty] = useState<Record<string, number>>({});
-    const { auth, name } = usePage<{
+    const { auth } = usePage<{
         auth: { user: { role: string } | null };
-        name: string;
     }>().props;
     const facts: [string, string | null][] = [
         ['Fabric', product.fabric],
@@ -51,13 +50,15 @@ export default function ProductDetail({ product }: { product: Product }) {
         <>
             <Head title={product.name} />
             <main className="mx-auto max-w-5xl px-5 py-8 text-foreground">
-                <Link
-                    href="/"
-                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
-                >
-                    <AppLogoIcon className="size-8 flex-none" />
-                    <span className="underline">{name}</span>
-                </Link>
+                <PublicTop
+                    fallback={
+                        !auth.user
+                            ? '/#cuts'
+                            : auth.user.role === 'tailor'
+                              ? '/manage-catalog'
+                              : '/catalog'
+                    }
+                />
 
                 <div className="mt-4 grid gap-8 md:grid-cols-2">
                     <div className="relative aspect-[5/6] overflow-hidden rounded-3xl bg-card texture-lamp">

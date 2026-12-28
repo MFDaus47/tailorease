@@ -41,6 +41,7 @@ export default function TwoFactorChallenge() {
     setLayoutProps({
         title: authConfigContent.title,
         description: authConfigContent.description,
+        back: '/login',
     });
 
     const toggleRecoveryMode = (clearErrors: () => void): void => {
