@@ -193,16 +193,17 @@ export function HeaderActions() {
             </DropdownMenu>
 
             <DropdownMenu>
-                <DropdownMenuTrigger
-                    aria-label={`${getInitials(user?.name)} ${user?.name ?? ''}, account menu`}
-                    className="flex min-h-11 items-center gap-2 rounded-full px-1.5 hover:bg-muted sm:pr-2"
-                >
-                    <span className="flex size-9 items-center justify-center rounded-full bg-brass text-xs font-bold text-background">
+                <DropdownMenuTrigger className="flex min-h-11 items-center gap-2 rounded-full px-1.5 hover:bg-muted sm:pr-2">
+                    <span
+                        aria-hidden
+                        className="flex size-9 items-center justify-center rounded-full bg-brass text-xs font-bold text-background"
+                    >
                         {getInitials(user?.name)}
                     </span>
-                    <span className="hidden text-sm font-medium text-foreground lg:block">
+                    <span className="sr-only text-sm font-medium text-foreground lg:not-sr-only">
                         {user?.name}
                     </span>
+                    <span className="sr-only">, account menu</span>
                     <ChevronDown
                         size={14}
                         aria-hidden

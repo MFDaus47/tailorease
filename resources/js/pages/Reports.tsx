@@ -533,13 +533,11 @@ export default function Reports({
                                 <li key={status}>
                                     <Link
                                         href={ordersLink(status)}
-                                        className={`block min-h-11 rounded-md px-2 py-1.5 hover:bg-muted ${n === 0 ? 'opacity-50' : ''}`}
+                                        className={`block min-h-11 rounded-md px-2 py-1.5 hover:bg-muted ${n === 0 ? 'text-muted-foreground' : 'text-foreground'}`}
                                     >
                                         <span className="mb-1 flex items-center justify-between text-xs">
-                                            <span className="text-foreground">
-                                                {STATUS_LABEL[status]}
-                                            </span>
-                                            <span className="font-mono font-semibold text-foreground">
+                                            <span>{STATUS_LABEL[status]}</span>
+                                            <span className="font-mono font-semibold">
                                                 {n}
                                             </span>
                                         </span>
