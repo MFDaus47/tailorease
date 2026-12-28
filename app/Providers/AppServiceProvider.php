@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Models\Passkey;
 use App\Models\User;
 use App\Support\AuthMail;
 use Carbon\CarbonImmutable;
@@ -10,13 +9,11 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
-use Laravel\Passkeys\Passkeys;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -33,10 +30,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Passkeys::usePasskeyModel(Passkey::class);
-
         $this->configureDefaults();
-        $this->configurePasskeyOrigins();
         $this->configureProxies();
         $this->configureRateLimits();
         $this->configureMail();
@@ -81,20 +75,6 @@ class AppServiceProvider extends ServiceProvider
         // Fortify has no limiter of its own on sign-up. Every Fortify route runs this one, so it only counts registrations.
         // A whole campus can share one address, so this leaves room for many people signing up at the same time.
         RateLimiter::for('register', fn (Request $request) => $request->routeIs('register.store') ? Limit::perMinute(30)->by((string) $request->ip()) : Limit::none());
-    }
-
-    /**
-     * A passkey is refused when the browser's address is not on the list of allowed origins. The list comes from
-     * APP_URL, so one written with http would lock out every passkey on a site that visitors open with https. The
-     * https form of each address is therefore always allowed as well.
-     */
-    protected function configurePasskeyOrigins(): void
-    {
-        Passkeys::allowedOriginsUsing(function (): array {
-            $origins = Config::array('passkeys.allowed_origins');
-
-            return array_values(array_unique([...$origins, ...preg_replace('#^http://#i', 'https://', $origins)]));
-        });
     }
 
     /**

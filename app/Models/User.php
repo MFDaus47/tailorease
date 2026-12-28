@@ -14,10 +14,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Laravel\Fortify\Contracts\PasskeyUser;
-use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use MongoDB\Laravel\Auth\User as Authenticatable;
 
@@ -45,10 +44,10 @@ use MongoDB\Laravel\Auth\User as Authenticatable;
  */
 #[Fillable(['name', 'email', 'phone', 'organisation', 'email_notifications', 'whatsapp_notifications', 'password', 'role', 'privacy_consented_at', 'privacy_version'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
+class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, MustVerifyEmailTrait, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, MustVerifyEmailTrait, Notifiable, TwoFactorAuthenticatable;
 
     /**
      * @var array<string, mixed>
@@ -163,7 +162,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'deleted_at' => now(),
         ])->save();
 
-        $this->passkeys()->delete();
+        // Passkey sign-in is gone, but someone who used it may still have one stored.
+        DB::table('passkeys')->where('user_id', (string) $this->getKey())->delete();
         AppNotification::query()->where('user_id', (string) $this->getKey())->delete();
     }
 }
