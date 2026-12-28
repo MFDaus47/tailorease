@@ -22,7 +22,7 @@ test('users can be searched, filtered by role and by verification, and are paged
     User::factory()->count(27)->create();
     $names = fn (array $q) => collect($this->actingAs($this->tailor)->get(route('users.index', $q))->viewData('page')['props']['users'])->pluck('name')->all();
 
-    expect($names(['search' => 'ali@example']))->toBe(['Ali Hassan'])
+    expect($names(['search' => 'ali@example.test']))->toBe(['Ali Hassan'])
         ->and($names(['search' => 'wong']))->toBe(['Bella Wong'])
         ->and($names(['role' => 'tailor']))->toBe(['Siti Tailor'])
         ->and($names(['verified' => 'no']))->toBe(['Bella Wong'])
