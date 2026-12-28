@@ -31,6 +31,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { composeDesignerPreview } from '@/lib/designer-atlas';
 import { loadGarmentTemplate, panelById } from '@/lib/garment-template';
 import { productPicture } from '@/lib/garments';
+import { goBack } from '@/lib/go-back';
 import { estimateOrder, formatRM } from '@/lib/money';
 import {
     clearDraft,
@@ -916,17 +917,17 @@ export default function OrderForm({
         deliveryAddress.trim(),
     ]);
     const [untouched] = useState(entered);
-    const allowLeave = useLeaveWarning(
+    const unsaved =
         !processing &&
-            (entered !== untouched ||
-                draft !== null ||
-                designFile !== null ||
-                designRemoved ||
-                (studio?.id ?? null) !== (orderToEdit?.design_id ?? null)),
-        orderToEdit
-            ? 'Leave this page? Your changes to this order have not been sent.'
-            : 'Leave this page? Your order has not been sent and what you entered will be lost.',
-    );
+        (entered !== untouched ||
+            draft !== null ||
+            designFile !== null ||
+            designRemoved ||
+            (studio?.id ?? null) !== (orderToEdit?.design_id ?? null));
+    const leaveMessage = orderToEdit
+        ? 'Leave this page? Your changes to this order have not been sent.'
+        : 'Leave this page? Your order has not been sent and what you entered will be lost.';
+    const allowLeave = useLeaveWarning(unsaved, leaveMessage);
 
     // The player whose shirt is on the preview, as [order line, row]. Null shows the design's own sample.
     const [shownPlayer, setShownPlayer] = useState<[string, number] | null>(
@@ -1494,13 +1495,16 @@ export default function OrderForm({
         }
     };
 
-    // An order being edited goes back to its own page, a new one to the catalog it was started from.
-    const goBack = () => {
-        router.visit(
-            orderToEdit ? `/order-tracking/${orderToEdit.id}` : '/catalog',
-        );
+    const leave = () => {
+        // Going back in the tab's history is not a visit, so the leave warning does not see it.
+        if (unsaved && !window.confirm(leaveMessage)) {
+            return;
+        }
+
+        allowLeave();
+        // An order being edited belongs to its own page, a new one to the catalog.
+        goBack(orderToEdit ? `/order-tracking/${orderToEdit.id}` : '/catalog');
     };
-    const backLabel = orderToEdit ? 'Back to the order' : 'Back to catalog';
 
     const alreadyAddedIds = orderItems.map((it) => it.product.id);
 
@@ -1534,8 +1538,8 @@ export default function OrderForm({
                 <p className="text-sm text-muted-foreground">
                     No products are available to order yet.
                 </p>
-                <button onClick={goBack} className="btn-secondary">
-                    {backLabel}
+                <button onClick={leave} className="btn-secondary">
+                    Back
                 </button>
             </div>
         );
@@ -1556,9 +1560,9 @@ export default function OrderForm({
             <div className="flex items-center gap-3">
                 <button
                     type="button"
-                    onClick={goBack}
-                    aria-label={backLabel}
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted"
+                    onClick={leave}
+                    aria-label="Back"
+                    className="flex size-11 flex-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted"
                 >
                     <ChevronLeft size={18} />
                 </button>
@@ -2489,10 +2493,10 @@ export default function OrderForm({
                             )}
                             <button
                                 type="button"
-                                onClick={goBack}
+                                onClick={leave}
                                 className="mt-2 w-full py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
                             >
-                                {backLabel}
+                                Back
                             </button>
                         </Card>
                     </div>

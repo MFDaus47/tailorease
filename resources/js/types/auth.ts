@@ -2,6 +2,7 @@ export type User = {
     id: number;
     name: string;
     email: string;
+    role: 'customer' | 'tailor';
     avatar?: string;
     phone?: string | null;
     organisation?: string | null;

@@ -15,6 +15,7 @@ import {
     Users,
 } from 'lucide-react';
 import AppLogoIcon from '@/components/app-logo-icon';
+import { homePath } from '@/lib/home-path';
 
 type SidebarItemData = {
     path: string;
@@ -129,9 +130,11 @@ type SidebarProps = {
         name: string;
         role: 'customer' | 'tailor';
     };
+    /** Called when a link is followed, so a phone's menu can close. */
+    onNavigate?: () => void;
 };
 
-export default function Sidebar({ user }: SidebarProps) {
+export default function Sidebar({ user, onNavigate }: SidebarProps) {
     const { url, props } = usePage();
     const counts = (props as any).counts as {
         incoming: number;
@@ -152,8 +155,12 @@ export default function Sidebar({ user }: SidebarProps) {
 
     return (
         <aside className="flex h-full w-full flex-shrink-0 flex-col bg-sidebar text-sidebar-foreground md:h-screen md:w-60">
-            <div className="border-b border-sidebar-border px-5 py-5">
-                <div className="flex items-center gap-2.5">
+            <div className="border-b border-sidebar-border px-3 py-3">
+                <Link
+                    href={homePath(role)}
+                    onClick={onNavigate}
+                    className="flex items-center gap-2.5 rounded-lg p-2 transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-sidebar-ring"
+                >
                     <AppLogoIcon className="size-8 flex-none" />
                     <div>
                         <span className="font-display text-xl leading-none font-bold">
@@ -163,7 +170,7 @@ export default function Sidebar({ user }: SidebarProps) {
                             {role === 'customer' ? 'Customer' : 'Shop counter'}
                         </p>
                     </div>
-                </div>
+                </Link>
             </div>
             <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-4">
                 {groups.map((group, index) => (
@@ -184,6 +191,7 @@ export default function Sidebar({ user }: SidebarProps) {
                                     key={item.path}
                                     item={item}
                                     active={isActive(item.path)}
+                                    onNavigate={onNavigate}
                                     badge={
                                         item.count
                                             ? counts?.[item.count]
@@ -196,7 +204,11 @@ export default function Sidebar({ user }: SidebarProps) {
                 ))}
             </nav>
 
-            <SidebarFooter user={user} active={isActive('/settings')} />
+            <SidebarFooter
+                user={user}
+                active={isActive('/settings')}
+                onNavigate={onNavigate}
+            />
         </aside>
     );
 }
@@ -205,14 +217,17 @@ function SidebarItem({
     item,
     active,
     badge,
+    onNavigate,
 }: {
     item: SidebarItemData;
     active: boolean;
     badge?: number;
+    onNavigate?: () => void;
 }) {
     return (
         <Link
             href={item.path}
+            onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={`group flex min-h-11 w-full items-center justify-between rounded-full px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-sidebar-ring ${
                 active
@@ -246,14 +261,17 @@ function SidebarItem({
 function SidebarFooter({
     user,
     active,
+    onNavigate,
 }: {
     user: { name: string; role: string };
     active: boolean;
+    onNavigate?: () => void;
 }) {
     return (
         <div className="border-t border-sidebar-border px-3 py-4">
             <Link
                 href="/settings/profile"
+                onClick={onNavigate}
                 aria-current={active ? 'page' : undefined}
                 className="group flex min-h-11 items-center gap-3 rounded-md px-2 py-2 hover:bg-sidebar-accent/60 focus-visible:outline-sidebar-ring"
             >
