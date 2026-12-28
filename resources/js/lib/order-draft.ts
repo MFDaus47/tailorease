@@ -1,4 +1,5 @@
 import { browserStore } from './browser-store';
+import type { Player } from './team-list';
 
 /**
  * Keeps an unfinished order form alive while the customer is in the designer.
@@ -19,7 +20,12 @@ export type OrderDraft = {
     deliveryAddress: string;
     /** The product the page was opened with, or null when it was opened without one. */
     product: string | null;
-    items: { productId: string; sizes: Record<string, number> }[];
+    items: {
+        productId: string;
+        sizes: Record<string, number>;
+        /** The team list, or null when the line is ordered by quantity. Drafts from before it have none. */
+        players?: Player[] | null;
+    }[];
     /** An uploaded file was in the form when the customer left. */
     hadFile: boolean;
 };

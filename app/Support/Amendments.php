@@ -16,6 +16,10 @@ use MongoDB\BSON\UTCDateTime;
  * Three things hold: an order has at most one open request (`orders.open_amendment_id`),
  * nothing on the order changes until that request is approved, and the new total is never
  * below the money the customer has already paid or submitted.
+ *
+ * A line with a team list is changed by its list, and its quantities are counted from it.
+ *
+ * @phpstan-import-type Player from TeamList
  */
 final class Amendments
 {
@@ -80,7 +84,7 @@ final class Amendments
      * The order's lines with the price of each size, taken from the order itself and never
      * from today's catalog.
      *
-     * @return list<array{product_name: string, rate: float, sizes: array<string, int>, prices: array<string, int>}>
+     * @return list<array{product_name: string, rate: float, sizes: array<string, int>, prices: array<string, int>, players: list<Player>}>
      */
     public static function lines(Order $order): array
     {
@@ -99,6 +103,7 @@ final class Amendments
                 'rate' => (float) ($item['deposit_rate'] ?? OrderNumbers::DEFAULT_DEPOSIT_RATE),
                 'sizes' => array_replace(array_fill_keys(array_keys($offered), 0), $sizes),
                 'prices' => $offered,
+                'players' => TeamList::of($item),
             ];
         }, self::items($order));
     }
@@ -107,8 +112,8 @@ final class Amendments
      * Checks the quantities a customer asked for. One entry per order line, every size a
      * size that line offers, at least one piece per line, and something actually changed.
      *
-     * @param  array<int, mixed>  $items  Each `{sizes: {size: quantity}}`, in the order's line order
-     * @return list<array<string, int>>
+     * @param  array<int, mixed>  $items  Each `{sizes: {size: quantity}}` or `{players: [...]}`, in the order's line order
+     * @return array{sizes: list<array<string, int>>, players: list<list<Player>>}
      *
      * @throws ValidationException
      */
@@ -122,11 +127,19 @@ final class Amendments
         }
 
         $requested = [];
+        $teams = [];
         $changed = false;
 
         foreach ($lines as $index => $line) {
             $given = is_array($items[$index]) && is_array($items[$index]['sizes'] ?? null) ? $items[$index]['sizes'] : [];
             $sizes = $line['sizes'];
+            $players = [];
+
+            if ($line['players'] !== []) {
+                $offered = array_map(strval(...), array_keys($line['prices']));
+                $players = TeamList::parse(is_array($items[$index]) ? ($items[$index]['players'] ?? null) : null, $offered, 'items');
+                $given = TeamList::sizes($players, $offered);
+            }
 
             foreach ($given as $size => $quantity) {
                 $number = is_numeric($quantity) ? (float) $quantity : null;
@@ -146,15 +159,16 @@ final class Amendments
                 throw ValidationException::withMessages(['items' => "Keep at least one piece of {$line['product_name']}."]);
             }
 
-            $changed = $changed || $sizes != $line['sizes'];
+            $changed = $changed || $sizes != $line['sizes'] || $players !== $line['players'];
             $requested[] = $sizes;
+            $teams[] = $players;
         }
 
         if (! $changed) {
-            throw ValidationException::withMessages(['items' => 'Change at least one quantity.']);
+            throw ValidationException::withMessages(['items' => 'Change at least one quantity or player.']);
         }
 
-        return $requested;
+        return ['sizes' => $requested, 'players' => $teams];
     }
 
     /**
@@ -214,8 +228,9 @@ final class Amendments
      * request, or a status change, got there first.
      *
      * @param  list<array<string, int>>  $sizes
+     * @param  list<list<Player>>  $players  One list per line, empty where the line has no team list
      */
-    public static function open(Order $order, User $customer, array $sizes, string $reason): ?OrderAmendment
+    public static function open(Order $order, User $customer, array $sizes, array $players, string $reason): ?OrderAmendment
     {
         $lines = self::lines($order);
         $quote = self::quote($order, $sizes, (int) $order->delivery_fee_sen);
@@ -226,11 +241,12 @@ final class Amendments
             'reason' => $reason,
             'status' => OrderAmendment::PENDING,
             'sizes' => $sizes,
-            'lines' => array_map(fn (array $line, array $after) => [
+            'lines' => array_map(fn (array $line, array $after, array $team) => [
                 'product_name' => $line['product_name'],
                 'before' => $line['sizes'],
                 'after' => $after,
-            ], $lines, $sizes),
+                ...($team !== [] ? ['players_before' => $line['players'], 'players' => $team] : []),
+            ], $lines, $sizes, $players),
             'before' => self::figures($order),
             'after' => self::figures($order, $quote),
         ]);
@@ -274,6 +290,13 @@ final class Amendments
         }
 
         $items = $quote['items'];
+
+        foreach (array_values(self::plain($amendment->lines)) as $index => $line) {
+            if (($players = TeamList::of($line)) !== []) {
+                $items[$index]['players'] = $players;
+            }
+        }
+
         $now = new UTCDateTime(now());
 
         $applied = Order::query()
@@ -399,6 +422,8 @@ final class Amendments
                     'product' => (string) ($line['product_name'] ?? 'Item'),
                     'before' => array_map(intval(...), self::plain($line['before'] ?? [])),
                     'after' => array_map(intval(...), self::plain($line['after'] ?? [])),
+                    'playersBefore' => TeamList::of(['players' => $line['players_before'] ?? []]),
+                    'players' => TeamList::of($line),
                 ];
             }, self::plain($amendment->lines))),
             'before' => $figures($amendment->before),

@@ -17,6 +17,7 @@ import {
 import { useState, useRef, useEffect } from 'react';
 import ShirtPreview from '@/components/apparel/ShirtPreview';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
+import TeamListEditor from '@/components/orders/TeamListEditor';
 import {
     Dialog,
     DialogContent,
@@ -27,7 +28,7 @@ import {
 import { useLeaveWarning } from '@/hooks/use-leave-warning';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { composeDesignerPreview } from '@/lib/designer-atlas';
-import { loadGarmentTemplate } from '@/lib/garment-template';
+import { loadGarmentTemplate, panelById } from '@/lib/garment-template';
 import { productPicture } from '@/lib/garments';
 import { estimateOrder, formatRM } from '@/lib/money';
 import {
@@ -40,6 +41,7 @@ import {
     takeFiles,
     writeDraft,
 } from '@/lib/order-draft';
+import type { OrderDraft } from '@/lib/order-draft';
 import { isImagePreview } from '@/lib/order-label';
 import { dueInfo } from '@/lib/order-status';
 import type { PartColors } from '@/lib/part-colors';
@@ -59,6 +61,15 @@ import {
     unitPriceFor,
 } from '@/lib/sizes';
 import type { BulkSize, ProductSize } from '@/lib/sizes';
+import { teamKitOf, withPlayer } from '@/lib/team-kit';
+import {
+    blankPlayer,
+    checkPlayers,
+    countSizes,
+    isBlank,
+    realPlayers,
+} from '@/lib/team-list';
+import type { Player } from '@/lib/team-list';
 import { isVectorFile, rasterizeForPreview } from '@/lib/vector-preview';
 import type { DesignElement } from '@/types/designer';
 
@@ -105,7 +116,10 @@ type Product = {
 type OrderItem = {
     uid: string; // client-side unique id
     product: Product;
+    /** With a team list, these are counted from it. */
     sizes: Record<string, number>;
+    /** The team list, or null when the line is ordered by quantity. */
+    players: Player[] | null;
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -321,15 +335,24 @@ function OrderItemCard({
     index,
     isOnly,
     onSizeChange,
+    onPlayersChange,
+    onPreviewPlayer,
+    previewing,
     onRemove,
 }: {
     item: OrderItem;
     index: number;
     isOnly: boolean;
     onSizeChange: (uid: string, size: BulkSize, val: number) => void;
+    onPlayersChange: (uid: string, players: Player[] | null) => void;
+    /** Left out when the design has no sample name or number to swap. */
+    onPreviewPlayer?: (row: number) => void;
+    previewing: number | null;
     onRemove: (uid: string) => void;
 }) {
-    const { product, sizes } = item;
+    const { product, sizes, players } = item;
+    // Kept so that looking at the quantities and coming back does not lose a typed list.
+    const [setAside, setSetAside] = useState<Player[]>([]);
     const totalQty = sumSizes(sizes);
     const codes = sizeCodes(product.sizes);
     const activeLines = codes.filter((s) => sizes[s] > 0);
@@ -360,7 +383,7 @@ function OrderItemCard({
                     </p>
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-2">
-                    {totalQty > 0 && (
+                    {totalQty > 0 && players === null && (
                         <button
                             onClick={() =>
                                 codes.forEach((s) =>
@@ -385,8 +408,67 @@ function OrderItemCard({
                 </div>
             </div>
 
+            <div
+                role="group"
+                aria-label={`How to order ${product.name}`}
+                className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3"
+            >
+                {(
+                    [
+                        [false, 'By quantity'],
+                        [true, 'Team list'],
+                    ] as const
+                ).map(([team, label]) => (
+                    <button
+                        key={label}
+                        type="button"
+                        aria-pressed={(players !== null) === team}
+                        onClick={() => {
+                            if ((players !== null) === team) {
+                                return;
+                            }
+
+                            if (!team) {
+                                setSetAside(players ?? []);
+                            }
+
+                            onPlayersChange(
+                                item.uid,
+                                !team
+                                    ? null
+                                    : setAside.length > 0
+                                      ? setAside
+                                      : [
+                                            blankPlayer(),
+                                            blankPlayer(),
+                                            blankPlayer(),
+                                        ],
+                            );
+                        }}
+                        className={`min-h-11 rounded-md border px-4 text-sm ${(players !== null) === team ? 'border-primary bg-card font-semibold text-foreground ring-1 ring-primary' : 'border-border bg-muted text-foreground'}`}
+                    >
+                        {label}
+                    </button>
+                ))}
+                <p className="basis-full text-xs text-muted-foreground">
+                    {players === null
+                        ? 'Every shirt is the same. Choose Team list to give each player a name and number.'
+                        : 'One row for each shirt. The sizes and the total are counted from the list.'}
+                </p>
+            </div>
+
+            {players !== null && (
+                <TeamListEditor
+                    players={players}
+                    codes={codes}
+                    onChange={(next) => onPlayersChange(item.uid, next)}
+                    onPreview={onPreviewPlayer}
+                    previewing={previewing}
+                />
+            )}
+
             {/* Size rows */}
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-border" hidden={players !== null}>
                 {codes.map((size) => {
                     const qty = sizes[size] ?? 0;
                     const active = qty > 0;
@@ -485,8 +567,9 @@ function OrderItemCard({
                         className="flex-shrink-0 text-muted-foreground"
                     />
                     <p className="text-xs text-foreground">
-                        Add at least one size for this product, or remove it
-                        from the order.
+                        {players === null
+                            ? 'Add at least one size for this product, or remove it from the order.'
+                            : 'Add at least one player with a size.'}
                     </p>
                 </div>
             )}
@@ -556,6 +639,10 @@ function buildInitialItems(
                 uid: newUid(),
                 product: prod,
                 sizes: normalizeSizes(it.sizes, sizeCodes(prod.sizes)),
+                players:
+                    Array.isArray(it.players) && it.players.length > 0
+                        ? it.players
+                        : null,
             };
         });
     }
@@ -566,6 +653,7 @@ function buildInitialItems(
             uid: newUid(),
             product,
             sizes: normalizeSizes(orderToEdit?.sizes, sizeCodes(product.sizes)),
+            players: null,
         },
     ];
 }
@@ -597,7 +685,7 @@ function baseName(path: string): string {
 }
 
 function itemsFromDraft(
-    draftItems: { productId: string; sizes: Record<string, number> }[],
+    draftItems: OrderDraft['items'],
     products: Product[],
 ): OrderItem[] {
     return draftItems.flatMap((entry) => {
@@ -614,6 +702,7 @@ function itemsFromDraft(
                           entry.sizes,
                           sizeCodes(found.sizes),
                       ),
+                      players: entry.players ?? null,
                   },
               ]
             : [];
@@ -815,7 +904,11 @@ export default function OrderForm({
     // Leaving by a link or a reload loses the form, so ask first, but only when there is something to lose:
     // what a new form or the saved order already says is not. The designer hand-off saves a draft and is let through.
     const entered = JSON.stringify([
-        orderItems.map((item) => [item.product.id, sumSizes(item.sizes)]),
+        orderItems.map((item) => [
+            item.product.id,
+            sumSizes(item.sizes),
+            item.players && realPlayers(item.players),
+        ]),
         orderName.trim(),
         notes.trim(),
         dueDate,
@@ -835,6 +928,33 @@ export default function OrderForm({
             : 'Leave this page? Your order has not been sent and what you entered will be lost.',
     );
 
+    // The player whose shirt is on the preview, as [order line, row]. Null shows the design's own sample.
+    const [shownPlayer, setShownPlayer] = useState<[string, number] | null>(
+        null,
+    );
+    const sampleKit = studio?.elements ? teamKitOf(studio.elements) : null;
+    const squad = orderItems.flatMap((item) =>
+        (item.players ?? []).flatMap((player, row) =>
+            isBlank(player) ? [] : [{ uid: item.uid, row, player }],
+        ),
+    );
+    const shownAt = squad.findIndex(
+        ({ uid, row }) => uid === shownPlayer?.[0] && row === shownPlayer[1],
+    );
+    const shownName = shownAt < 0 ? null : squad[shownAt].player.name;
+    const shownNumber = shownAt < 0 ? null : squad[shownAt].player.number;
+    const stepPlayer = (step: number) => {
+        const next =
+            squad[
+                shownAt < 0
+                    ? step > 0
+                        ? 0
+                        : squad.length - 1
+                    : (shownAt + step + squad.length) % squad.length
+            ];
+        setShownPlayer([next.uid, next.row]);
+    };
+
     // Paint a studio design from its elements so the collar panel and the sleeves are on the shirt too.
     useEffect(() => {
         if (
@@ -847,12 +967,18 @@ export default function OrderForm({
 
         const token = previewToken.current + 1;
         previewToken.current = token;
-
+        const elements = studio.elements;
         void loadGarmentTemplate(modelPath || DEFAULT_MODEL_PATH)
             .then((template) =>
                 composeDesignerPreview(
                     template,
-                    studio.elements as DesignElement[],
+                    shownName === null || shownNumber === null
+                        ? elements
+                        : withPlayer(
+                              elements,
+                              { name: shownName, number: shownNumber },
+                              panelById(template, 'back'),
+                          ),
                     studio.shirtColor || '#ffffff',
                     1024,
                     'image/jpeg',
@@ -870,7 +996,7 @@ export default function OrderForm({
                 setCollarUrl(preview.collar);
             })
             .catch(() => undefined);
-    }, [studio, modelPath]);
+    }, [studio, modelPath, shownName, shownNumber]);
 
     // An order opened for editing already has its file. Its pieces are placed as they were when it was uploaded; without
     // this the flat print file would be stretched over the shirt.
@@ -907,12 +1033,19 @@ export default function OrderForm({
     );
     const depositPercent =
         subtotal > 0 ? Math.round((deposit / subtotal) * 100) : 0;
+    const listNeedsFixing = orderItems.some(
+        (item) =>
+            item.players !== null &&
+            checkPlayers(item.players, sizeCodes(item.product.sizes)).blocking
+                .length > 0,
+    );
     const canCheckout =
         totalQty > 0 &&
         dueDate !== null &&
         !needsPhone &&
         (fulfilment === 'pickup' || deliveryAddress.trim() !== '') &&
-        orderItems.every((it) => sumSizes(it.sizes) > 0);
+        orderItems.every((it) => sumSizes(it.sizes) > 0) &&
+        !listNeedsFixing;
 
     // ── Handlers ────────────────────────────────────────────────────────────
     const handleFile = (f?: File) => {
@@ -1080,6 +1213,23 @@ export default function OrderForm({
         );
     };
 
+    const handlePlayersChange = (uid: string, players: Player[] | null) => {
+        setOrderItems((prev) =>
+            prev.map((it) =>
+                it.uid === uid
+                    ? {
+                          ...it,
+                          players,
+                          // Going back to quantities keeps what the list added up to.
+                          sizes: players
+                              ? countSizes(players, sizeCodes(it.product.sizes))
+                              : it.sizes,
+                      }
+                    : it,
+            ),
+        );
+    };
+
     const handleRemoveItem = (uid: string) => {
         setOrderItems((prev) => prev.filter((it) => it.uid !== uid));
     };
@@ -1087,7 +1237,12 @@ export default function OrderForm({
     const handleAddProduct = (p: Product) => {
         setOrderItems((prev) => [
             ...prev,
-            { uid: newUid(), product: p, sizes: emptyQtys(sizeCodes(p.sizes)) },
+            {
+                uid: newUid(),
+                product: p,
+                sizes: emptyQtys(sizeCodes(p.sizes)),
+                players: null,
+            },
         ]);
     };
 
@@ -1139,6 +1294,7 @@ export default function OrderForm({
             items: orderItems.map((item) => ({
                 productId: item.product.id,
                 sizes: item.sizes,
+                players: item.players,
             })),
             hadFile: upload !== null,
         });
@@ -1206,6 +1362,10 @@ export default function OrderForm({
         const items = orderItems.map((it) => ({
             product_id: it.product.id,
             sizes: it.sizes,
+            // One JSON field, because a field per cell would pass PHP's limit on a big team.
+            ...(it.players
+                ? { players: JSON.stringify(realPlayers(it.players)) }
+                : {}),
         }));
 
         const payload: Record<string, any> = {
@@ -1489,6 +1649,20 @@ export default function OrderForm({
                             index={index}
                             isOnly={orderItems.length === 1}
                             onSizeChange={handleSizeChange}
+                            onPlayersChange={handlePlayersChange}
+                            onPreviewPlayer={
+                                sampleKit
+                                    ? (row) => {
+                                          setShownPlayer([item.uid, row]);
+                                          setShowPreview(true);
+                                      }
+                                    : undefined
+                            }
+                            previewing={
+                                shownPlayer?.[0] === item.uid
+                                    ? shownPlayer[1]
+                                    : null
+                            }
                             onRemove={handleRemoveItem}
                         />
                     ))}
@@ -1917,6 +2091,56 @@ export default function OrderForm({
                                     : 'Preview on the shirt'}
                             </button>
                         )}
+                        {squad.length > 0 && (
+                            <div className="mt-3">
+                                {sampleKit ? (
+                                    <>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => stepPlayer(-1)}
+                                                aria-label="Previous player"
+                                                className="btn-secondary px-3"
+                                            >
+                                                <ChevronLeft size={16} />
+                                            </button>
+                                            <p
+                                                aria-live="polite"
+                                                className="min-w-0 flex-1 truncate text-center text-sm font-semibold text-foreground"
+                                            >
+                                                {shownAt < 0
+                                                    ? `See the shirt of each of the ${squad.length} players`
+                                                    : `${squad[shownAt].player.name || 'No name'} · ${squad[shownAt].player.number || 'no number'} · ${squad[shownAt].player.size || 'no size'} (${shownAt + 1} of ${squad.length})`}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => stepPlayer(1)}
+                                                aria-label="Next player"
+                                                className="btn-secondary px-3"
+                                            >
+                                                <ChevronLeft
+                                                    size={16}
+                                                    className="rotate-180"
+                                                />
+                                            </button>
+                                        </div>
+                                        <p className="mt-2 text-xs text-muted-foreground">
+                                            {!sampleKit.name
+                                                ? 'Your design has a number on the back but no name, so names will not be printed. Add a sample name in the designer if you want them.'
+                                                : !sampleKit.number
+                                                  ? 'Your design has a name on the back but no number, so numbers will not be printed. Add a sample number in the designer if you want them.'
+                                                  : 'Names print in capitals. A long name gets smaller to fit the back.'}
+                                        </p>
+                                    </>
+                                ) : (
+                                    <p className="rounded-md border border-border bg-muted px-3 py-2.5 text-sm text-foreground">
+                                        {studio
+                                            ? 'Your design has no name and number on the back yet. Open it in the designer and use Name and number to add a sample player. Each shirt then gets its own.'
+                                            : 'To see and print each player’s name and number, make the design in the designer and add a sample name and number on the back. With an uploaded file, the shop gets your list and adds them by hand.'}
+                                    </p>
+                                )}
+                            </div>
+                        )}
                         {(!isMobile || showPreview) && (
                             <ShirtPreview
                                 color={color}
@@ -1930,6 +2154,7 @@ export default function OrderForm({
                                 layout={shirtLayout}
                                 mapSleeves={mapSleeves}
                                 collarUrl={collarUrl}
+                                side={shownAt < 0 ? 'front' : 'back'}
                             />
                         )}
                     </Card>
@@ -2230,16 +2455,18 @@ export default function OrderForm({
                             )}
                             {!canCheckout ? (
                                 <p className="mt-1.5 text-center text-xs text-muted-foreground">
-                                    {totalQty === 0
-                                        ? 'Enter how many of each size to continue'
-                                        : !dueDate
-                                          ? 'Choose a due date to continue'
-                                          : needsPhone
-                                            ? 'Add your phone number to continue'
-                                            : fulfilment === 'delivery' &&
-                                                deliveryAddress.trim() === ''
-                                              ? 'Enter the delivery address to continue'
-                                              : 'Every product needs at least one piece. Remove any you do not want.'}
+                                    {listNeedsFixing
+                                        ? 'Fix the team list to continue'
+                                        : totalQty === 0
+                                          ? 'Enter how many of each size to continue'
+                                          : !dueDate
+                                            ? 'Choose a due date to continue'
+                                            : needsPhone
+                                              ? 'Add your phone number to continue'
+                                              : fulfilment === 'delivery' &&
+                                                  deliveryAddress.trim() === ''
+                                                ? 'Enter the delivery address to continue'
+                                                : 'Every product needs at least one piece. Remove any you do not want.'}
                                 </p>
                             ) : (
                                 fileProgress !== null && (

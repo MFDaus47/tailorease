@@ -21,6 +21,7 @@ import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
 import type { ProductionDesign } from '@/lib/production-doc';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
 import { renderSheet } from '@/lib/sheet-paint';
+import { kitLineOf, letterRoom } from '@/lib/team-kit';
 import type {
     ArtOrigin,
     DesignElement,
@@ -376,7 +377,7 @@ function panelMarkup(
         .map((element) =>
             element.type === 'background'
                 ? backgroundMarkup(element, panel, shirtColor, panel.id)
-                : elementMarkup(legacyToMm(element, panel)),
+                : elementMarkup(legacyToMm(element, panel), panel),
         )
         .join('');
 
@@ -398,10 +399,19 @@ function originalMarkup(origin?: ArtOrigin): string {
     return ` data-original="${origin.page} ${origin.place.map(f).join(' ')} ${origin.mirror ? 1 : 0}" data-original-clip="${clip}"`;
 }
 
+/** Tells the server which lettering is the sample player, so it can print each player on a team list. */
+function kitMarkup(element: TextElement, box: Box, panel: Panel): string {
+    const line = kitLineOf(element);
+
+    return line
+        ? ` data-kit="${line}" data-kit-top="${n(box.y)}" data-kit-room="${n(letterRoom({ ...element, ...box }, panel))}"`
+        : '';
+}
+
 let shadowCounter = 0;
 
 /** SVG for one millimetre element. It pivots, flips, and wraps exactly like the editor does. */
-function elementMarkup(source: DesignElement): string {
+function elementMarkup(source: DesignElement, panel: Panel): string {
     // A text box is as tall as its wrapped lines, whatever height was saved with it.
     const element =
         source.type === 'text'
@@ -436,7 +446,7 @@ function elementMarkup(source: DesignElement): string {
         element.opacity < 1 ? ` opacity="${n(element.opacity)}"` : '';
 
     if (element.type === 'text') {
-        return textMarkup(element, box, turn, opacity);
+        return textMarkup(element, box, turn, opacity, panel);
     }
 
     if (element.type === 'image' && isEmbeddable(element.src)) {
@@ -493,6 +503,7 @@ function textMarkup(
     box: Box,
     turn: string,
     opacity: string,
+    panel: Panel,
 ): string {
     const layout = layoutText(element, box.width);
     const anchor =
@@ -541,7 +552,7 @@ function textMarkup(
         })
         .join('');
 
-    return `${defs}<text font-size="${n(layout.fontSize)}" font-family="${escapeXml(fontStack(element.fontFamily))}" text-anchor="${anchor}" fill="${escapeXml(element.fill)}"${weight}${style}${decoration}${spacing}${stroke}${filter}${turn}${opacity} xml:space="preserve">${lines}</text>`;
+    return `${defs}<text font-size="${n(layout.fontSize)}" font-family="${escapeXml(fontStack(element.fontFamily))}" text-anchor="${anchor}" fill="${escapeXml(element.fill)}"${weight}${style}${decoration}${spacing}${stroke}${filter}${turn}${opacity}${kitMarkup(element, box, panel)} xml:space="preserve">${lines}</text>`;
 }
 
 function shapeMarkup(

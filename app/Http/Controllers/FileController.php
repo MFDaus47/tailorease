@@ -5,11 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Design;
 use App\Models\Order;
 use App\Support\AiExport;
+use App\Support\PlayerSheet;
 use App\Support\StoredFile;
+use App\Support\TeamList;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -68,13 +71,7 @@ class FileController extends Controller
     {
         Gate::authorize('view', $order);
 
-        $path = $order->design_layout_svg_path ?: $order->design_print_path;
-
-        abort_unless(
-            is_string($path) && $path !== '' && ! StoredFile::isLegacy($path) && StoredFile::disk()->exists($path),
-            404,
-        );
-
+        $path = $this->layoutOf($order);
         $info = [(string) $order->number];
 
         foreach ((array) $order->items as $item) {
@@ -85,8 +82,52 @@ class FileController extends Controller
             $info[] = trim(($item['product_name'] ?? '').' '.$sizes);
         }
 
+        return $this->sendAi($order->number.'-print.ai', fn () => $ai->build((string) StoredFile::disk()->get($path), $info, $this->originalOf($order)));
+    }
+
+    /**
+     * The same print file with one player's name and number in it. `line` is the order line and `player` the row
+     * on its team list, both counted from 0.
+     */
+    public function playerAi(Order $order, int $line, int $player, AiExport $ai): Response|RedirectResponse
+    {
+        Gate::authorize('view', $order);
+
+        $path = $this->layoutOf($order);
+        $item = array_values((array) $order->items)[$line] ?? null;
+        $row = TeamList::of($item)[$player] ?? null;
+        abort_if($item === null || $row === null, 404);
+
+        $lettering = trim($row['name'].' '.$row['number']);
+        $info = [$order->number.' - '.$lettering, trim(($item['product_name'] ?? '').' size '.$row['size']).', player '.($player + 1)];
+        $name = Str::slug(implode(' ', [$order->number, $line + 1, str_pad((string) ($player + 1), 2, '0', STR_PAD_LEFT), $lettering, $row['size']]));
+
+        return $this->sendAi($name.'.ai', function () use ($order, $path, $row, $info, $ai): string {
+            $design = filled($order->design_id) ? Design::query()->find((string) $order->design_id) : null;
+            // A design edited after the order was placed no longer describes this order's layout.
+            $svg = PlayerSheet::build((string) StoredFile::disk()->get($path), $row, $design?->print_path === $path ? $design : null);
+
+            return $ai->build($svg, $info, $this->originalOf($order));
+        });
+    }
+
+    private function layoutOf(Order $order): string
+    {
+        $path = $order->design_layout_svg_path ?: $order->design_print_path;
+
+        abort_unless(
+            is_string($path) && $path !== '' && ! StoredFile::isLegacy($path) && StoredFile::disk()->exists($path),
+            404,
+        );
+
+        return $path;
+    }
+
+    /** @param  \Closure(): string  $build */
+    private function sendAi(string $filename, \Closure $build): Response|RedirectResponse
+    {
         try {
-            $bytes = $ai->build((string) StoredFile::disk()->get($path), $info, $this->originalOf($order));
+            $bytes = $build();
         } catch (\RuntimeException $e) {
             Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
 
@@ -95,7 +136,7 @@ class FileController extends Controller
 
         return response($bytes, 200, [
             'Content-Type' => 'application/octet-stream',
-            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $order->number.'-print.ai'),
+            'Content-Disposition' => HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);

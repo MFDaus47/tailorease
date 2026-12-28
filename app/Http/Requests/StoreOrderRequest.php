@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Rules\IsUploadKind;
 use App\Support\OrderNumbers;
 use App\Support\Shop;
+use App\Support\TeamList;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
@@ -48,7 +49,19 @@ class StoreOrderRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $this->merge(OrderNumbers::coerceInput($this->only(['items'])));
+        $input = OrderNumbers::coerceInput($this->only(['items']));
+
+        // A team list arrives as one JSON field per line. As separate form fields, a big team would pass PHP's
+        // max_input_vars, which drops the rest without an error. Text that is not JSON stays and fails 'array'.
+        if (is_array($input['items'] ?? null)) {
+            foreach ($input['items'] as $index => $item) {
+                if (is_array($item) && is_string($item['players'] ?? null) && strlen($item['players']) <= 60000) {
+                    $input['items'][$index]['players'] = json_decode($item['players'], true) ?? $item['players'];
+                }
+            }
+        }
+
+        $this->merge($input);
     }
 
     /**
@@ -88,6 +101,8 @@ class StoreOrderRequest extends FormRequest
             'items' => 'required|array|min:1|max:20',
             'items.*.product_id' => 'required|string',
             'items.*.sizes' => 'required|array|min:1',
+            // The rows are checked by TeamList, and the line's quantities are then counted from them.
+            'items.*.players' => 'nullable|array|max:'.TeamList::MAX_PLAYERS,
         ];
     }
 }
