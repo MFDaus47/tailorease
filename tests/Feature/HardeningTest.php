@@ -4,6 +4,7 @@ use App\Models\Order;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Laravel\Passkeys\Passkeys;
 
 test('security headers are on every page', function () {
     $user = User::factory()->create();
@@ -188,4 +189,10 @@ test('other pages are not throttled by the register limit', function () {
     for ($i = 0; $i < 8; $i++) {
         expect($this->get(route('login'))->getStatusCode())->toBe(200);
     }
+});
+
+test('a passkey works on https even when APP_URL was written with http', function () {
+    config(['passkeys.allowed_origins' => ['http://shop.test']]);
+
+    expect(Passkeys::allowedOrigins())->toBe(['http://shop.test', 'https://shop.test']);
 });
