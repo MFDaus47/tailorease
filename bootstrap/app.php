@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\EnsureUserIsTailor;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ReadVisitorBehindProxies;
 use App\Http\Middleware\SecurityHeaders;
 use App\Support\ErrorPage;
 use Illuminate\Foundation\Application;
@@ -27,12 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: ['chip/callback', 'whatsapp/webhook']);
 
-        // A web server in front (Caddy on the same machine, seen through Docker) ends the HTTPS connection and passes on
-        // who is asking. Only private addresses are believed, so a visitor cannot make up their own.
-        $middleware->trustProxies(
-            at: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7'],
-            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PROTO,
-        );
+        // Which web servers are believed is in AppServiceProvider. These are the headers that Caddy writes itself.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PROTO);
+        $middleware->append(ReadVisitorBehindProxies::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 

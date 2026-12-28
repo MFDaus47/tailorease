@@ -35,8 +35,21 @@ class AppServiceProvider extends ServiceProvider
         Passkeys::usePasskeyModel(Passkey::class);
 
         $this->configureDefaults();
+        $this->configureProxies();
         $this->configureRateLimits();
         $this->configureMail();
+    }
+
+    /**
+     * The web server in front (Caddy on the same machine, seen through Docker) ends the HTTPS connection and passes on
+     * who is asking. Only private addresses are believed, so a visitor cannot make up their own. A server that names
+     * its own in config/trustedproxy.php keeps them.
+     */
+    protected function configureProxies(): void
+    {
+        config(['trustedproxy.proxies' => config('trustedproxy.proxies') ?? [
+            '127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7',
+        ]]);
     }
 
     /**
