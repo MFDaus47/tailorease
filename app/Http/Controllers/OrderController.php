@@ -285,7 +285,8 @@ class OrderController extends Controller
                         'original' => $original,
                     ])."\n";
                     flush();
-                } catch (\RuntimeException $exception) {
+                } catch (\RuntimeException|ValidationException $exception) {
+                    // The answer has started, so nothing else can turn a refusal into a message any more.
                     echo json_encode([
                         'event' => 'error',
                         'message' => $exception->getMessage(),

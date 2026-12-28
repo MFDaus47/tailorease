@@ -1,7 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
 
-type Shop = { name: string; address: string; phone: string; email: string };
+/** Whatever the shop has not filled in yet arrives as null. */
+type Shop = Record<'name' | 'address' | 'phone' | 'email', string | null>;
 
 const en = [
     [
@@ -49,14 +50,26 @@ const ms = [
     ],
 ];
 
-function Section({ title, items }: { title: string; items: string[][] }) {
+const box = 'rounded-2xl border border-border bg-card p-5';
+
+function Section({
+    title,
+    lang,
+    items,
+}: {
+    title: string;
+    lang?: string;
+    items: string[][];
+}) {
     return (
-        <section className="space-y-4">
-            <h2 className="text-xl font-semibold">{title}</h2>
+        <section lang={lang} className={box}>
+            <h2 className="font-display text-2xl font-bold">{title}</h2>
             {items.map(([heading, text]) => (
-                <div key={heading}>
-                    <h3 className="font-medium">{heading}</h3>
-                    <p className="text-[#706f6c] dark:text-[#A1A09A]">{text}</p>
+                <div key={heading} className="mt-4">
+                    <h3 className="font-bold">{heading}</h3>
+                    <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                        {text}
+                    </p>
                 </div>
             ))}
         </section>
@@ -70,38 +83,47 @@ export default function Privacy({
     shop: Shop;
     version: string;
 }) {
+    const { name } = usePage<{ name: string }>().props;
+    const contact = [shop.address, shop.phone, shop.email].filter(Boolean);
+
     return (
         <>
             <Head title="Privacy notice" />
-            <main className="mx-auto max-w-3xl space-y-10 px-6 py-12 text-[#1b1b18] dark:text-[#EDEDEC]">
-                <header>
-                    <Link
-                        href="/"
-                        className="mb-6 inline-flex min-h-11 items-center gap-2.5"
-                    >
-                        <AppLogoIcon className="size-9 flex-none" />
-                        <span className="font-display text-2xl leading-none font-bold tracking-tight">
-                            {shop.name}
-                        </span>
-                    </Link>
-                    <h1 className="text-3xl font-semibold">
-                        Privacy notice / Notis privasi
-                    </h1>
-                    <p className="mt-2 text-sm text-[#706f6c] dark:text-[#A1A09A]">
-                        {shop.name} · version {version}
-                    </p>
-                </header>
-                <Section title="English" items={en} />
-                <Section title="Bahasa Malaysia" items={ms} />
-                <section>
-                    <h2 className="text-xl font-semibold">
-                        Contact / Hubungi kami
-                    </h2>
-                    <p className="text-[#706f6c] dark:text-[#A1A09A]">
-                        {shop.name}, {shop.address} · {shop.phone} ·{' '}
-                        {shop.email}
-                    </p>
-                </section>
+            <main className="mx-auto max-w-3xl px-5 py-8 text-foreground">
+                <Link
+                    href="/"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
+                >
+                    <AppLogoIcon className="size-8 flex-none" />
+                    <span className="underline">{name}</span>
+                </Link>
+
+                <h1 className="mt-4 font-display text-4xl leading-tight font-bold">
+                    Privacy notice / Notis privasi
+                </h1>
+                <p className="mt-2 text-muted-foreground">
+                    {[shop.name, `version ${version}`]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+
+                <div className="mt-6 space-y-4">
+                    <Section title="English" items={en} />
+                    <Section title="Bahasa Malaysia" lang="ms" items={ms} />
+                    <section className={box}>
+                        <h2 className="font-display text-2xl font-bold">
+                            Contact / Hubungi kami
+                        </h2>
+                        {shop.name && (
+                            <p className="mt-4 font-bold">{shop.name}</p>
+                        )}
+                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                            {contact.length
+                                ? contact.join(' · ')
+                                : 'Address, phone and email are to be confirmed. For an order you already sent, use the message box on the order page.'}
+                        </p>
+                    </section>
+                </div>
             </main>
         </>
     );

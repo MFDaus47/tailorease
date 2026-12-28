@@ -99,6 +99,17 @@ test('writes are rate limited', function (string $name, callable $hit, int $limi
     'payments' => ['payments', fn ($t, $order) => $t->post(route('orders.payments.store', $order), []), 5],
 ]);
 
+test('a busy tailor does not run out of tries on a page they have not used', function () {
+    $tailor = User::factory()->tailor()->create();
+    $customer = User::factory()->create();
+
+    for ($i = 0; $i < 7; $i++) {
+        $this->actingAs($tailor)->post(route('users.verification', $customer));
+    }
+
+    $this->actingAs($tailor)->get(route('profile.export'))->assertOk();
+});
+
 test('registering is limited per address', function () {
     for ($i = 0; $i < 30; $i++) {
         expect($this->post(route('register.store'), [])->getStatusCode())->not->toBe(429);

@@ -194,7 +194,7 @@ export function HeaderActions() {
 
             <DropdownMenu>
                 <DropdownMenuTrigger
-                    aria-label="Account menu"
+                    aria-label={`${getInitials(user?.name)} ${user?.name ?? ''}, account menu`}
                     className="flex min-h-11 items-center gap-2 rounded-full px-1.5 hover:bg-muted sm:pr-2"
                 >
                     <span className="flex size-9 items-center justify-center rounded-full bg-brass text-xs font-bold text-background">

@@ -22,16 +22,22 @@ class AuthMail
     /**
      * By now the account exists, so a failing mail server must not end the sign-up on an error page: a second try would
      * only hear that the address is taken. The queue sends the mail later, and the page says that it takes longer.
+     *
+     * @return bool Whether the mail server took it at once.
      */
-    public static function sendVerification(User $user): void
+    public static function sendVerification(User $user): bool
     {
         try {
             $user->notifyNow(new VerifyEmail);
             session()->forget(self::DELAYED);
+
+            return true;
         } catch (TransportExceptionInterface $e) {
             report($e);
             $user->notify((new VerifyEmailLater($user))->delay(now()->addMinute()));
             session()->put(self::DELAYED, true);
+
+            return false;
         }
     }
 

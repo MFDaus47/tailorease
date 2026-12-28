@@ -1,10 +1,9 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import ShirtModel, {
-    DEFAULT_MODEL_PATH,
-} from '@/components/apparel/ShirtModel';
+import ShirtModel from '@/components/apparel/ShirtModel';
 import { loadGarmentTemplate } from '@/lib/garment-template';
+import { DEFAULT_MODEL_PATH } from '@/lib/print-atlas';
 import { composeSheetPreview } from '@/lib/print-sheet';
 import { canDraw3d } from '@/lib/webgl';
 

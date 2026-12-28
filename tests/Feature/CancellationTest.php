@@ -77,8 +77,20 @@ test('a customer cancelling tells the tailor and a tailor cancelling tells the c
     $second = Order::factory()->forCustomer($customer)->create();
     cancelOrder($tailor, $second, ['reason' => 'Out of fabric']);
     $note = AppNotification::query()->where('user_id', (string) $customer->id)->where('order_id', (string) $second->id)->first();
-    expect($note->body)->toContain('Out of fabric');
+    expect($note->body)->toEndWith('was cancelled by the shop. Out of fabric.');
 });
+
+test('a reason that already ends its sentence is not given a second full stop', function (string $reason, string $shown) {
+    $customer = User::factory()->create();
+    $order = Order::factory()->forCustomer($customer)->create();
+
+    cancelOrder(User::factory()->tailor()->create(), $order, ['reason' => $reason]);
+
+    expect(AppNotification::query()->where('user_id', (string) $customer->id)->sole()->body)->toEndWith($shown);
+})->with([
+    ['We are out of this fabric.', 'by the shop. We are out of this fabric.'],
+    ['Out of fabric', 'by the shop. Out of fabric.'],
+]);
 
 test('a payment still waiting for the tailor is closed when the order is cancelled', function () {
     $customer = User::factory()->create();

@@ -19,6 +19,8 @@ describe('waitingOn', () => {
         expect(waitingOn({ status: 'accepted' }, 'tailor').who).toBe('other');
         expect(waitingOn({ status: 'pending' }, 'tailor').who).toBe('you');
         expect(waitingOn({ status: 'completed' }, 'customer').who).toBe('done');
+        // Not in the green of an order that went well.
+        expect(waitingOn({ status: 'cancelled' }, 'tailor').who).toBe('off');
     });
 
     it('passes the turn to the shop once the customer has sent a payment', () => {

@@ -36,17 +36,15 @@ const STATUS_LABELS: Record<
 > = {
     pending: {
         label: 'Waiting for the tailor',
-        className:
-            'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+        className: 'border-you/40 bg-you-bg text-you',
     },
     verified: {
         label: 'Verified',
-        className:
-            'border-emerald-600/40 bg-emerald-600/15 text-emerald-700 dark:text-emerald-300',
+        className: 'border-done/40 bg-done-bg text-done',
     },
     rejected: {
         label: 'Not accepted',
-        className: 'border-destructive/40 bg-destructive/10 text-destructive',
+        className: 'border-late/40 bg-late-bg text-late',
     },
 };
 

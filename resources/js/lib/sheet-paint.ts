@@ -1,6 +1,6 @@
-import { ATLAS_SIZE, measureSheet } from '@/components/apparel/ShirtModel';
-import type { PixelRect } from '@/components/apparel/ShirtModel';
 import { paintWarpedHalf } from '@/lib/image-warp';
+import { ATLAS_SIZE, measureSheet } from '@/lib/print-atlas';
+import type { PixelRect } from '@/lib/print-atlas';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
 
 type SheetSource = CanvasImageSource & { width: number; height: number };

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import SheetEditor, { GARMENTS } from '@/components/apparel/SheetEditor';
-import { DEFAULT_MODEL_PATH } from '@/components/apparel/ShirtModel';
 import ShirtViewer from '@/components/apparel/ShirtViewer';
+import { DEFAULT_MODEL_PATH } from '@/lib/print-atlas';
 import {
     loadPrintLabImage,
     savePrintLabDraft,

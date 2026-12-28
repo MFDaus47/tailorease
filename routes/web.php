@@ -79,7 +79,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('tailor')->group(function () {
         Route::inertia('print-lab', 'PrintLab')->name('print-lab');
-        Route::get('orders/{order}/print.ai', [FileController::class, 'ai'])->middleware('throttle:20,1')->name('orders.ai');
+        Route::get('orders/{order}/print.ai', [FileController::class, 'ai'])->middleware('throttle:20,1,print-file')->name('orders.ai');
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
         Route::post('incoming/{order}/accept', [TailorOrderController::class, 'accept'])->name('incoming.accept');
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');
@@ -88,7 +88,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('amendments/{amendment}/approve', [OrderAmendmentController::class, 'approve'])->middleware('throttle:30,1,amendments')->name('amendments.approve');
         Route::post('amendments/{amendment}/reject', [OrderAmendmentController::class, 'reject'])->middleware('throttle:30,1,amendments')->name('amendments.reject');
-        Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1')->name('orders.refund-paid');
+        Route::post('orders/{order}/refund-paid', OrderRefundController::class)->middleware('throttle:30,1,refund')->name('orders.refund-paid');
         Route::post('orders/{order}/payments/record', [PaymentController::class, 'record'])->name('payments.record');
         Route::post('orders/{order}/payments/qr', [PaymentController::class, 'qr'])->middleware('throttle:20,1,qr')->name('payments.qr');
         Route::post('orders/{order}/payments/qr/check', [PaymentController::class, 'qrCheck'])->middleware('throttle:60,1,qr-check')->name('payments.qr-check');
@@ -112,7 +112,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('calendar', [CalendarController::class, 'index'])->name('calendar');
         Route::get('reports', [ReportController::class, 'index'])->name('reports');
         Route::get('users', [UserManagementController::class, 'index'])->name('users.index');
-        Route::middleware('throttle:30,1')->group(function () {
+        // The third part keeps each limit's own count: without it they all add up under the one person.
+        Route::middleware('throttle:30,1,users')->group(function () {
             Route::post('users/{user}/role', [UserManagementController::class, 'role'])->name('users.role');
             Route::post('users/{user}/disable', [UserManagementController::class, 'disable'])->name('users.disable');
             Route::post('users/{user}/enable', [UserManagementController::class, 'enable'])->name('users.enable');
