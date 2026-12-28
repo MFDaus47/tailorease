@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Support\Amendments;
+use App\Support\ChipPayments;
 use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderStatus;
@@ -62,6 +63,11 @@ class OrderCancellationController extends Controller
         // A payment still waiting for the tailor will never be needed.
         foreach (Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::PENDING)->get() as $payment) {
             $payment->update(['status' => Payment::REJECTED, 'note' => 'Order cancelled']);
+
+            // The checkout page, or the QR at the counter, may still be open on somebody's phone.
+            if ($payment->method === 'chip' && filled($payment->chip_purchase_id)) {
+                ChipPayments::cancel($payment);
+            }
         }
 
         $this->notify($order, $role, $data['reason'], $refund, $paid - $refund);

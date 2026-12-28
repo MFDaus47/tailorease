@@ -44,6 +44,8 @@ export default function PaymentQrDialog({
                 `${base}/check`,
                 {},
                 {
+                    // In the background, so a check never cuts off a tap on Cancel.
+                    async: true,
                     preserveScroll: true,
                     preserveState: true,
                     showProgress: false,

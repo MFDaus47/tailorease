@@ -30,6 +30,8 @@ type Props = {
     overdue: Row[];
     dueSoon: Row[];
     owed: Row[];
+    changes: Row[];
+    parcels: Row[];
     refunds: (Row & { refundDue: number })[];
     stats: { statusCounts: Record<string, number> };
 };
@@ -232,6 +234,8 @@ export default function TailorDashboard({
     overdue,
     dueSoon,
     owed,
+    changes,
+    parcels,
     refunds,
     stats,
 }: Props) {
@@ -265,6 +269,8 @@ export default function TailorDashboard({
         !overdue.length &&
         !dueSoon.length &&
         !owed.length &&
+        !changes.length &&
+        !parcels.length &&
         !refunds.length;
 
     return (
@@ -289,6 +295,16 @@ export default function TailorDashboard({
                                 order={order}
                                 onReject={setRejectTarget}
                             />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {changes.length > 0 && (
+                <Section title="Change requests" count={changes.length}>
+                    <ul className="space-y-2">
+                        {changes.map((order) => (
+                            <Ticket key={order.id} order={order} />
                         ))}
                     </ul>
                 </Section>
@@ -326,6 +342,16 @@ export default function TailorDashboard({
                 <Section title="Due this week" count={dueSoon.length}>
                     <ul className="space-y-2">
                         {dueSoon.map((order) => (
+                            <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {parcels.length > 0 && (
+                <Section title="Parcels to send" count={parcels.length}>
+                    <ul className="space-y-2">
+                        {parcels.map((order) => (
                             <Ticket key={order.id} order={order} />
                         ))}
                     </ul>

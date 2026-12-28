@@ -71,6 +71,43 @@ describe('waitingOn', () => {
             waitingOn({ ...delivery, status: 'ready', owed: 0 }, 'tailor').who,
         ).toBe('you');
     });
+
+    it('waits for the parcel, not the shop, once it has been sent', () => {
+        const sent = {
+            status: 'ready',
+            fulfilment: 'delivery',
+            dispatchedAt: '28 Dec 2026',
+        };
+
+        expect(waitingOn({ ...sent, owed: 0 }, 'tailor').who).toBe('other');
+        expect(waitingOn({ ...sent, owed: 0 }, 'customer').text).toBe(
+            'On its way to you',
+        );
+        expect(waitingOn({ ...sent, owed: 175 }, 'customer').who).toBe('you');
+    });
+
+    it('puts an open change request before the status', () => {
+        const order = { status: 'in_production', owed: 175 };
+
+        expect(
+            waitingOn({ ...order, changeRequest: 'pending' }, 'tailor').text,
+        ).toBe('Answer the change request');
+        expect(
+            waitingOn({ ...order, changeRequest: 'pending' }, 'customer').who,
+        ).toBe('other');
+        expect(
+            waitingOn(
+                { ...order, changeRequest: 'awaiting_customer' },
+                'customer',
+            ).who,
+        ).toBe('you');
+        expect(
+            waitingOn(
+                { ...order, changeRequest: 'awaiting_customer' },
+                'tailor',
+            ).who,
+        ).toBe('other');
+    });
 });
 
 describe('dueInfo', () => {

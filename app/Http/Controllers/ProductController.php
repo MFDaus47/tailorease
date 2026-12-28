@@ -35,6 +35,7 @@ class ProductController extends Controller
         ]);
     }
 
+    /** One cut's public page: what it is, what it costs per piece and the sizes. Archived or unavailable cuts are a 404. */
     public function show(Product $product): Response
     {
         abort_unless($product->available && ! $product->isArchived(), 404);

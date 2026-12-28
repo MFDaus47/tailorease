@@ -4,6 +4,7 @@ use App\Models\Design;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\StoredFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -87,14 +88,14 @@ test('the order pages hand out file routes, never disk paths', function () {
     $base = '/orders/'.$order->id.'/files/';
 
     $this->actingAs($customer)->get(route('order-tracking', $order))->assertInertia(fn ($page) => $page
-        ->where('order.designPreview', $base.'preview')
+        ->where('order.designPreview', StoredFile::versioned($base.'preview', $order->design_file_path))
         ->where('order.designPrint', $base.'print')
         ->where('order.designLayout', $base.'print')
         ->where('order.designPanels.0.path', $base.'panel.front')
         ->where('order.designFront', null));
 
     $this->actingAs($tailor)->get(route('all-orders'))->assertInertia(fn ($page) => $page
-        ->where('orders.0.designPreview', $base.'preview'));
+        ->where('orders.0.designPreview', StoredFile::versioned($base.'preview', $order->design_file_path)));
 
     $this->actingAs($customer)->get(route('orders.edit', $order))->assertInertia(fn ($page) => $page
         ->where('orderToEdit.design_file_path', $base.'preview')

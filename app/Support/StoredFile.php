@@ -48,8 +48,15 @@ class StoredFile
     {
         $url = self::url($path, '/designs/'.$designId.'/files/'.$key);
 
-        // A saved design keeps its URL when it is edited, and the browser keeps a picture for five minutes.
-        // Every save stores a new file name, so the name decides whether the browser asks again.
+        return self::versioned($url, $path);
+    }
+
+    /**
+     * A file that is replaced keeps its URL, and the browser keeps a picture for five minutes. Every save
+     * stores a new file name, so the name decides whether the browser asks again.
+     */
+    public static function versioned(?string $url, mixed $path): ?string
+    {
         if ($url !== null && is_string($path) && ! self::isLegacy($path)) {
             $url .= '?v='.substr(md5($path), 0, 10);
         }

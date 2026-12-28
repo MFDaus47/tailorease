@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\OrderUpdate;
 use App\Support\Amendments;
 use App\Support\Documents;
+use App\Support\OrderFormatter;
 use Illuminate\Support\Facades\Notification;
 
 beforeEach(function () {
@@ -306,4 +307,34 @@ test('the order page offers the form only to the customer who can use it', funct
         ->assertInertia(fn ($page) => $page->where('amendable', null)->where('order.changeRequest', 'pending')->where('amendments.0.after.total', 600));
     $this->actingAs($this->tailor)->get(route('kanban'))
         ->assertInertia(fn ($page) => $page->where('counts.changes', 1)->where('orders.0.changeRequest', 'pending'));
+});
+
+test('the tailor\'s day lists requests waiting for the shop, not those waiting for the customer', function () {
+    $order = amendableOrder();
+    $amendment = askFor($order, ['M' => 12]);
+    $changes = fn () => $this->actingAs($this->tailor)->get(route('tailor.dashboard'));
+
+    $changes()->assertInertia(fn ($page) => $page->has('changes', 1)->where('changes.0.id', (string) $order->id));
+
+    answer($amendment, 'approve', ['due_date' => now()->addDays(40)->toDateString()]);
+
+    $changes()->assertInertia(fn ($page) => $page->has('changes', 0));
+});
+
+test('"Download my data" includes the customer\'s change requests', function () {
+    $amendment = askFor(amendableOrder(), ['M' => 12]);
+    $data = json_decode($this->actingAs($this->customer)->get(route('profile.export'))->streamedContent(), true);
+
+    expect($data['change_requests'])->toHaveCount(1)
+        ->and($data['change_requests'][0]['reason'])->toBe($amendment->reason);
+});
+
+test('an edited order gives its picture a new address', function () {
+    $order = amendableOrder('accepted', ['has_design' => true, 'design_file_path' => 'designs/one.png']);
+    $address = fn () => OrderFormatter::forCustomer($order->fresh())['designPreview'];
+    $first = $address();
+
+    $order->update(['design_file_path' => 'designs/two.png']);
+
+    expect($address())->not->toBe($first)->toStartWith('/orders/'.$order->id.'/files/preview?v=');
 });

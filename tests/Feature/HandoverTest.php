@@ -3,6 +3,7 @@
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
+use App\Support\OrderFormatter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -162,4 +163,39 @@ test('cancelling the QR frees the order for another way to pay', function () {
 
     $this->actingAs($this->tailor)->post(route('payments.record', $order), ['kind' => 'balance']);
     expect(Payment::query()->where('order_id', (string) $order->id)->where('status', Payment::VERIFIED)->count())->toBe(1);
+});
+
+test('a replaced parcel photo gets a new address, so nobody sees the old one from their browser cache', function () {
+    $order = readyOrder('delivery', paid: true);
+    $send = fn () => $this->actingAs($this->tailor)->post(route('orders.dispatch', $order), ['tracking_number' => 'ABC123456', 'photos' => [parcelPhoto()]]);
+    $address = fn () => OrderFormatter::forCustomer($order->fresh())['dispatchPhotos'][0];
+
+    $send();
+    $first = $address();
+    $send();
+
+    expect($address())->not->toBe($first);
+    $this->actingAs($order->customer)->get($address())->assertOk();
+});
+
+test('cancelling an order also closes its unpaid online payment at CHIP', function () {
+    config(['payment.chip.brand_id' => 'brand', 'payment.chip.secret_key' => 'key', 'payment.chip.base_url' => 'https://chip.test/api/v1/']);
+    $order = readyOrder();
+    Http::fake(fn () => Http::response(['id' => 'purchase-1', 'checkout_url' => 'https://chip.test/p/purchase-1', 'status' => 'created']));
+
+    $this->actingAs($this->tailor)->post(route('payments.qr', $order));
+    $this->actingAs($this->tailor)->post(route('orders.cancel', $order), ['reason' => 'Out of cloth']);
+
+    expect($order->fresh()->status)->toBe('cancelled');
+    Http::assertSent(fn ($request) => str_ends_with($request->url(), 'purchases/purchase-1/cancel/'));
+});
+
+test('the tailor\'s day lists paid parcels that still have to be sent, and nothing else', function () {
+    readyOrder('delivery');
+    $paid = readyOrder('delivery', paid: true);
+    readyOrder('delivery', paid: true)->update(['dispatched_at' => now(), 'tracking_number' => 'ABC123456']);
+    readyOrder('pickup', paid: true);
+
+    $this->actingAs($this->tailor)->get(route('tailor.dashboard'))
+        ->assertInertia(fn ($page) => $page->has('parcels', 1)->where('parcels.0.id', (string) $paid->id));
 });

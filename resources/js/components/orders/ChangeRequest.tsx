@@ -477,7 +477,8 @@ function ChangeForm({
                 reason: reason.trim(),
             },
             {
-                preserveScroll: true,
+                // A sent request shows at the top of the page, so go there and let it be seen.
+                preserveScroll: 'errors',
                 onSuccess: onDone,
                 onError: (errors) => setError(Object.values(errors)[0] ?? null),
                 onFinish: () => setBusy(false),

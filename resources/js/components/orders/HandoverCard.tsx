@@ -122,8 +122,7 @@ function Parcel({
                         <li key={src}>
                             <a href={src} target="_blank" rel="noreferrer">
                                 <img
-                                    // The number changes when the photos are replaced.
-                                    src={`${src}?v=${trackingNumber}`}
+                                    src={src}
                                     alt={`Proof of sending ${index + 1}`}
                                     loading="lazy"
                                     className="size-24 rounded-md border border-border object-cover"

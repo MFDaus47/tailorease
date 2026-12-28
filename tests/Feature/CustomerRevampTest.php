@@ -4,6 +4,7 @@ use App\Models\Design;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\StoredFile;
 
 test('the home page lists the products on sale and nothing that is off sale', function () {
     $onSale = Product::factory()->create(['name' => 'Home Polo', 'model_path' => '/models/polo.glb']);
@@ -57,14 +58,14 @@ test('each order on the customer pages carries its design picture', function () 
     $row = fn ($orders, Order $order) => collect($orders)->firstWhere('id', (string) $order->id);
 
     $this->actingAs($customer)->get(route('dashboard'))->assertInertia(fn ($page) => $page
-        ->where('orders', fn ($orders) => $row($orders, $withDesign)['designPreview'] === '/orders/'.$withDesign->id.'/files/preview'
+        ->where('orders', fn ($orders) => $row($orders, $withDesign)['designPreview'] === StoredFile::versioned('/orders/'.$withDesign->id.'/files/preview', $withDesign->design_file_path)
             && $row($orders, $withDesign)['designSheet'] === true
             && $row($orders, $withDesign)['designColor'] === '#c0392b'
             && $row($orders, $plain)['designPreview'] === null
             && $row($orders, $plain)['designSheet'] === false));
 
     $this->actingAs($customer)->get(route('my-orders'))->assertInertia(fn ($page) => $page
-        ->where('orders', fn ($orders) => $row($orders, $withDesign)['designPreview'] === '/orders/'.$withDesign->id.'/files/preview'
+        ->where('orders', fn ($orders) => $row($orders, $withDesign)['designPreview'] === StoredFile::versioned('/orders/'.$withDesign->id.'/files/preview', $withDesign->design_file_path)
             && $row($orders, $withDesign)['designSheet'] === true
             && $row($orders, $withDesign)['designColor'] === '#c0392b'));
 });
