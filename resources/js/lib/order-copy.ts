@@ -1,20 +1,18 @@
 import { formatRM } from './money';
 import { orderTitle } from './order-label';
 import { payNow } from './order-status';
+import type { Standing } from './order-status';
 
 /** What the copy needs to know about an order. */
-export type CopyOrder = {
+export type CopyOrder = Standing & {
     id: string;
     name?: string | null;
     product: string;
     productId?: string | null;
-    status: string;
+    rejectionReason?: string | null;
     deposit: number;
     paid: number;
     owed: number;
-    fulfilment?: string;
-    dispatchedAt?: string | null;
-    changeRequest?: 'pending' | 'awaiting_customer' | null;
 };
 
 export type Copy = {
@@ -28,6 +26,18 @@ export function orderCopy(order: CopyOrder): Copy {
     const title = orderTitle(order);
     const open = { label: 'Open order', href: `/order-tracking/${order.id}` };
     const pay = payNow(order);
+    const checking = order.paymentPending === 'shop';
+    const delivery = order.fulfilment === 'delivery';
+    const payAction = (kind: string) =>
+        pay > 0
+            ? {
+                  label:
+                      order.paymentPending === 'online'
+                          ? `Finish paying ${formatRM(pay)}`
+                          : `Pay ${formatRM(pay)} ${kind}`,
+                  href: `/orders/${order.id}/checkout`,
+              }
+            : open;
 
     // Nothing moves until the customer answers, so that comes before the status.
     if (order.changeRequest === 'awaiting_customer') {
@@ -48,14 +58,10 @@ export function orderCopy(order: CopyOrder): Copy {
         case 'accepted':
             return {
                 headline: `${title} is accepted.`,
-                say: 'Pay the deposit and the shop starts cutting.',
-                action:
-                    pay > 0
-                        ? {
-                              label: `Pay ${formatRM(pay)} deposit`,
-                              href: `/orders/${order.id}/checkout`,
-                          }
-                        : open,
+                say: checking
+                    ? 'The shop is checking your deposit, then it starts cutting.'
+                    : 'Pay the deposit and the shop starts cutting.',
+                action: payAction('deposit'),
             };
         case 'deposit_paid':
             return {
@@ -81,21 +87,23 @@ export function orderCopy(order: CopyOrder): Copy {
                     ? `${title} is on its way.`
                     : `${title} is ready.`,
                 say: order.dispatchedAt
-                    ? 'The shop has sent it. Confirm here when it arrives.'
-                    : order.fulfilment === 'delivery'
-                      ? 'Pay the balance and the shop delivers it.'
-                      : 'Pay the balance and collect it from the shop.',
-                action:
-                    pay > 0
-                        ? {
-                              label: `Pay ${formatRM(pay)} balance`,
-                              href: `/orders/${order.id}/checkout`,
-                          }
-                        : open,
+                    ? checking
+                        ? 'The shop has sent it and is checking your payment.'
+                        : order.owed > 0
+                          ? 'The shop has sent it. Pay the balance, then confirm here when it arrives.'
+                          : 'The shop has sent it. Confirm here when it arrives.'
+                    : checking
+                      ? `The shop is checking your payment, then ${delivery ? 'it delivers your order' : 'you can collect it'}.`
+                      : order.owed > 0
+                        ? `Pay the balance and ${delivery ? 'the shop delivers it' : 'collect it from the shop'}.`
+                        : `It is paid in full. ${delivery ? 'The shop delivers it next' : 'Collect it from the shop'}.`,
+                action: payAction('balance'),
             };
         case 'completed':
             return {
-                headline: `You collected ${title}.`,
+                headline: delivery
+                    ? `${title} was delivered.`
+                    : `You collected ${title}.`,
                 say: 'Need more? Order it again, or make something new.',
                 action: order.productId
                     ? {
@@ -107,7 +115,9 @@ export function orderCopy(order: CopyOrder): Copy {
         case 'rejected':
             return {
                 headline: `The shop could not take ${title}.`,
-                say: 'See why, change the order and send it again.',
+                say: order.rejectionReason
+                    ? `The shop says: ${order.rejectionReason.replace(/[.\s]+$/, '')}. Change the order and send it again.`
+                    : 'Change the order and send it again.',
                 action: {
                     label: 'Edit and send again',
                     href: `/orders/${order.id}/edit`,

@@ -177,8 +177,9 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'category' => ['required', 'string', 'max:100'],
-            'base_price' => ['required', 'numeric', 'min:0'],
-            'deposit_rate' => ['required', 'numeric', 'min:0', 'max:1'],
+            // A free cut or a 0% deposit would leave an accepted order with nothing to pay, so it could never start.
+            'base_price' => ['required', 'numeric', 'min:0.01'],
+            'deposit_rate' => ['required', 'numeric', 'between:0.01,1'],
             'available' => ['required', 'boolean'],
             'rating' => ['nullable', 'numeric', 'min:0', 'max:5'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', 'max:4096'],
@@ -191,6 +192,16 @@ class ProductController extends Controller
             'colours' => ['nullable', 'string', 'max:200'],
             'lead_time' => ['nullable', 'string', 'max:120'],
             'minimum_order' => ['nullable', 'string', 'max:120'],
+        ], [
+            'base_price.min' => 'Enter a price above RM 0.00.',
+            'deposit_rate.between' => 'The deposit rate must be between 1% and 100%.',
+            'sizes.*.code.required' => 'Give every size a short code, such as M or 3XL.',
+            'sizes.*.code.regex' => 'A size code is up to 6 letters and numbers, such as M or 3XL.',
+            'sizes.*.code.distinct' => 'Each size can be listed only once.',
+            'sizes.*.surcharge.*' => 'A surcharge must be between RM 0 and RM 500.',
+            'sizes.*.chest.max' => 'A fit note can be up to 80 characters.',
+            'image.max' => 'The picture must be 4 MB or smaller.',
+            'image.*' => 'The picture must be a JPG, PNG or WebP file.',
         ]);
 
         // The picture is an upload, never a typed address. A new one replaces and removes the old.

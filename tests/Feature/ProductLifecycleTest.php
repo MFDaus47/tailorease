@@ -2,6 +2,7 @@
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Sticker;
 use App\Models\User;
 use App\Support\OrderPricing;
 use Illuminate\Http\UploadedFile;
@@ -11,11 +12,11 @@ use Illuminate\Validation\ValidationException;
 
 function productForm(array $over = []): array
 {
-    return [
+    return $over + [
         'name' => 'Training Tee', 'category' => 'Shirts', 'base_price' => '30', 'deposit_rate' => '0.5',
         'available' => '1', 'description' => 'Plain tee',
         'sizes' => [['code' => 'M', 'surcharge' => '0', 'chest' => '']],
-    ] + $over;
+    ];
 }
 
 beforeEach(function () {
@@ -111,4 +112,35 @@ test('the 3D model must be one of the bundled .glb files', function (string $pat
     ['https://evil.example/m.glb', false],
     ['/models/../.env', false],
     ['/models/x.exe', false],
+]);
+
+test('two stickers can share a name', function () {
+    $sticker = fn (string $name) => ['name' => $name, 'category' => 'Badges', 'svg' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>', 'active' => '1'];
+
+    foreach (['Star', 'Star', 'Star', '★', '★'] as $name) {
+        $this->actingAs($this->tailor)->post(route('stickers.store'), $sticker($name))->assertRedirect(route('manage-catalog'));
+    }
+
+    expect(Sticker::query()->orderBy('_id')->pluck('slug')->all())->toBe(['star', 'star-2', 'star-3', 'sticker', 'sticker-2']);
+});
+
+test('a mistake in the product form is explained in the words of the form', function () {
+    $this->actingAs($this->tailor)->post(route('products.store'), productForm([
+        'deposit_rate' => '1.5',
+        'sizes' => [['code' => 'M', 'surcharge' => '0', 'chest' => ''], ['code' => 'm', 'surcharge' => '900', 'chest' => ''], ['code' => '', 'surcharge' => '0', 'chest' => '']],
+    ]))->assertSessionHasErrors([
+        'deposit_rate' => 'The deposit rate must be between 1% and 100%.',
+        'sizes.1.code' => 'Each size can be listed only once.',
+        'sizes.1.surcharge' => 'A surcharge must be between RM 0 and RM 500.',
+        'sizes.2.code' => 'Give every size a short code, such as M or 3XL.',
+    ]);
+});
+
+test('a cut cannot be free or ask for no deposit, because its orders could never start', function (array $over, string $field) {
+    $this->actingAs($this->tailor)->post(route('products.store'), productForm($over))->assertSessionHasErrors($field);
+
+    expect(Product::query()->count())->toBe(0);
+})->with([
+    'no price' => [['base_price' => '0'], 'base_price'],
+    'no deposit' => [['deposit_rate' => '0'], 'deposit_rate'],
 ]);

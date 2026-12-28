@@ -1,13 +1,20 @@
-import {
-    AlertTriangle,
-    CheckCircle2,
-    ClipboardCheck,
-    Info,
-    XCircle,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { recipeFor } from '../../lib/backgrounds/recipe';
+import { blend, fadeAt } from '../../lib/backgrounds/render';
+import { contrast } from '../../lib/contrast';
 import { loadImage } from '../../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../../lib/designer-fonts';
+import { coversPanel } from '../../lib/designer-upload';
 import { layoutText } from '../../lib/element-render';
 import type { GarmentTemplate, Panel } from '../../lib/garment-template';
 import { legacyToMm, panelFor } from '../../lib/panel-space';
@@ -15,6 +22,7 @@ import { panelColor } from '../../lib/part-colors';
 import type { PartColors } from '../../lib/part-colors';
 import { elementOnPanel } from '../../lib/production-doc';
 import type {
+    BackgroundElement,
     DesignElement,
     ImageElement,
     ShapeElement,
@@ -40,35 +48,6 @@ type Finding = {
 
 const MIN_TEXT_MM = 4;
 const MIN_LINE_MM = 0.3;
-
-function luminance(hex: string): number | null {
-    const clean = hex.replace('#', '');
-
-    if (!/^[0-9a-f]{6}$/i.test(clean)) {
-        return null;
-    }
-
-    const channel = (offset: number) => {
-        const value = parseInt(clean.substring(offset, offset + 2), 16) / 255;
-
-        return value <= 0.03928
-            ? value / 12.92
-            : ((value + 0.055) / 1.055) ** 2.4;
-    };
-
-    return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-}
-
-function contrast(a: string, b: string): number | null {
-    const la = luminance(a);
-    const lb = luminance(b);
-
-    if (la === null || lb === null) {
-        return null;
-    }
-
-    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
 
 /** Share of sample points across the element that sit outside the cut outline. */
 function outsideShare(element: DesignElement, panel: Panel): number {
@@ -147,8 +126,14 @@ export async function inspect(
         }
     }
 
+    const background = elements.find(
+        (element): element is BackgroundElement =>
+            element.type === 'background' && element.visible,
+    );
+
     for (const source of elements) {
-        if (!source.visible) {
+        // A background covers whole pieces on purpose, so none of these checks are about it.
+        if (!source.visible || source.type === 'background') {
             continue;
         }
 
@@ -158,7 +143,9 @@ export async function inspect(
         const name = source.name || source.type;
         const measured =
             element.type === 'text' ? inkBox(element as TextElement) : element;
-        const share = outsideShare(measured, panel);
+        const share = coversPanel(element, panel)
+            ? 0
+            : outsideShare(measured, panel);
 
         if (share >= 0.999) {
             findings.push({
@@ -176,7 +163,8 @@ export async function inspect(
             });
         }
 
-        if (element.type === 'image') {
+        // The shop prints imported art from the customer's own file, so its light picture says nothing about it.
+        if (element.type === 'image' && !(element as ImageElement).origin) {
             const image = await loadImage((element as ImageElement).src);
 
             if (image) {
@@ -225,6 +213,29 @@ export async function inspect(
                     title: `${name} is hard to read`,
                     detail: 'Its colour is almost the same as the shirt colour.',
                 });
+            } else if (
+                background &&
+                elementOnPanel(background, panel.id) &&
+                !(text.stroke && (text.strokeWidth ?? 0) > 0)
+            ) {
+                const height =
+                    (measured.y + measured.height / 2) / panel.heightMm;
+                const worn = recipeFor(background, panel.id);
+                const behind = blend(
+                    panelColor(panel.id, shirtColor, partColors),
+                    worn.colors[0],
+                    worn.strength * fadeAt(worn, height),
+                );
+                const over = contrast(text.fill, behind);
+
+                if (over !== null && over < 1.6) {
+                    findings.push({
+                        ...base,
+                        level: 'warn',
+                        title: `${name} gets lost in the background`,
+                        detail: 'Its colour is almost the same as the pattern behind it. Change one of them, or give the text an outline.',
+                    });
+                }
             }
 
             if (
@@ -307,18 +318,6 @@ export default function PreflightInspectorModal({
         };
     }, [elements, template, shirtColor, partColors]);
 
-    useEffect(() => {
-        const close = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') {
-                onClose();
-            }
-        };
-
-        window.addEventListener('keydown', close);
-
-        return () => window.removeEventListener('keydown', close);
-    }, [onClose]);
-
     const counts = {
         fail:
             findings?.filter((finding) => finding.level === 'fail').length ?? 0,
@@ -335,123 +334,109 @@ export default function PreflightInspectorModal({
                 : 'No issues found';
 
     return (
-        <div
-            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-            role="dialog"
-            aria-label="Print check"
-        >
-            <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card text-foreground shadow-2xl">
-                <div className="flex items-center justify-between border-b border-border px-6 py-4">
-                    <div className="flex items-center gap-3">
-                        <ClipboardCheck
-                            size={20}
-                            className="text-brass"
-                            aria-hidden="true"
-                        />
-                        <div>
-                            <h2 className="text-lg text-foreground">
-                                Print check
-                            </h2>
-                            <p className="text-xs text-muted-foreground">
-                                Every piece is checked against its cut line.
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        aria-label="Close"
-                        className="flex h-8 w-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground transition-colors hover:text-foreground"
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Print check</DialogTitle>
+                    <DialogDescription>
+                        Every piece is checked against its cut line.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                    <Figure
+                        label="Result"
+                        tone={
+                            counts.fail > 0
+                                ? 'text-late'
+                                : counts.warn > 0
+                                  ? 'text-you'
+                                  : 'text-done'
+                        }
                     >
-                        ✕
-                    </button>
+                        {verdict}
+                    </Figure>
+                    <Figure label="To fix">{counts.fail}</Figure>
+                    <Figure label="To review">{counts.warn}</Figure>
                 </div>
 
-                <div className="space-y-5 overflow-y-auto p-6">
-                    <div className="grid grid-cols-3 gap-3">
-                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
-                            <span className="text-xs font-semibold text-muted-foreground">
-                                Result
-                            </span>
-                            <span
-                                className={`text-sm font-bold ${counts.fail > 0 ? 'text-late' : counts.warn > 0 ? 'text-you' : 'text-done'}`}
-                            >
-                                {verdict}
-                            </span>
-                        </div>
-                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
-                            <span className="text-xs font-semibold text-muted-foreground">
-                                To fix
-                            </span>
-                            <span className="text-sm font-bold text-foreground">
-                                {counts.fail}
-                            </span>
-                        </div>
-                        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3.5">
-                            <span className="text-xs font-semibold text-muted-foreground">
-                                To review
-                            </span>
-                            <span className="text-sm font-bold text-foreground">
-                                {counts.warn}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="space-y-2">
-                        {findings === null && (
-                            <p className="text-sm text-muted-foreground">
-                                Checking the artwork…
-                            </p>
-                        )}
-                        {findings?.length === 0 && (
-                            <div className="flex items-center gap-2 rounded-xl border border-done/40 bg-done-bg p-3 text-sm text-done">
-                                <CheckCircle2 size={16} /> Everything sits
-                                inside its cut line, and nothing looks too
-                                small, too soft, or too faint.
-                            </div>
-                        )}
-                        {findings?.map((finding, index) => (
-                            <button
-                                key={`${finding.elementId ?? 'piece'}-${index}`}
-                                type="button"
-                                disabled={!finding.elementId || !onFocusElement}
-                                onClick={() => {
-                                    if (finding.elementId) {
-                                        onFocusElement?.(finding.elementId);
-                                        onClose();
-                                    }
-                                }}
-                                className="flex w-full items-start gap-3 rounded-xl border border-border bg-secondary p-3 text-left transition-colors enabled:hover:border-primary/60"
-                            >
-                                <span className="mt-0.5 shrink-0">
-                                    {ICONS[finding.level]}
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <span className="block text-sm font-semibold text-foreground">
-                                        {finding.title}
-                                        {finding.piece && (
-                                            <span className="ml-2 text-xs font-medium text-muted-foreground">
-                                                {finding.piece}
-                                            </span>
-                                        )}
-                                    </span>
-                                    <span className="block text-xs text-muted-foreground">
-                                        {finding.detail}
-                                    </span>
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-
-                    <div className="flex justify-end">
+                <div className="space-y-2">
+                    {findings === null && (
+                        <p className="text-sm text-muted-foreground">
+                            Checking the artwork…
+                        </p>
+                    )}
+                    {findings?.length === 0 && (
+                        <p className="flex items-start gap-2 rounded-xl border border-done/40 bg-done-bg p-3 text-sm text-done">
+                            <CheckCircle2
+                                size={16}
+                                aria-hidden="true"
+                                className="mt-0.5 shrink-0"
+                            />
+                            Everything sits inside its cut line, and nothing
+                            looks too small, too soft, or too faint.
+                        </p>
+                    )}
+                    {findings?.map((finding, index) => (
                         <button
-                            onClick={onClose}
-                            className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition-all hover:brightness-110"
+                            key={`${finding.elementId ?? 'piece'}-${index}`}
+                            type="button"
+                            disabled={!finding.elementId || !onFocusElement}
+                            onClick={() => {
+                                if (finding.elementId) {
+                                    onFocusElement?.(finding.elementId);
+                                    onClose();
+                                }
+                            }}
+                            className="flex w-full items-start gap-3 rounded-xl border border-border bg-secondary p-3 text-left transition-colors enabled:hover:border-primary/60"
                         >
-                            Back to the design
+                            <span className="mt-0.5 shrink-0">
+                                {ICONS[finding.level]}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-foreground">
+                                    {finding.title}
+                                    {finding.piece && (
+                                        <span className="ml-2 text-xs font-medium text-muted-foreground">
+                                            {finding.piece}
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="block text-xs text-muted-foreground">
+                                    {finding.detail}
+                                </span>
+                            </span>
                         </button>
-                    </div>
+                    ))}
                 </div>
-            </div>
+
+                <Button
+                    type="button"
+                    onClick={onClose}
+                    className="h-11 justify-self-end font-semibold"
+                >
+                    Back to the design
+                </Button>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Figure({
+    label,
+    tone = 'text-foreground',
+    children,
+}: {
+    label: string;
+    tone?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div className="flex flex-col gap-1 rounded-xl border border-border bg-secondary p-3">
+            <span className="text-xs font-semibold text-muted-foreground">
+                {label}
+            </span>
+            <span className={`text-sm font-bold ${tone}`}>{children}</span>
         </div>
     );
 }

@@ -83,7 +83,8 @@
     border-bottom: 1px solid var(--ds-border);
     flex-shrink: 0;
     gap: 8px;
-    z-index: 10;
+    /* Above everything on the stage, because the More menu hangs down over it. */
+    z-index: 40;
 }
 
 .topbar-group {
@@ -1016,14 +1017,15 @@
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     color: var(--ds-text-primary);
+    width: max-content;
+    max-width: min(28rem, calc(100vw - 24px));
     padding: 10px 20px;
-    border-radius: 99px;
-    font-size: 12px;
+    border-radius: 20px;
+    font-size: 13px;
     font-weight: 500;
     pointer-events: none;
     z-index: 1000;
     animation: toastIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    white-space: nowrap;
     border: 1px solid var(--ds-glass-border);
     box-shadow: var(--ds-shadow-lg);
     display: flex;
@@ -1051,120 +1053,6 @@
         opacity: 1;
         transform: translateX(-50%) translateY(0) scale(1);
     }
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   KEYBOARD SHORTCUTS PANEL
-   ═══════════════════════════════════════════════════════════════════════════ */
-.shortcuts-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(var(--shade), 0.55);
-    backdrop-filter: blur(4px);
-    z-index: 100;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    animation: fadeIn 0.2s ease;
-}
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
-    to {
-        opacity: 1;
-    }
-}
-
-.shortcuts-panel {
-    background: var(--ds-bg-secondary);
-    border: 1px solid var(--ds-border-strong);
-    border-radius: var(--ds-radius-xl);
-    padding: 24px 28px;
-    max-width: 520px;
-    width: 90%;
-    box-shadow: var(--ds-shadow-lg);
-    animation: panelIn 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-@keyframes panelIn {
-    from {
-        opacity: 0;
-        transform: scale(0.96) translateY(8px);
-    }
-    to {
-        opacity: 1;
-        transform: scale(1) translateY(0);
-    }
-}
-
-.shortcuts-title {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 20px;
-}
-.shortcuts-title h3 {
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--ds-text-primary);
-    margin: 0;
-}
-.shortcuts-close-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--ds-border-strong);
-    border-radius: var(--ds-radius-sm);
-    background: transparent;
-    cursor: pointer;
-    color: var(--ds-text-muted);
-    transition: all var(--ds-transition-fast);
-}
-.shortcuts-close-btn:hover {
-    background: var(--ds-bg-hover);
-    color: var(--ds-text-primary);
-}
-
-.shortcuts-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-}
-.shortcuts-section h4 {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--ds-text-accent);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    margin: 0 0 10px;
-}
-.shortcut-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 0;
-}
-.shortcut-label {
-    font-size: 12px;
-    color: var(--ds-text-secondary);
-}
-.shortcut-keys {
-    display: flex;
-    gap: 3px;
-}
-.shortcut-key {
-    font-size: 10px;
-    font-weight: 600;
-    color: var(--ds-text-primary);
-    background: var(--ds-bg-elevated);
-    border: 1px solid var(--ds-border-strong);
-    border-radius: 4px;
-    padding: 2px 6px;
-    font-family: inherit;
-    min-width: 20px;
-    text-align: center;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

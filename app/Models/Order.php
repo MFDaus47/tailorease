@@ -249,6 +249,35 @@ class Order extends Model
     }
 
     /**
+     * Saves the customer's changes, but only while the order is still in the status the caller saw. Preparing an
+     * edit takes a moment, because its files are stored first, and the tailor may accept the order meanwhile.
+     *
+     * @param  array<string, mixed>  $changes
+     *
+     * @throws StaleOrderTransition when its status changed since it was loaded
+     */
+    public function revise(array $changes): static
+    {
+        $from = (string) $this->status;
+        $this->fill($changes);
+
+        $written = static::query()
+            ->where('_id', $this->getKey())
+            ->where('status', $from)
+            ->toBase()
+            ->update(['$set' => [
+                ...OrderNumbers::order(array_intersect_key($this->getAttributes(), $changes)),
+                'updated_at' => new UTCDateTime(now()),
+            ]]);
+
+        if ($written !== 1) {
+            throw new StaleOrderTransition($from, $from);
+        }
+
+        return $this->refresh();
+    }
+
+    /**
      * @return array{from: ?string, to: string, at: UTCDateTime, by_user_id: ?string, by_role: string, note: ?string}
      */
     public static function historyEntry(?string $from, string $to, ?string $userId, string $role, ?string $note = null): array

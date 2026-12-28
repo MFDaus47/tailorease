@@ -12,6 +12,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -25,6 +26,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->validateCsrfTokens(except: ['chip/callback', 'whatsapp/webhook']);
+
+        // A web server in front (Caddy on the same machine, seen through Docker) ends the HTTPS connection and passes on
+        // who is asking. Only private addresses are believed, so a visitor cannot make up their own.
+        $middleware->trustProxies(
+            at: ['127.0.0.0/8', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '::1', 'fc00::/7'],
+            headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PROTO,
+        );
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
@@ -42,5 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             fn (Request $request) => $request->is('api/*') || $request->expectsJson() || str_contains((string) $request->header('Accept'), 'ndjson'),
         );
 
+        $exceptions->render(fn (HttpException $e, Request $request) => ErrorPage::oldVerificationLink($e, $request));
+        $exceptions->render(fn (HttpException $e, Request $request) => ErrorPage::refusal($e, $request));
         $exceptions->respond(fn (SymfonyResponse $response, Throwable $e, Request $request) => ErrorPage::for($response, $request) ?? $response);
     })->create();

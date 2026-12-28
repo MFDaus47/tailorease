@@ -80,8 +80,10 @@ export default function PaymentsCard({
         );
     };
 
-    const cancelReject = () => {
-        setRejecting(null);
+    // A reason belongs to one payment, so it never carries over to the next.
+    const startReject = (id: string | null) => {
+        setRejecting(id);
+        setReason('');
         setError('');
     };
 
@@ -98,31 +100,29 @@ export default function PaymentsCard({
             { reason },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    setRejecting(null);
-                    setReason('');
-                    setError('');
-                },
+                onSuccess: () => startReject(null),
                 onFinish: () => setBusy(null),
             },
         );
     };
 
     return (
-        <Card className="p-5">
+        <Card className="gap-0 p-5">
             <h3 className="mb-3 text-sm font-semibold text-foreground">
                 {title}
             </h3>
             <ul className="space-y-3">
                 {payments.map((payment) => {
-                    const status =
-                        payment.method === 'chip' &&
-                        payment.status === 'pending'
-                            ? {
-                                  ...STATUS_LABELS.pending,
-                                  label: 'Waiting for online payment',
-                              }
-                            : STATUS_LABELS[payment.status];
+                    const status = STATUS_LABELS[payment.status];
+                    // Nobody at the shop judges an online payment: it went through or it did not.
+                    const label =
+                        payment.method !== 'chip'
+                            ? status.label
+                            : payment.status === 'pending'
+                              ? 'Waiting for online payment'
+                              : payment.status === 'rejected'
+                                ? 'Not completed'
+                                : 'Paid';
 
                     return (
                         <li
@@ -148,7 +148,7 @@ export default function PaymentsCard({
                                 <span
                                     className={`rounded-full border px-2 py-0.5 text-xs font-medium ${status.className}`}
                                 >
-                                    {status.label}
+                                    {label}
                                 </span>
                             </div>
                             <p className="mt-1 text-xs text-muted-foreground">
@@ -166,24 +166,30 @@ export default function PaymentsCard({
                                     Reason: {payment.note}
                                 </p>
                             )}
-                            {payment.hasReceipt && (
-                                <a
-                                    href={`/payments/${payment.id}/receipt`}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-primary"
-                                >
-                                    <FileText size={13} /> View proof of payment
-                                </a>
-                            )}
-                            {payment.status === 'verified' && (
-                                <a
-                                    href={`/payments/${payment.id}/receipt.pdf`}
-                                    className="mt-2 ml-4 inline-flex items-center gap-1.5 text-xs font-medium text-primary"
-                                >
-                                    <FileText size={13} /> Download receipt
-                                    (PDF)
-                                </a>
+                            {(payment.hasReceipt ||
+                                payment.status === 'verified') && (
+                                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs font-medium text-primary">
+                                    {payment.hasReceipt && (
+                                        <a
+                                            href={`/payments/${payment.id}/receipt`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1.5"
+                                        >
+                                            <FileText size={13} /> View proof of
+                                            payment
+                                        </a>
+                                    )}
+                                    {payment.status === 'verified' && (
+                                        <a
+                                            href={`/payments/${payment.id}/receipt.pdf`}
+                                            className="inline-flex items-center gap-1.5"
+                                        >
+                                            <FileText size={13} /> Download
+                                            receipt (PDF)
+                                        </a>
+                                    )}
+                                </p>
                             )}
 
                             {canVerify &&
@@ -196,6 +202,7 @@ export default function PaymentsCard({
                                             onChange={(event) =>
                                                 setReason(event.target.value)
                                             }
+                                            aria-label="Why the payment is not accepted"
                                             placeholder="Why is it not accepted?"
                                             maxLength={255}
                                             className="w-full rounded-lg border border-input bg-[var(--field)] px-3 py-2 text-sm focus:outline-none"
@@ -214,7 +221,9 @@ export default function PaymentsCard({
                                                 Reject payment
                                             </button>
                                             <button
-                                                onClick={cancelReject}
+                                                onClick={() =>
+                                                    startReject(null)
+                                                }
                                                 className="btn-secondary"
                                             >
                                                 Cancel
@@ -233,7 +242,7 @@ export default function PaymentsCard({
                                         </button>
                                         <button
                                             onClick={() =>
-                                                setRejecting(payment.id)
+                                                startReject(payment.id)
                                             }
                                             className="flex min-h-11 items-center gap-1.5 rounded-lg border border-destructive/40 px-3 text-xs font-semibold text-destructive"
                                         >

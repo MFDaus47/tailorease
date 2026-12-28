@@ -86,7 +86,7 @@ class FileController extends Controller
         }
 
         try {
-            $bytes = $ai->build((string) StoredFile::disk()->get($path), $info);
+            $bytes = $ai->build((string) StoredFile::disk()->get($path), $info, $this->originalOf($order));
         } catch (\RuntimeException $e) {
             Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
 
@@ -99,6 +99,16 @@ class FileController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /** The full path of the customer's own file, when the order has one that can be read here. */
+    private function originalOf(Order $order): ?string
+    {
+        $path = $order->design_vector_path;
+
+        return is_string($path) && $path !== '' && ! StoredFile::isLegacy($path) && StoredFile::disk()->exists($path)
+            ? StoredFile::disk()->path($path)
+            : null;
     }
 
     public function design(Request $request, Design $design, string $key): StreamedResponse

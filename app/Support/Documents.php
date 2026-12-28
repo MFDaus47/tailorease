@@ -36,10 +36,10 @@ class Documents
             ...self::common($order),
             'title' => $invoice ? 'Invoice' : 'Quotation',
             'number' => $invoice ? self::invoiceNumber($order) : 'QT-'.substr((string) $order->number, 3),
-            'date' => Shop::today()->format('d M Y'),
-            'due_date' => $order->due_date?->format('d M Y'),
+            'date' => Shop::today()->format('j M Y'),
+            'due_date' => $order->due_date?->format('j M Y'),
             // Says the paper replaces an earlier one with different quantities.
-            'amended' => $order->amended_at ? Shop::format($order->amended_at, 'd M Y') : null,
+            'amended' => $order->amended_at ? Shop::format($order->amended_at, 'j M Y') : null,
             'lines' => self::lines($order),
             'delivery_fee_sen' => (int) $order->delivery_fee_sen,
             'total_sen' => $total,
@@ -50,7 +50,7 @@ class Documents
                 ->map(fn (Payment $payment) => [
                     'kind' => ucfirst((string) $payment->kind),
                     'method' => self::METHODS[$payment->method] ?? (string) $payment->method,
-                    'date' => Shop::format($payment->verified_at, 'd M Y'),
+                    'date' => Shop::format($payment->verified_at, 'j M Y'),
                     'amount_sen' => (int) $payment->amount_sen,
                 ])->all(),
         ];
@@ -67,7 +67,7 @@ class Documents
             ...self::common($order),
             'title' => 'Receipt',
             'number' => self::receiptNumber($payment),
-            'date' => Shop::format($payment->verified_at, 'd M Y'),
+            'date' => Shop::format($payment->verified_at, 'j M Y'),
             'kind' => ucfirst((string) $payment->kind),
             'method' => self::METHODS[$payment->method] ?? (string) $payment->method,
             'reference' => $payment->reference,

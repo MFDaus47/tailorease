@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\StaleOrderTransition;
 use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
@@ -73,7 +74,7 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $this->withDesign($this->withModels($orders)),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders)),
             // For the garment each order is drawn with, and the "make another" shelf.
             'products' => ProductController::shelf(),
         ]);
@@ -96,27 +97,6 @@ class OrderController extends Controller
                 ->all();
 
         return array_map(fn (array $order) => [...$order, 'modelPath' => $models[$order['productId'] ?? ''] ?? null], $orders);
-    }
-
-    /**
-     * The shirt colour and picture kind of each studio design, so a page can put the artwork
-     * on the 3D shirt.
-     *
-     * @param  array<int, array<string, mixed>>  $orders
-     * @return array<int, array<string, mixed>>
-     */
-    private function withDesign(array $orders): array
-    {
-        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
-        $designs = $ids === []
-            ? []
-            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout'])->keyBy(fn (Design $design) => (string) $design->id)->all();
-
-        return array_map(fn (array $order) => [
-            ...$order,
-            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
-            'designSheet' => $design?->preview_layout === 'sheet',
-        ], $orders);
     }
 
     public function create(Request $request): Response
@@ -144,12 +124,12 @@ class OrderController extends Controller
                 'sender' => (string) $message->sender_role,
                 'text' => (string) $message->body,
                 'via' => (string) ($message->channel ?? 'web'),
-                'time' => Shop::format($message->created_at, 'M d, g:i A'),
+                'time' => Shop::format($message->created_at, 'j M, g:i a'),
             ])
             ->all();
 
         return Inertia::render('OrderTracking', [
-            'order' => $this->withDesign($this->withModels([OrderFormatter::forCustomer($order)]))[0],
+            'order' => OrderFormatter::withDesigns($this->withModels([OrderFormatter::forCustomer($order)]))[0],
             'messages' => $messages,
             'payments' => Payment::query()
                 ->where('order_id', (string) $order->id)
@@ -230,7 +210,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $this->withDesign($this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all())),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all())),
             'pagination' => OrderFilters::pageInfo($orders),
             'filters' => $filters->toArray(),
         ]);
@@ -295,12 +275,14 @@ class OrderController extends Controller
                         ])."\n";
                         flush();
                     }, $directory);
+                    $original = $this->keepOriginal($file);
 
                     echo json_encode([
                         'event' => 'done',
                         'raster' => $this->previewUrl($raster['path']),
                         'pages' => $raster['pages'],
                         'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
+                        'original' => $original,
                     ])."\n";
                     flush();
                 } catch (\RuntimeException $exception) {
@@ -324,6 +306,7 @@ class OrderController extends Controller
                 'raster' => $this->previewUrl($raster['path']),
                 'pages' => $raster['pages'],
                 'rasters' => array_map($this->previewUrl(...), $raster['rasters']),
+                'original' => $this->keepOriginal($file),
             ]);
         } catch (RasterizerBusy $exception) {
             // Plain JSON on purpose: abort() adds the exception, file and trace when debug is on.
@@ -333,19 +316,22 @@ class OrderController extends Controller
         }
     }
 
-    public function edit(Request $request, Order $order): Response
+    public function edit(Request $request, Order $order): Response|RedirectResponse
     {
         Gate::authorize('update', $order);
         $order = Order::findOrFail((string) $order->id);
-        $design = $order->design_id
-            ? $this->designFor($request, (string) $order->design_id)
-            : $this->designFor($request, $request->query('design'));
+
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
+        }
 
         return Inertia::render('OrderForm', [
             'products' => $this->products(),
             'orderToEdit' => OrderFormatter::forEdit($order),
-            'design' => $design,
+            // The designer sends the customer back here with the design they just made, which replaces the order's own.
+            'design' => $this->designFor($request, $request->query('design') ?? (string) $order->design_id),
             'productId' => $order->product_id,
+            'needsPhone' => ! filled($request->user()->phone),
         ]);
     }
 
@@ -353,17 +339,21 @@ class OrderController extends Controller
     {
         $order = Order::findOrFail((string) $order->id);
 
-        if (! in_array($order->status, ['pending', 'rejected'], true)) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited.']);
-
-            return back();
+        if (! OrderStatus::canEdit((string) $order->status)) {
+            return $this->tooLateToEdit(back());
         }
 
-        $order->update($this->payload($request, $order));
+        $sentAgain = $order->status === 'rejected';
 
-        // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
-        if ($order->status === 'rejected') {
-            $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+        try {
+            $order->revise($this->payload($request, $order));
+
+            // A rejected order goes back to pending, and that is recorded. Editing a pending one is not a status change.
+            if ($sentAgain) {
+                $order->transitionTo('pending', $request->user(), 'Edited and resubmitted', ['rejection_reason' => null]);
+            }
+        } catch (StaleOrderTransition) {
+            return $this->tooLateToEdit(redirect()->route('order-tracking', $order));
         }
 
         $this->attachDesign($request, $order);
@@ -371,14 +361,21 @@ class OrderController extends Controller
         Notifier::toTailors(
             'order',
             'Order updated',
-            "{$request->user()->name} resubmitted {$order->number}.",
+            $request->user()->name.' '.($sentAgain ? 'changed and sent again' : 'changed')." {$order->number}.",
             (string) $order->id,
             mail: true,
         );
 
         return redirect()
             ->route('my-orders')
-            ->with('success', 'Order resubmitted successfully!');
+            ->with('success', $sentAgain ? 'Your order was sent again.' : 'Your changes are saved.');
+    }
+
+    private function tooLateToEdit(RedirectResponse $response): RedirectResponse
+    {
+        Inertia::flash('toast', ['type' => 'error', 'message' => 'This order can no longer be edited. If something has to change, message the shop on the order page.']);
+
+        return $response;
     }
 
     /**
@@ -560,7 +557,16 @@ class OrderController extends Controller
 
         $design = Design::query()->find((string) $validated['design_id']);
 
-        if (! $design || ! filled($design->print_path)) {
+        if (! $design) {
+            return;
+        }
+
+        // The customer's own file, when the design was started from one. The .ai takes its art from there.
+        $validated['design_vector_path'] = $design->original_path;
+        $validated['design_vector_raster_path'] = null;
+        $validated['design_vector_pages'] = null;
+
+        if (! filled($design->print_path)) {
             return;
         }
 
@@ -574,6 +580,15 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * Keeps an uploaded vector file next to its previews, so a design started from it can print from the file
+     * itself. Returns its name. `files:prune` removes it after a day if no design took it.
+     */
+    private function keepOriginal(UploadedFile $file): string
+    {
+        return basename($this->storePrivate($file, directory: DesignController::originalsOf((string) request()->user()?->id)));
+    }
+
     private function previewUrl(string $path): string
     {
         return '/designs/previews/'.basename($path);
@@ -583,7 +598,7 @@ class OrderController extends Controller
      * Keeps an upload on the private disk under a server-made name, with the extension of
      * what the file really is, and returns its path on that disk.
      */
-    private function storePrivate(UploadedFile $file, bool $compact = false): string
+    private function storePrivate(UploadedFile $file, bool $compact = false, string $directory = 'designs'): string
     {
         $extension = UploadKind::extensionFor($file);
 
@@ -594,10 +609,10 @@ class OrderController extends Controller
                 throw ValidationException::withMessages(['design' => 'An SVG file could not be made safe to keep.']);
             }
 
-            return StoredFile::put('designs', 'svg', $clean);
+            return StoredFile::put($directory, 'svg', $clean);
         }
 
-        return (string) $file->storeAs('designs', Str::uuid().'.'.$extension, 'local');
+        return (string) $file->storeAs($directory, Str::uuid().'.'.$extension, 'local');
     }
 
     private function uploaded(Request $request, string $key): UploadedFile
@@ -900,7 +915,7 @@ class OrderController extends Controller
                 ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit'))
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
-            'canEdit' => $owns && ! $isTailor && in_array($status, ['pending', 'rejected'], true),
+            'canEdit' => $owns && ! $isTailor && OrderStatus::canEdit($status),
             'canShowPaymentQr' => $isTailor && ChipPayments::enabled() && (
                 ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit', exceptChip: true))
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance', exceptChip: true))

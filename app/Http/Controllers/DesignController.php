@@ -9,6 +9,7 @@ use App\Support\StoredFile;
 use App\Support\SvgSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -37,6 +38,10 @@ class DesignController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        if (is_array($request->input('elements'))) {
+            $request->merge(['elements' => self::withoutEmptyText($request->input('elements'))]);
+        }
+
         $data = $request->validate([
             'id' => ['nullable', 'string'],
             'name' => ['required', 'string', 'max:255'],
@@ -50,6 +55,8 @@ class DesignController extends Controller
             'preview' => ['required', 'string', 'max:4400000'],
             'preview_layout' => ['nullable', 'string', 'in:full,sheet'],
             'print_svg' => ['nullable', 'string', 'max:12000000'],
+            // The file the imported artwork came from: one just uploaded, by name, or the one on the order.
+            'original' => ['nullable', 'string', 'regex:/^(order|[0-9a-f-]{36}\.(ai|pdf|eps|svg))$/'],
             'order_id' => ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
                 // A design can only be tagged to an order its owner placed.
                 $order = is_string($value) && $value !== '' ? Order::query()->find($value) : null;
@@ -73,6 +80,8 @@ class DesignController extends Controller
             }
         }
 
+        $original = $this->original($data, $design, $userId);
+
         $payload = [
             'user_id' => $design?->user_id ?: $userId,
             'order_id' => $data['order_id'] ?? $design?->order_id,
@@ -80,12 +89,16 @@ class DesignController extends Controller
             'product_type' => $data['product_type'],
             'shirt_color' => $data['shirt_color'],
             'part_colors' => $data['part_colors'] ?? null,
-            'elements' => $this->moveImagesToFiles($data['elements'], (string) ($design?->user_id ?: $userId)),
+            'elements' => $this->moveImagesToFiles(
+                $original === null ? $this->withoutOrigins($data['elements']) : $data['elements'],
+                (string) ($design?->user_id ?: $userId),
+            ),
             'production' => $data['production'] ?? $design?->production,
             'preview_path' => $previewPath,
             'preview_layout' => ($data['preview_layout'] ?? null) === 'sheet' ? 'sheet' : ($design?->preview_layout ?: 'full'),
             // A layout that was not sent is dropped, never kept: an old one would print an older design.
             'print_path' => $this->storeSvg($data['print_svg'] ?? null),
+            'original_path' => $original,
         ];
 
         if ($design) {
@@ -112,12 +125,29 @@ class DesignController extends Controller
             'productType' => (string) $design->product_type,
             'shirtColor' => (string) $design->shirt_color,
             'partColors' => (object) ($design->part_colors ?? []),
-            'elements' => $design->elements ?? [],
+            'elements' => self::withoutEmptyText($design->elements ?? []),
             'production' => $design->production ?? null,
             'preview' => (string) StoredFile::designUrl((string) $design->id, 'preview', $design->preview_path),
             'previewLayout' => $design->preview_layout === 'sheet' ? 'sheet' : 'full',
             'orderId' => $design->order_id ? (string) $design->order_id : null,
         ];
+    }
+
+    /**
+     * An emptied text box prints nothing, so it is not kept. It arrives with null for its text (Laravel turns
+     * '' into null), and the studio cannot draw a design that holds one. Designs saved with one open again too.
+     *
+     * @param  array<int, mixed>  $elements
+     * @return array<int, mixed>
+     */
+    private static function withoutEmptyText(array $elements): array
+    {
+        return array_values(array_filter(
+            $elements,
+            fn (mixed $element): bool => ! is_array($element)
+                || ($element['type'] ?? null) !== 'text'
+                || trim((string) ($element['text'] ?? '')) !== '',
+        ));
     }
 
     private function findReadable(Request $request, mixed $id): ?Design
@@ -168,6 +198,47 @@ class DesignController extends Controller
         }
 
         return $elements;
+    }
+
+    /** Where a person's uploaded print files are kept until a design uses them, and after that. */
+    public static function originalsOf(string $userId): string
+    {
+        return 'designs/originals/'.$userId;
+    }
+
+    /**
+     * The customer's own file behind the imported artwork, as a path on the private disk. Only a file this
+     * person uploaded, the one on their own order, or the one the design already had. Null when nothing
+     * in the design comes from a file.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function original(array $data, ?Design $design, string $userId): ?string
+    {
+        if (! collect((array) $data['elements'])->contains(fn ($element) => is_array($element) && isset($element['origin']))) {
+            return null;
+        }
+
+        $name = $data['original'] ?? null;
+        $path = match (true) {
+            // validate() has already checked that the order is theirs.
+            $name === 'order' => empty($data['order_id']) ? null : Order::query()->find((string) $data['order_id'])?->design_vector_path,
+            is_string($name) => self::originalsOf($userId).'/'.$name,
+            default => $design?->original_path,
+        };
+
+        return is_string($path) && $path !== '' && ! StoredFile::isLegacy($path) && StoredFile::disk()->exists($path) ? $path : null;
+    }
+
+    /**
+     * Without the file, "this came from page 1" would promise a sharp print that cannot be made.
+     *
+     * @param  array<int, mixed>  $elements
+     * @return array<int, mixed>
+     */
+    private function withoutOrigins(array $elements): array
+    {
+        return array_map(fn ($element) => is_array($element) ? Arr::except($element, ['origin']) : $element, $elements);
     }
 
     private function storePreview(string $dataUrl): string

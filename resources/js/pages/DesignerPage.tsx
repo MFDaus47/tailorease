@@ -22,10 +22,19 @@ import Studio3DLiveView from '../components/designer/Studio3DLiveView';
 import StudioShowcaseModal from '../components/designer/StudioShowcaseModal';
 import Topbar from '../components/designer/Topbar';
 import type { PrintCheck } from '../components/designer/Topbar';
+import { useDesignDraft } from '../hooks/use-design-draft';
 import { useDesigner } from '../hooks/use-designer';
 import type { StickerRecord } from '../hooks/use-designer';
+import { useLeaveWarning } from '../hooks/use-leave-warning';
+import { designDraftKey } from '../lib/design-draft';
 import { composeDesignerPreview } from '../lib/designer-atlas';
 import { ensureFonts, textFamilies } from '../lib/designer-fonts';
+import {
+    coversPanel,
+    panelArtElements,
+    uploadedPages,
+    wholePage,
+} from '../lib/designer-upload';
 import {
     loadGarmentTemplate,
     modelForProduct,
@@ -36,6 +45,7 @@ import { pieceIdOf } from '../lib/panel-space';
 import { panelColor } from '../lib/part-colors';
 import type { PartColors } from '../lib/part-colors';
 import { zonesFor } from '../lib/placement-zones';
+import { splitSheet } from '../lib/print-sheet';
 import {
     designFromElements,
     elementOnPanel,
@@ -45,7 +55,13 @@ import { buildElementLayoutSvg, embedImages } from '../lib/production-export';
 import { partsFor } from '../lib/studio-parts';
 import type { StudioPart } from '../lib/studio-parts';
 import type { Look } from '../lib/studio-templates';
-import type { DesignElement, ProductType } from '../types/designer';
+import { teamKitOf } from '../lib/team-kit';
+import type { TeamKit } from '../lib/team-kit';
+import type {
+    BackgroundElement,
+    DesignElement,
+    ProductType,
+} from '../types/designer';
 import '../../css/designer.css';
 
 interface DesignerPageProps {
@@ -67,11 +83,17 @@ type SavedDesign = {
     orderId: string | null;
 };
 
+/** The server takes a print layout of 12 MB. This leaves room for the rest of the form. */
+const MAX_LAYOUT = 11_000_000;
+
+const LEAVE = 'This design isn\u2019t saved yet. Leave anyway?';
+
 export default function DesignerPage({ onSave }: DesignerPageProps) {
     const { url, props } = usePage<{
         stickers?: LibrarySticker[];
         design?: SavedDesign | null;
         returnTo?: string;
+        auth: { user: { id: string } };
     }>();
     const stickers = props.stickers ?? [];
     const savedDesign = props.design ?? null;
@@ -92,17 +114,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         requestedModel && /^\/models\/[\w-]+\.glb$/.test(requestedModel)
             ? requestedModel
             : null;
-    const raster = searchParams.get('raster');
-    const rasterPlaced = useRef(false);
+    const uploadPlaced = useRef(false);
+    // Cutting an uploaded sheet into pieces takes a few seconds on a phone.
+    const [placing, setPlacing] = useState(
+        () => uploadedPages(searchParams).length > 0,
+    );
 
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState<{
         message: string;
         type: 'success' | 'error' | 'info';
     } | null>(null);
-    const [showShortcutsModal, setShowShortcutsModal] = useState(false);
-    const [showShowcaseModal, setShowShowcaseModal] = useState(false);
-    const [showPreflightModal, setShowPreflightModal] = useState(false);
+    const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const [dialog, setDialog] = useState<
+        'showcase' | 'shortcuts' | 'check' | null
+    >(null);
+    const closeDialog = () => setDialog(null);
 
     // Fine-tune opens the full properties panel beside the stage.
     const [fineTune, setFineTune] = useState(false);
@@ -124,11 +151,13 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         state,
         stageRef,
         selectedElement,
+        setBackground,
         addText,
         addTeamKit,
         addShape,
         addSticker,
         addImage,
+        placeUploadedSheet,
         addLine,
         updateElement,
         updateElementLive,
@@ -137,6 +166,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         renameElement,
         setViewMode,
         setPartColor,
+        recolourText,
         applyLook,
         setActiveView,
         bringForward,
@@ -167,6 +197,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         redo,
         canUndo,
         canRedo,
+        unsaved,
     } = useDesigner(
         stickers as StickerRecord[],
         savedDesign ??
@@ -180,10 +211,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
     // ── Toast helper ─────────────────────────────────────────────────────────
     const showToast = useCallback(
         (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
+            clearTimeout(toastTimer.current);
             setToast({ message: msg, type });
-            setTimeout(() => setToast(null), 3000);
+            toastTimer.current = setTimeout(
+                () => setToast(null),
+                type === 'error' ? 6000 : 3000,
+            );
         },
         [],
+    );
+
+    // ── Work that is not saved yet ───────────────────────────────────────────
+    const allowLeave = useLeaveWarning(unsaved, LEAVE);
+    const draft = useDesignDraft(
+        designDraftKey(String(props.auth.user.id), searchParams),
+        state,
+        unsaved && !isSaving,
     );
 
     const garmentModel = modelForProduct(state.productType, modelPath);
@@ -194,23 +237,60 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         templateRef.current = template;
     }, [activePanel, template]);
 
-    // Artwork sent from the order form is centred on the piece, so it waits until the pattern has loaded.
+    // Artwork sent from the order form. A sheet of garment pieces is split the way the order form splits it,
+    // one picture per piece; anything else is a single picture, centred on the piece in view.
     useEffect(() => {
-        if (!raster || rasterPlaced.current || !activePanel) {
-            return;
-        }
+        const pages = uploadedPages(searchParams);
 
         if (
-            !raster.startsWith('/storage/') &&
-            !raster.startsWith('/designs/previews/') &&
-            !raster.startsWith('/templates/')
+            pages.length === 0 ||
+            uploadPlaced.current ||
+            !template ||
+            !activePanel
         ) {
             return;
         }
 
-        rasterPlaced.current = true;
-        addImage(raster, 'Uploaded artwork');
-    }, [addImage, raster, activePanel]);
+        uploadPlaced.current = true;
+        const trim =
+            searchParams.get('trim') === '#000000' ? '#000000' : '#ffffff';
+
+        void splitSheet(pages, template)
+            .catch(() => null)
+            .then((art) => {
+                // Without the file itself, the pictures are all there is, and the print check has to say so.
+                const kept = searchParams.has('original');
+
+                if (art && art.length > 0) {
+                    const pieces = kept
+                        ? art
+                        : art.map(({ panel, src }) => ({ panel, src }));
+                    placeUploadedSheet(
+                        panelArtElements(pieces, template),
+                        trim,
+                    );
+                } else {
+                    addImage(pages[0], 'Uploaded artwork', {
+                        origin: kept ? wholePage(0) : undefined,
+                        opened: true,
+                        onError: () =>
+                            showToast(
+                                'Your file could not be opened here. Go back and upload it again.',
+                                'error',
+                            ),
+                    });
+                }
+
+                setPlacing(false);
+            });
+    }, [
+        searchParams,
+        template,
+        activePanel,
+        addImage,
+        placeUploadedSheet,
+        showToast,
+    ]);
     const patternViews = template
         ? template.panels.map((item) => ({ id: item.id, label: item.label }))
         : PANEL_VIEWS;
@@ -353,6 +433,11 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
 
     // ── Keyboard shortcuts ───────────────────────────────────────────────────
     useEffect(() => {
+        // An open window has the keyboard: Delete there must not remove a layer behind it.
+        if (dialog) {
+            return;
+        }
+
         const handler = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement;
             const isInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(
@@ -484,6 +569,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         nudgeElement,
         selectElement,
         state.selectedId,
+        dialog,
     ]);
 
     // ── Export design ────────────────────────────────────────────────────────
@@ -538,20 +624,41 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         ],
     );
 
-    const handleBack = useCallback(() => {
-        window.history.back();
-    }, []);
+    const handleBack = () => {
+        if (unsaved && !window.confirm(LEAVE)) {
+            return;
+        }
+
+        allowLeave();
+
+        // A designer opened in its own tab has no page to go back to.
+        if (window.history.length > 1) {
+            window.history.back();
+        } else {
+            router.visit(props.returnTo ?? '/order-form');
+        }
+    };
 
     // ── Save design ──────────────────────────────────────────────────────────
     const savingRef = useRef(false);
+    const forgetDraft = draft.forget;
     const handleSave = useCallback(async () => {
         // Ctrl+S, a double click, or a slow atlas must not post the design twice.
         if (savingRef.current) {
             return;
         }
 
-        if (!state.elements.some((element) => element.visible)) {
-            showToast('Add some artwork before saving.', 'info');
+        if (
+            !state.elements.some(
+                (element) =>
+                    element.visible &&
+                    !(element.type === 'text' && element.text.trim() === ''),
+            )
+        ) {
+            showToast(
+                'Add a pattern, some text or a picture before saving.',
+                'info',
+            );
 
             return;
         }
@@ -577,16 +684,21 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             // If the shop layout cannot be built, the design still saves with its atlas, and the person is told.
             try {
                 await ensureFonts(textFamilies(state.elements));
-                const svg = buildElementLayoutSvg(
-                    template,
-                    await embedImages(state.elements),
-                    state.shirtColor,
-                    state.partColors,
-                );
 
-                // The server accepts 12 MB; stay under it with room for the form.
-                if (svg.length < 11000000) {
-                    printSvg = svg;
+                // Pictures go in as they were uploaded. Only when they do not all fit are they made smaller, and
+                // then no smaller than cloth can show.
+                for (const dpi of [Infinity, 300, 200, 150]) {
+                    const svg = buildElementLayoutSvg(
+                        template,
+                        await embedImages(state.elements, dpi),
+                        state.shirtColor,
+                        state.partColors,
+                    );
+
+                    if (svg.length < MAX_LAYOUT) {
+                        printSvg = svg;
+                        break;
+                    }
                 }
             } catch {
                 printSvg = undefined;
@@ -612,11 +724,13 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                 preview: previewUrl,
                 preview_layout: 'sheet',
                 print_svg: printSvg,
+                original: searchParams.get('original'),
                 order_id: searchParams.get('order'),
                 return: props.returnTo ?? '/order-form',
             },
             {
                 onSuccess: () => {
+                    forgetDraft();
                     onSave?.(previewUrl);
                     showToast(
                         printSvg
@@ -625,8 +739,16 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                         printSvg ? 'success' : 'error',
                     );
                 },
-                onError: () =>
-                    showToast('The design could not be saved.', 'error'),
+                onError: (errors) => {
+                    // A refused request already says why in the app's own toast.
+                    if (!errors.refused) {
+                        showToast(
+                            Object.values(errors)[0] ??
+                                'The design could not be saved. Try again.',
+                            'error',
+                        );
+                    }
+                },
                 onFinish: () => {
                     savingRef.current = false;
                     setIsSaving(false);
@@ -646,10 +768,15 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         showToast,
         searchParams,
         setIsSaving,
+        forgetDraft,
     ]);
 
     // ── More shortcuts: save, zoom, copy and paste, layer cycling, jump to a piece ─────
     useEffect(() => {
+        if (dialog) {
+            return;
+        }
+
         const handler = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement;
             const isInput =
@@ -701,7 +828,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     setActiveView(view.id);
                 }
             } else if (e.key === '?') {
-                setShowShortcutsModal(true);
+                setDialog('shortcuts');
             }
         };
 
@@ -718,6 +845,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         patternViews,
         setActiveView,
         showToast,
+        dialog,
     ]);
 
     const handleUpdateCommit = useCallback(
@@ -740,6 +868,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         const count = (...ids: PanelId[]) =>
             state.elements.filter(
                 (element) =>
+                    element.type !== 'background' &&
                     element.visible &&
                     ids.some((id) => elementOnPanel(element, id)),
             ).length;
@@ -750,14 +879,35 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             'sleeve-art': count('sleeve_left', 'sleeve_right'),
         };
     }, [state.elements]);
+    // The background has its own part in the list, so it is not offered as a layer to pick up.
+    const artwork = useMemo(
+        () => state.elements.filter((element) => element.type !== 'background'),
+        [state.elements],
+    );
     const layers = useMemo(
         () =>
-            state.elements.filter(
+            artwork.filter(
                 (element) =>
                     element.visible &&
                     elementOnPanel(element, state.activeView),
             ),
-        [state.elements, state.activeView],
+        [artwork, state.activeView],
+    );
+    const background =
+        state.elements.find(
+            (element): element is BackgroundElement =>
+                element.type === 'background',
+        ) ?? null;
+    const frontPanel = template?.panels.find((item) => item.id === 'front');
+    const backgroundHidden = Boolean(
+        frontPanel &&
+        artwork.some(
+            (element) =>
+                element.type === 'image' &&
+                element.visible &&
+                elementOnPanel(element, 'front') &&
+                coversPanel(element, frontPanel),
+        ),
     );
 
     const pickPart = (next: StudioPart) => {
@@ -788,13 +938,22 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
         showToast('Style applied. Change any part you like.', 'success');
     };
 
-    const handleTeamKit = (kit: {
-        name: string;
-        number: string;
-        fontFamily: string;
-    }) => {
-        addTeamKit(kit);
+    const handleTeamKit = (kit: TeamKit) => {
+        if (!addTeamKit(kit) && !teamKitOf(state.elements)) {
+            showToast('Type a name or a number first.', 'info');
+        }
+
         setViewMode('3d');
+    };
+
+    const handleRecolour = () => {
+        const changed = recolourText();
+        showToast(
+            changed === 0
+                ? 'All your text already reads well on this shirt.'
+                : `${changed === 1 ? '1 piece' : `${changed} pieces`} of text changed to stand out on the shirt.`,
+            changed === 0 ? 'info' : 'success',
+        );
     };
 
     const dismissHint = () => {
@@ -807,7 +966,7 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
             <Head title={`${designName} - Design studio`} />
 
             {/* Full Bleed Viewport Container (fixed inset-0 z-50 bg-slate-950) */}
-            <div className="designer-root fixed inset-0 z-50 flex h-screen flex-col overflow-hidden bg-background text-foreground">
+            <div className="designer-root fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden bg-background text-foreground">
                 <h1 className="sr-only">Design studio</h1>
 
                 <Topbar
@@ -818,9 +977,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     onBack={handleBack}
                     onUndo={undo}
                     onRedo={redo}
-                    onOpenShortcuts={() => setShowShortcutsModal(true)}
-                    onOpenShowcase={() => setShowShowcaseModal(true)}
-                    onOpenPreflight={() => setShowPreflightModal(true)}
+                    onOpenShortcuts={() => setDialog('shortcuts')}
+                    onOpenShowcase={() => setDialog('showcase')}
+                    onOpenPreflight={() => setDialog('check')}
                     onExport={handleExport}
                     onSave={handleSave}
                     isSaving={isSaving}
@@ -876,7 +1035,6 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             ) : (
                                 <div className="flex h-full min-h-0 w-full min-w-0 items-center justify-center p-2">
                                     <Studio3DLiveView
-                                        calm
                                         view={
                                             state.activeView === 'back'
                                                 ? 'back'
@@ -884,7 +1042,6 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                         }
                                         color={state.shirtColor}
                                         designUrl={state.live3dDataUrl}
-                                        productType={state.productType}
                                         modelPath={garmentModel}
                                         trimColor={
                                             state.partColors.collar ??
@@ -963,7 +1120,52 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                 </div>
                             )}
 
-                            {!hintSeen && (
+                            {placing && (
+                                <p
+                                    role="status"
+                                    className="absolute top-1/2 left-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-card px-4 py-2 text-sm font-semibold whitespace-nowrap text-foreground shadow-xl"
+                                >
+                                    Placing your file on the shirt…
+                                </p>
+                            )}
+
+                            {draft.left && !placing && (
+                                <section
+                                    aria-labelledby="draft-title"
+                                    className="absolute top-3 right-3 z-20 max-w-64 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
+                                >
+                                    <h2
+                                        id="draft-title"
+                                        className="text-sm font-bold"
+                                    >
+                                        Carry on with your last design?
+                                    </h2>
+                                    <p className="mt-1 text-muted-foreground">
+                                        You left one here without saving it.
+                                    </p>
+                                    <div className="mt-2 flex gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                applyLook(draft.left!);
+                                                draft.dismiss();
+                                            }}
+                                            className="min-h-9 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground"
+                                        >
+                                            Bring it back
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={draft.forget}
+                                            className="min-h-9 rounded-md border border-border px-3 text-xs font-semibold text-foreground hover:bg-foreground/10"
+                                        >
+                                            Start fresh
+                                        </button>
+                                    </div>
+                                </section>
+                            )}
+
+                            {!hintSeen && !draft.left && !placing && (
                                 <div
                                     role="note"
                                     className="pointer-events-auto absolute top-3 right-3 z-20 max-w-60 rounded-xl border border-border bg-card p-3 text-xs text-foreground shadow-xl"
@@ -971,8 +1173,8 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                                     <p className="font-bold">Start here</p>
                                     <p className="mt-1 text-muted-foreground">
                                         Pick a style, then change the colours of
-                                        each part. Open Front art to add text or
-                                        a logo.
+                                        each part. Background adds a pattern;
+                                        Front art adds text or a logo.
                                     </p>
                                     <button
                                         type="button"
@@ -1025,6 +1227,9 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             partColors={state.partColors}
                             onPartColor={setPartColor}
                             onApplyLook={handleApplyLook}
+                            background={background}
+                            backgroundHidden={backgroundHidden}
+                            onBackground={setBackground}
                             layers={layers}
                             selectedId={state.selectedId}
                             activeView={state.activeView}
@@ -1036,25 +1241,42 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                             }}
                             onAddImage={(src, name) => {
                                 setViewMode('2d');
-                                addImage(src, name);
+                                addImage(src, name, {
+                                    onError: () =>
+                                        showToast(
+                                            `${name} could not be opened. Try saving it as a PNG or JPG.`,
+                                            'error',
+                                        ),
+                                });
                             }}
+                            onWrongFile={(message) =>
+                                showToast(message, 'error')
+                            }
                             onAddShape={addShape}
                             onAddLine={addLine}
                             stickers={stickers}
                             onAddSticker={addSticker}
+                            kit={teamKitOf(state.elements)}
                             onAddTeamKit={handleTeamKit}
                         />
                     </main>
 
                     {fineTune && (
                         <RightSidebar
-                            elements={state.elements}
+                            elements={artwork}
                             selectedElement={selectedElement}
                             selectedId={state.selectedId}
-                            shirtColor={state.shirtColor}
                             showLayers
                             onClose={() => setFineTune(false)}
-                            onUpdate={updateElement}
+                            onUpdate={(id, attrs) =>
+                                updateElement(
+                                    id,
+                                    attrs,
+                                    Object.keys(attrs).join(),
+                                )
+                            }
+                            onRecolour={handleRecolour}
+                            onSay={showToast}
                             onDelete={deleteElement}
                             onDuplicate={duplicateElement}
                             onBringForward={bringForward}
@@ -1078,35 +1300,32 @@ export default function DesignerPage({ onSave }: DesignerPageProps) {
                     )}
                 </div>
 
-                {/* Shortcuts modal */}
-                {showShortcutsModal && (
-                    <KeyboardShortcutsPanel
-                        onClose={() => setShowShortcutsModal(false)}
-                    />
+                {dialog === 'shortcuts' && (
+                    <KeyboardShortcutsPanel onClose={closeDialog} />
                 )}
 
-                {/* Studio Showcase Export modal */}
-                {showShowcaseModal && (
+                {dialog === 'showcase' && (
                     <StudioShowcaseModal
                         designName={designName}
+                        elements={state.elements}
+                        template={template}
                         shirtColor={state.shirtColor}
+                        partColors={state.partColors}
                         designUrl={state.live3dDataUrl}
-                        productType={state.productType}
                         modelPath={garmentModel}
                         collarUrl={collarUrl}
-                        onClose={() => setShowShowcaseModal(false)}
-                        onDownload={handleExport}
+                        onClose={closeDialog}
+                        onDownloadSheet={() => handleExport('png')}
                     />
                 )}
 
-                {/* Pre-Flight Quality Inspector modal */}
-                {showPreflightModal && (
+                {dialog === 'check' && (
                     <PreflightInspectorModal
                         elements={state.elements}
                         template={template}
                         shirtColor={state.shirtColor}
                         partColors={state.partColors}
-                        onClose={() => setShowPreflightModal(false)}
+                        onClose={closeDialog}
                         onFocusElement={handleSelectLayer}
                     />
                 )}

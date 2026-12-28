@@ -38,6 +38,14 @@ jobs:
           composer install -q --no-ansi --no-interaction --no-scripts --no-progress --prefer-dist
           npm ci
 
+      # The route helpers in resources/js/{actions,routes,wayfinder} are generated and gitignored. Without
+      # them ESLint cannot resolve those imports and reports a wrong import order, and tsc cannot find them.
+      - name: Generate Route Helpers
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan wayfinder:generate --with-form
+
       # These only check. Nothing is rewritten in CI.
       - name: Run Pint
         run: composer lint:check

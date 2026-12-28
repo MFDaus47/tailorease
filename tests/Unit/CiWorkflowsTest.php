@@ -37,6 +37,21 @@ test('the lint workflow runs every check', function () {
         ->toContain('npm run types:check');
 });
 
+test('the lint workflow generates the route helpers before ESLint and tsc need them', function () {
+    $run = steps(workflow('lint'));
+
+    expect($run)->toContain('wayfinder:generate')
+        ->and(strpos($run, 'wayfinder:generate'))->toBeLessThan(strpos($run, 'npm run lint:check'))
+        ->and(strpos($run, 'wayfinder:generate'))->toBeLessThan(strpos($run, 'npm run types:check'));
+});
+
+test('a security advisory does not stop the tests from running', function () {
+    $jobs = workflow('tests')['jobs'];
+
+    expect(steps(['jobs' => [$jobs['audit']]]))->toContain('composer audit')->toContain('npm audit')
+        ->and(steps(['jobs' => [$jobs['ci']]]))->not->toContain('composer audit')->not->toContain('npm audit');
+});
+
 test('the tests workflow runs against MongoDB on the PHP version Docker uses', function () {
     $workflow = workflow('tests');
     $job = $workflow['jobs']['ci'];

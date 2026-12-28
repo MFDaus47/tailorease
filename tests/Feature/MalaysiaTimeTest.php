@@ -22,7 +22,7 @@ test('a message sent at 00:30 Malaysia time shows 00:30', function () {
     Message::create(['order_id' => (string) $order->id, 'user_id' => (string) $customer->id, 'body' => 'Hi', 'sender_role' => 'customer']);
 
     $this->actingAs($customer)->get(route('order-tracking', $order))
-        ->assertInertia(fn ($page) => $page->where('messages.0.time', 'Jan 01, 12:30 AM'));
+        ->assertInertia(fn ($page) => $page->where('messages.0.time', '1 Jan, 12:30 am'));
 });
 
 test('order dates are in Malaysian time', function () {
@@ -30,7 +30,7 @@ test('order dates are in Malaysian time', function () {
     Order::factory()->forCustomer($customer)->create();
 
     $this->actingAs($customer)->get(route('my-orders'))
-        ->assertInertia(fn ($page) => $page->where('orders.0.createdAt', '2027-01-01')->where('orders.0.date', 'Jan 01, 2027'));
+        ->assertInertia(fn ($page) => $page->where('orders.0.createdAt', '2027-01-01')->where('orders.0.date', '1 Jan 2027'));
 });
 
 test('reports put the order in the Malaysian month', function () {

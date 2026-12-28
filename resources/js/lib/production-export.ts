@@ -1,7 +1,13 @@
 import { ATLAS_SIZE } from '@/components/apparel/ShirtModel';
 import type { PixelRect } from '@/components/apparel/ShirtModel';
+import { backgroundMarkup } from '@/lib/backgrounds/render';
 import { fontStack } from '@/lib/designer-fonts';
-import { layoutText, pivotOf, shapePolygon } from '@/lib/element-render';
+import {
+    layoutText,
+    paintOrder,
+    pivotOf,
+    shapePolygon,
+} from '@/lib/element-render';
 import type { Box } from '@/lib/element-render';
 import { panelById, panelFit } from '@/lib/garment-template';
 import type { GarmentTemplate, Panel, PanelRect } from '@/lib/garment-template';
@@ -10,11 +16,13 @@ import { bleedPath } from '@/lib/outline-geometry';
 import { legacyToMm } from '@/lib/panel-space';
 import { panelColor } from '@/lib/part-colors';
 import type { PartColors } from '@/lib/part-colors';
+import { printPicture } from '@/lib/print-picture';
 import { elementOnPanel, placementOf, toSheetEdit } from '@/lib/production-doc';
 import type { ProductionDesign } from '@/lib/production-doc';
 import type { Placement, SheetEdit } from '@/lib/sheet-edit';
 import { renderSheet } from '@/lib/sheet-paint';
 import type {
+    ArtOrigin,
     DesignElement,
     LineElement,
     ShapeElement,
@@ -364,14 +372,30 @@ function panelMarkup(
     elements: DesignElement[],
     shirtColor: string,
 ): string {
-    const shapes = elements
-        .map((element) => elementMarkup(legacyToMm(element, panel)))
+    const shapes = paintOrder(elements)
+        .map((element) =>
+            element.type === 'background'
+                ? backgroundMarkup(element, panel, shirtColor, panel.id)
+                : elementMarkup(legacyToMm(element, panel)),
+        )
         .join('');
 
     // The cloth colour runs out into the bleed too, so a piece whose edge touches the sheet still has it.
     const bleed = panel.bleedMm;
 
     return `<rect x="${-bleed}" y="${-bleed}" width="${panel.widthMm + bleed * 2}" height="${panel.heightMm + bleed * 2}" fill="${escapeXml(shirtColor)}" />${shapes}`;
+}
+
+/** Tells the server's .ai export which page of the customer's file to print instead of this picture. */
+function originalMarkup(origin?: ArtOrigin): string {
+    if (!origin) {
+        return '';
+    }
+
+    const f = (value: number) => value.toFixed(6);
+    const clip = origin.clip.map(([x, y]) => `${f(x)},${f(y)}`).join(' ');
+
+    return ` data-original="${origin.page} ${origin.place.map(f).join(' ')} ${origin.mirror ? 1 : 0}" data-original-clip="${clip}"`;
 }
 
 let shadowCounter = 0;
@@ -416,7 +440,7 @@ function elementMarkup(source: DesignElement): string {
     }
 
     if (element.type === 'image' && isEmbeddable(element.src)) {
-        return `<image xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${turn}${opacity} />`;
+        return `<image xlink:href="${escapeXml(element.src)}" x="${n(box.x)}" y="${n(box.y)}" width="${n(box.width)}" height="${n(box.height)}" preserveAspectRatio="none"${originalMarkup(element.origin)}${turn}${opacity} />`;
     }
 
     if (element.type === 'shape') {
@@ -638,42 +662,57 @@ function svgBlob(svg: string): Blob {
 
 const embedded = new Map<string, string>();
 
+async function asData(src: string): Promise<string> {
+    if (src.startsWith('data:')) {
+        return src;
+    }
+
+    const known = embedded.get(src);
+
+    if (known) {
+        return known;
+    }
+
+    const response = await fetch(src);
+
+    if (!response.ok) {
+        throw new Error('A picture could not be read.');
+    }
+
+    const blob = await response.blob();
+    const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+    embedded.set(src, data);
+
+    return data;
+}
+
 /**
  * The print layout has to hold its pictures itself, because the .ai and .svg are opened away from the
  * site. A saved design keeps only each picture's address, so read those back in as data.
+ *
+ * With `dpi`, a picture that is finer than that at the size it has on the shirt is made smaller.
  */
-export async function embedImages<T extends { type: string }>(
-    elements: T[],
-): Promise<T[]> {
+export async function embedImages(
+    elements: DesignElement[],
+    dpi = Infinity,
+): Promise<DesignElement[]> {
     return Promise.all(
-        elements.map(async (element) => {
-            const src = (element as { src?: string }).src;
-
-            if (element.type !== 'image' || !src || src.startsWith('data:')) {
-                return element;
-            }
-
-            if (!embedded.has(src)) {
-                const response = await fetch(src);
-
-                if (!response.ok) {
-                    throw new Error('A picture could not be read.');
-                }
-
-                const blob = await response.blob();
-                embedded.set(
-                    src,
-                    await new Promise<string>((resolve, reject) => {
-                        const reader = new FileReader();
-                        reader.onload = () => resolve(String(reader.result));
-                        reader.onerror = () => reject(reader.error);
-                        reader.readAsDataURL(blob);
-                    }),
-                );
-            }
-
-            return { ...element, src: embedded.get(src) };
-        }),
+        elements.map(async (element) =>
+            element.type === 'image' && element.src
+                ? {
+                      ...element,
+                      src: await printPicture(
+                          await asData(element.src),
+                          (element.width / 25.4) * dpi,
+                      ),
+                  }
+                : element,
+        ),
     );
 }
 

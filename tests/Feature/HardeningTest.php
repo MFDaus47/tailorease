@@ -26,7 +26,7 @@ test('the policy allows what the 3D studio needs without allowing eval', functio
     $policy = (string) ($response->headers->get('Content-Security-Policy-Report-Only') ?? $response->headers->get('Content-Security-Policy'));
 
     expect($policy)->toContain("'wasm-unsafe-eval'")->not->toContain("'unsafe-eval'");
-    foreach (['potsdamer_platz_1k', 'studio_small_03_1k', 'venice_sunset_1k', 'kiara_1_dawn_1k'] as $map) {
+    foreach (['city', 'studio', 'sunset', 'dawn'] as $map) {
         expect(public_path("hdri/{$map}.hdr"))->toBeFile();
     }
 });
@@ -100,12 +100,35 @@ test('writes are rate limited', function (string $name, callable $hit, int $limi
 ]);
 
 test('registering is limited per address', function () {
-    for ($i = 0; $i < 5; $i++) {
+    for ($i = 0; $i < 30; $i++) {
         expect($this->post(route('register.store'), [])->getStatusCode())->not->toBe(429);
     }
 
     $this->post(route('register.store'), [])->assertStatus(429);
 });
+
+test('behind the web server\'s proxy each visitor counts as themselves', function () {
+    $from = fn (string $visitor) => $this->withServerVariables(['REMOTE_ADDR' => '172.18.0.1'])
+        ->withHeaders(['X-Forwarded-For' => $visitor, 'X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'shop.test']);
+
+    for ($i = 0; $i < 31; $i++) {
+        $last = $from('203.0.113.7')->post(route('register.store'), []);
+    }
+
+    $last->assertStatus(429);
+    expect($from('203.0.113.8')->post(route('register.store'), [])->getStatusCode())->not->toBe(429);
+});
+
+test('addresses are written as https when the proxy says so, and a stranger cannot say so', function (string $sender, string $address) {
+    $this->withServerVariables(['REMOTE_ADDR' => $sender])
+        ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'shop.test', 'X-Forwarded-For' => '203.0.113.7'])
+        ->get('http://direct.test/dashboard')
+        ->assertRedirect($address.'/login');
+})->with([
+    'the proxy on the same machine' => ['127.0.0.1', 'https://shop.test'],
+    'the proxy as Docker shows it' => ['172.18.0.1', 'https://shop.test'],
+    'someone who skips the proxy' => ['198.51.100.20', 'http://direct.test'],
+]);
 
 test('other pages are not throttled by the register limit', function () {
     for ($i = 0; $i < 8; $i++) {

@@ -2,10 +2,12 @@
 
 namespace App\Support;
 
+use App\Models\Design;
 use App\Models\Order;
 use App\Models\OrderAmendment;
 use App\Models\Payment;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use MongoDB\BSON\UTCDateTime;
 
 class OrderFormatter
@@ -110,7 +112,7 @@ class OrderFormatter
             'organisation' => $customer?->organisation ?: null,
             // Which product's garment the pages draw for this order.
             'productId' => $order->product_id ? (string) $order->product_id : null,
-            'deliveryDate' => $order->due_date?->format('M d, Y'),
+            'deliveryDate' => $order->due_date?->format('j M Y'),
         ];
     }
 
@@ -139,14 +141,49 @@ class OrderFormatter
         ];
     }
 
-    /** Verified payments only; remaining_balance_sen is fixed at pricing time and never drops. */
-    // shortcut: one indexed query per order (max 25 a page), batch it if a list ever goes unpaged and large.
-    private static function verifiedPaidSen(Order $order): int
+    /**
+     * Adds the shirt colour and picture kind of each studio design, so a page can show it on a 3D shirt.
+     * One query for the whole list.
+     *
+     * @param  array<int, array<string, mixed>>  $orders  as `forCustomer` or `forTailor` made them
+     * @return array<int, array<string, mixed>>
+     */
+    public static function withDesigns(array $orders): array
     {
-        return (int) Payment::query()
+        $ids = array_values(array_unique(array_filter(array_column($orders, 'designId'))));
+        $designs = $ids === []
+            ? []
+            : Design::query()->whereIn('_id', $ids)->get(['shirt_color', 'preview_layout', 'elements.type', 'elements.panels'])->keyBy(fn (Design $design) => (string) $design->id)->all();
+
+        return array_map(fn (array $order) => [
+            ...$order,
+            'designColor' => ($design = $designs[$order['designId'] ?? ''] ?? null) ? (string) $design->shirt_color : null,
+            'designSheet' => $design?->preview_layout === 'sheet',
+            'designPatternedSleeves' => collect($design->elements ?? [])->contains(
+                fn ($element) => is_array($element) && ($element['type'] ?? null) === 'background' && in_array('sleeve_left', (array) ($element['panels'] ?? []), true),
+            ),
+        ], $orders);
+    }
+
+    /**
+     * The payments that hold a slot: verified ones count, a pending one is on its way.
+     *
+     * @return Collection<int, Payment>
+     */
+    // shortcut: one indexed query per order (max 25 a page), batch it if a list ever goes unpaged and large.
+    private static function livePayments(Order $order): Collection
+    {
+        return Payment::query()
             ->where('order_id', (string) $order->id)
-            ->where('status', Payment::VERIFIED)
-            ->sum('amount_sen');
+            ->whereIn('status', [Payment::VERIFIED, Payment::PENDING])
+            ->get(['status', 'method', 'amount_sen'])
+            ->toBase();
+    }
+
+    /** `shop` when the tailor has to confirm a payment, `online` when one was started on CHIP and not finished. */
+    private static function pendingWith(?Payment $payment): ?string
+    {
+        return $payment ? ($payment->method === 'chip' ? 'online' : 'shop') : null;
     }
 
     /**
@@ -154,6 +191,10 @@ class OrderFormatter
      */
     private static function shared(Order $order): array
     {
+        $payments = self::livePayments($order);
+        // Verified payments only; remaining_balance_sen is fixed at pricing time and never drops.
+        $paid = (int) $payments->where('status', Payment::VERIFIED)->sum('amount_sen');
+
         return [
             'id' => (string) $order->id,
             'number' => (string) ($order->number ?: ''),
@@ -164,10 +205,11 @@ class OrderFormatter
             'total' => Money::toRm((int) $order->total_sen),
             'deposit' => Money::toRm((int) $order->deposit_sen),
             'remaining' => Money::toRm((int) $order->remaining_balance_sen),
-            'paid' => Money::toRm($paid = self::verifiedPaidSen($order)),
+            'paid' => Money::toRm($paid),
             'owed' => Money::toRm(max(0, (int) $order->total_sen - $paid)),
+            'paymentPending' => self::pendingWith($payments->firstWhere('status', Payment::PENDING)),
             'due_date' => $order->due_date?->format('Y-m-d'),
-            'date' => Shop::format($order->created_at, 'M d, Y'),
+            'date' => Shop::format($order->created_at, 'j M Y'),
             'createdAt' => Shop::format($order->created_at, 'Y-m-d'),
             'status' => (string) $order->status,
             'fulfilment' => $order->fulfilment === 'delivery' ? 'delivery' : 'pickup',
@@ -178,9 +220,9 @@ class OrderFormatter
             'cancelledBy' => $order->cancelled_by ?: null,
             'refundDue' => Money::toRm((int) $order->refund_due_sen),
             'forfeited' => Money::toRm((int) $order->forfeited_sen),
-            'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'd M Y') : null,
+            'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'j M Y') : null,
             'trackingNumber' => $order->tracking_number ?: null,
-            'dispatchedAt' => $order->dispatched_at ? Shop::format($order->dispatched_at, 'd M Y') : null,
+            'dispatchedAt' => $order->dispatched_at ? Shop::format($order->dispatched_at, 'j M Y') : null,
             'dispatchPhotos' => array_map(
                 fn (int $index) => '/orders/'.$order->id.'/files/dispatch.'.$index,
                 array_keys(array_values((array) $order->dispatch_photos)),

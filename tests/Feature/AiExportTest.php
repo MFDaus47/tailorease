@@ -104,6 +104,27 @@ it('keeps the picture at full resolution (rsvg pads it by a few pixels, it never
     expect(tool(['pdfimages', '-list', $file]))->toMatch('/\s40\d\s+30\d\s/');
 });
 
+it('prints a faded background as vector shapes, with no picture and nothing see-through', function () {
+    $background = '<g transform="translate(140 0) scale(-1 1)"><defs><linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="180"><stop offset="0" stop-color="#0b1f4d"/><stop offset="1" stop-color="#ef2b2d"/></linearGradient></defs>'
+        .'<path d="M20 20L120 20 70 160Z" fill="url(#fade)"/><path d="M30 90C50 60 90 120 110 90" fill="none" stroke="url(#fade)" stroke-width="3"/></g>';
+    $svg = str_replace('clip-path="url(#front-edge)">', 'clip-path="url(#front-edge)">'.$background, layoutSvg(withArt: false));
+    $bytes = (new AiExport)->build($svg, []);
+    $images = array_filter(explode("\n", trim(tool(['pdfimages', '-list', aiFile($bytes)]))));
+
+    // Two header lines and no rows: not one picture in the file.
+    expect($images)->toHaveCount(2)
+        ->and($bytes)->not->toContain('/SMask');
+
+    $dir = sys_get_temp_dir().'/aibg-'.uniqid();
+    mkdir($dir);
+    tool(['pdftoppm', '-r', '25.4', '-png', aiFile($bytes), $dir.'/page']);
+    $page = imagecreatefrompng((string) (glob($dir.'/page*.png') ?: [''])[0]);
+    // 1 pixel is 1 mm here. The triangle starts 12 + 20 mm across and 12 + 8 + 20 mm down, and gets redder towards the hem.
+    $red = fn (int $y): int => (imagecolorat($page, 12 + 70, 20 + $y + imagesy($page) - 212) >> 16) & 0xFF;
+
+    expect($red(140))->toBeGreaterThan($red(30) + 80);
+});
+
 it('matches the source drawing', function () {
     $svg = layoutSvg();
     $dir = sys_get_temp_dir().'/aicmp-'.uniqid();

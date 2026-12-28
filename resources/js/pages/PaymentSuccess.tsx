@@ -20,7 +20,7 @@ export default function PaymentSuccess({
         status?: string | null;
     };
 }) {
-    // Only a payment CHIP confirmed is already verified; the others wait for the tailor.
+    // CHIP confirms an online payment at once; the others wait for the tailor.
     const paid = payment?.status === 'verified';
     const kind = payment?.kind === 'balance' ? 'Balance' : 'Deposit';
     const amount = Number(payment?.amount ?? 0);
@@ -32,7 +32,7 @@ export default function PaymentSuccess({
             </h1>
             <p className="text-sm text-muted-foreground">
                 {paid
-                    ? `Your ${kind.toLowerCase()} of ${formatRM(amount)} for ${orderNumber(order)} was paid online. Nothing more to do.`
+                    ? `Your ${kind.toLowerCase()} of ${formatRM(amount)} for ${orderNumber(order)} has arrived. There is nothing more to do right now.`
                     : `Your ${kind.toLowerCase()} of ${formatRM(amount)} for ${orderNumber(order)} is waiting for the tailor. They check the money arrived and confirm it here. You will get a notification.`}
             </p>
             <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-sm">

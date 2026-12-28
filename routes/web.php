@@ -59,7 +59,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('orders/{order}/checkout', [PaymentController::class, 'checkout'])->name('orders.checkout');
     Route::post('orders/{order}/payments', [PaymentController::class, 'store'])->middleware('throttle:payments')->name('orders.payments.store');
     Route::post('orders/{order}/payments/chip', [PaymentController::class, 'chip'])->middleware('throttle:payments')->name('orders.payments.chip');
-    Route::get('orders/{order}/payments/chip-return', [PaymentController::class, 'chipReturn'])->middleware('throttle:payments')->name('orders.payments.chip-return');
+    Route::get('orders/{order}/payments/chip-return', [PaymentController::class, 'chipReturn'])->middleware('throttle:payment-returns')->name('orders.payments.chip-return');
     Route::post('orders/{order}/payments/chip-cancel', [PaymentController::class, 'chipCancel'])->middleware('throttle:payments')->name('orders.payments.chip-cancel');
     Route::get('orders/{order}/payment-success', [PaymentController::class, 'success'])->name('orders.payment-success');
     Route::get('orders/{order}/payment-failed', [PaymentController::class, 'failed'])->name('orders.payment-failed');

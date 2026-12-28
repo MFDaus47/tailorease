@@ -65,6 +65,10 @@ export function elementOnPanel(
     element: DesignElement,
     view: ShirtView,
 ): boolean {
+    if (element.type === 'background') {
+        return element.panels.includes(view);
+    }
+
     const panel = element.panel as string | undefined;
 
     if (!panel) {

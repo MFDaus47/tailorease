@@ -6,12 +6,15 @@ import ShirtModel, {
 } from '@/components/apparel/ShirtModel';
 import { loadGarmentTemplate } from '@/lib/garment-template';
 import { composeSheetPreview } from '@/lib/print-sheet';
+import { canDraw3d } from '@/lib/webgl';
 
 export type GarmentShotRequest = {
     modelPath?: string | null;
     colour: string;
     designUrl?: string | null;
     sheet?: boolean;
+    /** True when a background pattern is printed on the sleeves. */
+    patternedSleeves?: boolean;
 };
 
 const WIDTH = 840;
@@ -31,6 +34,7 @@ function keyOf(request: GarmentShotRequest): string {
         request.colour,
         request.designUrl ?? '',
         request.sheet ? 'sheet' : 'full',
+        request.patternedSleeves ? 'patterned' : '',
     ].join('|');
 }
 
@@ -157,6 +161,7 @@ function drawShot(
                                 modelPath={request.modelPath}
                                 layout={sheet ? 'sheet' : 'full'}
                                 mapSleeves={sheet}
+                                repeatSleeves={request.patternedSleeves}
                             />
                         </group>
                     ))}
@@ -169,6 +174,11 @@ function drawShot(
 
 /** A still of the 3D garment, front and back, with the order's artwork on it when there is any. Cached for the session. */
 export function garmentShot(request: GarmentShotRequest): Promise<string> {
+    // Without this, every card would wait out the drawing timeout, one after another.
+    if (!canDraw3d()) {
+        return Promise.reject(new Error('This device cannot draw in 3D.'));
+    }
+
     const key = keyOf(request);
     const hit = cache.get(key);
 

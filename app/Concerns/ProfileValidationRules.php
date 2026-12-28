@@ -5,6 +5,7 @@ namespace App\Concerns;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 trait ProfileValidationRules
@@ -28,13 +29,18 @@ trait ProfileValidationRules
     }
 
     /**
-     * Spaces and dashes in a phone number are not mistakes. Tidy the input before it is judged.
+     * Spaces and dashes in a phone number are not mistakes. Tidy the input before it is judged. An email address is
+     * kept in small letters, because that is how signing in looks for it.
      *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     protected function tidyProfileInput(array $input): array
     {
+        if (isset($input['email']) && is_string($input['email'])) {
+            $input['email'] = Str::lower($input['email']);
+        }
+
         $input['phone'] = Phone::normalise($input['phone'] ?? null);
         $organisation = isset($input['organisation']) && is_string($input['organisation']) ? trim($input['organisation']) : null;
         $input['organisation'] = $organisation === '' ? null : $organisation;

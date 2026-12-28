@@ -12,6 +12,7 @@ export function GarmentShot({
     colour,
     designUrl,
     sheet = false,
+    patternedSleeves = false,
     label,
     fill = false,
     className,
@@ -21,6 +22,8 @@ export function GarmentShot({
     colour: string;
     designUrl?: string | null;
     sheet?: boolean;
+    /** True when a background pattern is printed on the sleeves. */
+    patternedSleeves?: boolean;
     label: string;
     /** Fill the parent instead of the card well. Used on the dashboard stage. */
     fill?: boolean;
@@ -68,6 +71,7 @@ export function GarmentShot({
                     colour,
                     designUrl,
                     sheet,
+                    patternedSleeves,
                 }),
             )
             .then((url) => {
@@ -84,7 +88,7 @@ export function GarmentShot({
         return () => {
             cancelled = true;
         };
-    }, [visible, garment.model, colour, designUrl, sheet]);
+    }, [visible, garment.model, colour, designUrl, sheet, patternedSleeves]);
 
     const src = shot ?? garment.poster;
     // The poster is a plain shirt, so while the still is being drawn it is greyed out: it must not
@@ -121,8 +125,10 @@ export function GarmentShot({
                     draggable={false}
                     className={cn(
                         'relative h-full w-full object-contain drop-shadow-[0_10px_8px_rgba(0,0,0,0.35)]',
-                        drawing &&
-                            'opacity-40 grayscale motion-safe:animate-pulse',
+                        !shot &&
+                            (drawing || designUrl) &&
+                            'opacity-40 grayscale',
+                        drawing && 'motion-safe:animate-pulse',
                     )}
                 />
             ) : null}

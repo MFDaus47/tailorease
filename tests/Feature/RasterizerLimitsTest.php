@@ -3,19 +3,10 @@
 use App\Models\User;
 use App\Support\VectorRasterizer;
 use Illuminate\Support\Facades\Cache;
-use Symfony\Component\Process\Process;
 
 function rasterizePost($test, User $user, $file, string $accept = 'application/json')
 {
     return $test->actingAs($user)->withHeaders(['Accept' => $accept])->post(route('designs.rasterize'), ['file' => $file]);
-}
-
-function toolExists(string $name): bool
-{
-    $process = new Process(['which', $name]);
-    $process->run();
-
-    return $process->isSuccessful();
 }
 
 /** A PDF with `$pages` blank pages. Tools rebuild the index, so no cross-reference table is written. */

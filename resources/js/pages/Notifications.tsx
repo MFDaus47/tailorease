@@ -20,13 +20,9 @@ export default function Notifications({
     notifications?: Notice[];
     pagination: PageInfo;
 }) {
-    const page = usePage<{
-        notifications?: Notice[];
+    const { unreadNotifications: unread } = usePage<{
         unreadNotifications: number;
-    }>();
-    const items = notifications.length
-        ? notifications
-        : (page.props.notifications ?? []);
+    }>().props;
 
     return (
         <div className="space-y-8">
@@ -36,25 +32,27 @@ export default function Notifications({
                         Notifications
                     </h1>
                     <p className="mt-4 text-lg text-muted-foreground">
-                        {page.props.unreadNotifications === 0
+                        {unread === 0
                             ? 'You are up to date.'
-                            : `${page.props.unreadNotifications} unread`}
+                            : `${unread} unread`}
                     </p>
                 </div>
-                <button
-                    onClick={() => router.post('/notifications/read-all')}
-                    className="btn-secondary"
-                >
-                    Mark all read
-                </button>
+                {unread > 0 && (
+                    <button
+                        onClick={() => router.post('/notifications/read-all')}
+                        className="btn-secondary"
+                    >
+                        Mark all read
+                    </button>
+                )}
             </div>
             <div className="divide-line/40 border-line/40 divide-y divide-dashed overflow-hidden rounded-3xl border bg-card">
-                {items.length === 0 && (
+                {notifications.length === 0 && (
                     <p className="px-5 py-6 text-sm text-muted-foreground">
                         No notifications yet.
                     </p>
                 )}
-                {items.map((item) => (
+                {notifications.map((item) => (
                     <button
                         key={item.id}
                         onClick={() =>

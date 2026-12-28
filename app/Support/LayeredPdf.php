@@ -64,6 +64,55 @@ class LayeredPdf extends Fpdi
         $this->_out('Q');
     }
 
+    /**
+     * Draws an imported page with a matrix instead of a box, so it can be moved, turned, stretched and mirrored.
+     * The matrix takes the page's width and height as 0 to 1 from its top left, and gives points on this page
+     * from its top left.
+     *
+     * @param  array{0: float, 1: float, 2: float, 3: float, 4: float, 5: float}  $matrix
+     */
+    public function placePage(string $template, array $matrix): void
+    {
+        $size = $this->getTemplateSize($template);
+
+        if (! is_array($size)) {
+            return;
+        }
+
+        [$a, $b, $c, $d, $e, $f] = $matrix;
+        [$width, $height] = [(float) $size['width'], (float) $size['height']];
+        // A PDF counts up from the bottom left, so both sides of the matrix are turned over.
+        $this->_out(sprintf(
+            'q %.6F %.6F %.6F %.6F %.4F %.4F cm',
+            $a / $width, -$b / $width, -$c / $height, $d / $height, $c + $e, $this->h - $d - $f,
+        ));
+        $this->useTemplate($template, 0, $this->h - $height, $width, $height);
+        $this->_out('Q');
+    }
+
+    /**
+     * Fills a shape with white, a little inside its edge. Where two shapes share an edge, a screen or a
+     * printer driver smooths each on its own and the lower one shines through as a pale hairline.
+     *
+     * @param  list<array{0: float, 1: float}>  $polygon
+     * @param  float  $inset  How far inside, in the page's units.
+     */
+    public function layPaper(array $polygon, float $inset): void
+    {
+        // What the shape shares with copies of itself moved each way is the shape, made smaller all round.
+        $moves = [[$inset, 0], [-$inset, 0], [0, $inset], [0, -$inset]];
+
+        foreach ($moves as [$x, $y]) {
+            $this->clipTo([array_map(fn (array $point) => [$point[0] + $x, $point[1] + $y], $polygon)]);
+        }
+
+        $this->_out(sprintf('1 g 0 0 %.2F %.2F re f', $this->w, $this->h));
+
+        foreach ($moves as $_) {
+            $this->endClip();
+        }
+    }
+
     protected function _putresources(): void
     {
         foreach ($this->layers as $i => $layer) {

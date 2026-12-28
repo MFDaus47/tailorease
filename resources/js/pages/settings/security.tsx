@@ -7,6 +7,7 @@ import type { Props as ManagePasskeysProps } from '@/components/manage-passkeys'
 import ManagePasskeys from '@/components/manage-passkeys';
 import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import ManageTwoFactor from '@/components/manage-two-factor';
+import NewPasswordInput from '@/components/new-password-input';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -78,17 +79,15 @@ export default function Security(props: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="password">New password</Label>
 
-                                <PasswordInput
+                                <NewPasswordInput
                                     id="password"
                                     ref={passwordInput}
                                     name="password"
                                     className="mt-1 block w-full"
-                                    autoComplete="new-password"
                                     placeholder="New password"
-                                    passwordrules={props.passwordRules}
+                                    rules={props.passwordRules}
+                                    error={errors.password}
                                 />
-
-                                <InputError message={errors.password} />
                             </div>
 
                             <div className="grid gap-2">

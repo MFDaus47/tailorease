@@ -53,7 +53,7 @@ class UserManagementController extends Controller
                 'role' => (string) $user->role,
                 'verified' => $user->email_verified_at !== null,
                 'disabled' => $user->isDisabled(),
-                'joined' => Shop::format($user->created_at, 'Y-m-d'),
+                'joined' => Shop::format($user->created_at, 'j M Y'),
                 'isSelf' => (string) $user->id === (string) $request->user()?->id,
             ])->values()->all(),
             'pagination' => OrderFilters::pageInfo($users),

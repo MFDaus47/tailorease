@@ -1,11 +1,14 @@
-import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Component, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { reportPreviewRenderer } from '@/lib/preview-renderer-report';
+import { canDraw3d } from '@/lib/webgl';
 import CameraController from './CameraController';
+import type { Facing } from './CameraController';
+import FlatShirt from './FlatShirt';
 import ShirtModel from './ShirtModel';
 import type { PrintFit, PrintLayout } from './ShirtModel';
+import StudioLight from './StudioLight';
 
 interface Props {
     color: string;
@@ -17,7 +20,10 @@ interface Props {
     collarUrl?: string | null;
     sleeveTint?: { left: string; right: string } | null;
     mapSleeves?: boolean;
+    repeatSleeves?: boolean;
     regionPreview?: boolean;
+    /** Let the wheel and a pinch zoom, for looking closely at a print. The wheel then no longer scrolls the page. */
+    zoom?: boolean;
 }
 
 export default function ShirtViewer({
@@ -30,36 +36,44 @@ export default function ShirtViewer({
     collarUrl = null,
     sleeveTint = null,
     mapSleeves = false,
+    repeatSleeves = false,
     regionPreview = false,
+    zoom = false,
 }: Props) {
     const [rotation] = useState(0);
-    const [view, setView] = useState<'front' | 'back'>('front');
+    const [facing, setFacing] = useState<Facing>({ side: 'front' });
+
+    if (!canDraw3d()) {
+        return (
+            <div className="mt-4 w-full rounded-lg border bg-slate-50/50">
+                <FlatShirt designUrl={designUrl} />
+            </div>
+        );
+    }
 
     return (
         <div className="relative mt-4 w-full rounded-lg border bg-slate-50/50">
-            <div className="absolute top-4 right-4 z-10 flex gap-2">
-                <button
-                    onClick={() => setView('front')}
-                    className="rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
-                >
-                    Front
-                </button>
-                <button
-                    onClick={() => setView('back')}
-                    className="rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted"
-                >
-                    Back
-                </button>
+            {/* On a phone the shirt fills the width, so the buttons go to the corners beside its neck. */}
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-between gap-2 sm:justify-end">
+                {(['front', 'back'] as const).map((side) => (
+                    <button
+                        key={side}
+                        type="button"
+                        aria-pressed={facing.side === side}
+                        onClick={() => setFacing({ side })}
+                        className="pointer-events-auto min-h-9 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground shadow-sm transition-colors hover:bg-muted pointer-coarse:min-h-11"
+                    >
+                        {side === 'front' ? 'Front' : 'Back'}
+                    </button>
+                ))}
             </div>
 
-            <div className="h-[500px] w-full">
+            {/* A finger that moves up or down scrolls the page; sideways turns the shirt. */}
+            <div className="h-[500px] w-full **:touch-pan-y!">
                 <PreviewBoundary key={designUrl ?? 'plain'}>
                     <Canvas camera={{ position: [0, 0, 5.5], fov: 20 }}>
                         <PreviewRendererProbe label="shirt-viewer" />
-                        <ambientLight intensity={1.5} />
-
-                        <directionalLight position={[2, 5, 2]} intensity={2} />
-
+                        <StudioLight />
                         <ShirtModel
                             color={color}
                             rotation={rotation}
@@ -71,12 +85,15 @@ export default function ShirtViewer({
                             collarUrl={collarUrl}
                             sleeveTint={sleeveTint}
                             mapSleeves={mapSleeves}
+                            repeatSleeves={repeatSleeves}
                             regionPreview={regionPreview}
                         />
 
-                        <OrbitControls />
-
-                        <CameraController view={view} />
+                        <CameraController
+                            facing={facing}
+                            enableZoom={zoom}
+                            enablePan={zoom}
+                        />
                     </Canvas>
                 </PreviewBoundary>
             </div>

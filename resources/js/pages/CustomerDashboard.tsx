@@ -27,7 +27,7 @@ import {
 } from '@/lib/order-status';
 import { cn } from '@/lib/utils';
 
-type Order = SwatchOrder & { productId?: string | null; fulfilment?: string };
+type Order = SwatchOrder & { productId?: string | null };
 
 /** "Selamat pagi" to "Selamat malam" by the hour in Malaysia, where the shop and its customers are. */
 function greeting(): string {
@@ -55,8 +55,7 @@ function pickLead(orders: Order[]): Order | undefined {
     const needsYou = orders
         .filter(
             (o) =>
-                !isFinished(o.status) &&
-                waitingOn(o.status, 'customer').who === 'you',
+                !isFinished(o.status) && waitingOn(o, 'customer').who === 'you',
         )
         .sort(byDue);
     const active = orders.filter((o) => !isFinished(o.status)).sort(byDue);
@@ -173,9 +172,7 @@ export default function CustomerDashboard({
     const live = others.filter((o) => !isFinished(o.status));
     const finished = others.filter((o) => isFinished(o.status)).slice(0, 4);
     const needsYouCount = orders.filter(
-        (o) =>
-            !isFinished(o.status) &&
-            waitingOn(o.status, 'customer').who === 'you',
+        (o) => !isFinished(o.status) && waitingOn(o, 'customer').who === 'you',
     ).length;
 
     const sample =
@@ -243,6 +240,7 @@ export default function CustomerDashboard({
                                     <BigFigure
                                         amount={pay}
                                         stitch
+                                        className="grow basis-60"
                                         caption={`${lead.status === 'ready' ? 'balance' : 'deposit'} to pay now · total ${formatRM(lead.total)}`}
                                     />
                                 )}
@@ -294,7 +292,10 @@ export default function CustomerDashboard({
                                         {step + 1} of {THREAD.length}
                                     </small>
                                 </h2>
-                                <ThreadProgress status={lead.status} />
+                                <ThreadProgress
+                                    status={lead.status}
+                                    fulfilment={lead.fulfilment}
+                                />
                             </div>
                         )}
                     </div>
@@ -315,6 +316,7 @@ export default function CustomerDashboard({
                                 colour={leadColour}
                                 designUrl={leadDesign}
                                 sheet={Boolean(lead.designSheet)}
+                                patternedSleeves={lead.designPatternedSleeves}
                                 label={`${orderTitle(lead)} garment`}
                                 fill
                                 className="absolute inset-0"
