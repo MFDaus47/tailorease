@@ -1,11 +1,10 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import AppLogoIcon from '@/components/app-logo-icon';
+import { Head, Link } from '@inertiajs/react';
+import { PublicTop } from '@/components/layouts/PublicTop';
 import { INFO_LINKS, INFO_PAGES, SHOP } from '@/content/shop';
 
 const box = 'rounded-2xl border border-border bg-card p-5';
 
 export default function Info({ page }: { page: string }) {
-    const { name } = usePage<{ name: string }>().props;
     const info = INFO_PAGES[page];
     const title = info?.title ?? 'Visit us';
 
@@ -13,15 +12,9 @@ export default function Info({ page }: { page: string }) {
         <>
             <Head title={title} />
             <main className="mx-auto max-w-3xl px-5 py-8 text-foreground">
-                <Link
-                    href="/"
-                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
-                >
-                    <AppLogoIcon className="size-8 flex-none" />
-                    <span className="underline">{name}</span>
-                </Link>
+                <PublicTop />
 
-                <nav className="mt-2 flex flex-wrap gap-2" aria-label="Help">
+                <nav className="mt-4 flex flex-wrap gap-2" aria-label="Help">
                     {INFO_LINKS.map(([slug, label]) => (
                         <Link
                             key={slug}

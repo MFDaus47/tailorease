@@ -58,16 +58,8 @@ class ProductController extends Controller
             ->map(fn (Product $product) => self::present($product))
             ->all();
 
-        $stickers = Sticker::query()
-            ->orderBy('category')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Sticker $sticker) => self::presentSticker($sticker))
-            ->all();
-
         return Inertia::render('ManageCatalog', [
             'products' => $products,
-            'stickers' => $stickers,
         ]);
     }
 

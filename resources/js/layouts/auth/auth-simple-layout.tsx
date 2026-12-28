@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Garment3D } from '@/components/atelier/Garment3D';
+import { BackLink } from '@/components/layouts/BackLink';
 import { garmentFor } from '@/lib/garments';
 import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
@@ -28,6 +29,7 @@ export default function AuthSimpleLayout({
     children,
     title,
     description,
+    back,
 }: AuthLayoutProps) {
     const garment = garmentFor(pick(title));
 
@@ -64,7 +66,13 @@ export default function AuthSimpleLayout({
                 </p>
             </aside>
 
-            <main className="flex flex-col items-center justify-center gap-8 px-6 py-10 sm:px-10">
+            <main className="relative flex flex-col items-center justify-center gap-8 px-6 pt-20 pb-10 sm:px-10">
+                {back && (
+                    <BackLink
+                        fallback={back}
+                        className="absolute top-5 left-5"
+                    />
+                )}
                 <Link
                     href={home()}
                     className="flex items-center gap-2.5 lg:hidden"

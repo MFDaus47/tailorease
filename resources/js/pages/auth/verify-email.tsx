@@ -77,4 +77,5 @@ export default function VerifyEmail({ status, email, delayed }: Props) {
 VerifyEmail.layout = {
     title: 'Check your email',
     description: 'One tap in the email we just sent, and you are in.',
+    back: null,
 };

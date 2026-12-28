@@ -10,4 +10,6 @@ export type AuthLayoutProps = {
     name?: string;
     title?: string;
     description?: string;
+    /** Where Back leads when there is no earlier page. Null hides Back, for a page with nowhere to go back to. */
+    back?: string | null;
 };

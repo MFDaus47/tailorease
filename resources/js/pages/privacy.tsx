@@ -1,5 +1,5 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import AppLogoIcon from '@/components/app-logo-icon';
+import { Head } from '@inertiajs/react';
+import { PublicTop } from '@/components/layouts/PublicTop';
 
 /** Whatever the shop has not filled in yet arrives as null. */
 type Shop = Record<'name' | 'address' | 'phone' | 'email', string | null>;
@@ -83,20 +83,13 @@ export default function Privacy({
     shop: Shop;
     version: string;
 }) {
-    const { name } = usePage<{ name: string }>().props;
     const contact = [shop.address, shop.phone, shop.email].filter(Boolean);
 
     return (
         <>
             <Head title="Privacy notice" />
             <main className="mx-auto max-w-3xl px-5 py-8 text-foreground">
-                <Link
-                    href="/"
-                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
-                >
-                    <AppLogoIcon className="size-8 flex-none" />
-                    <span className="underline">{name}</span>
-                </Link>
+                <PublicTop />
 
                 <h1 className="mt-4 font-display text-4xl leading-tight font-bold">
                     Privacy notice / Notis privasi
