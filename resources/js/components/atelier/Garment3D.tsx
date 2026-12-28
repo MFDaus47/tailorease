@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ButtonMark } from '@/components/atelier/ButtonMark';
+import type { GarmentArtwork } from '@/lib/garment-artwork';
 import { cn } from '@/lib/utils';
 
 type Handle = {
@@ -16,6 +17,8 @@ type Props = {
     /** The poster is in another colour than the garment, so it is kept for when 3D cannot run. */
     posterOffColour?: boolean;
     colour: string;
+    /** The order's design, printed on the cloth. In build mode it shows faintly on the part not sewn yet. `colour` is used if it cannot load. */
+    artwork?: GarmentArtwork | null;
     /** sway: swings slowly either side of a three-quarter view, so no frame is a bad angle. build: sewn from the hem up to `progress` (0 to 1), the rest drawn as stitch lines. */
     mode?: 'sway' | 'build';
     progress?: number;
@@ -69,6 +72,7 @@ export function Garment3D({
     poster,
     posterOffColour = false,
     colour,
+    artwork = null,
     mode = 'sway',
     progress = 1,
     line = '#d9ae55',
@@ -82,6 +86,9 @@ export function Garment3D({
     const host = useRef<HTMLDivElement>(null);
     const handle = useRef<Handle | null>(null);
     const latest = useRef({ progress, colour });
+    const artworkUrl = artwork?.url;
+    const artworkSheet = artwork?.sheet;
+    const patternedSleeves = artwork?.patternedSleeves;
     const [ready, setReady] = useState(false);
     // Whether a live view can still be expected, so nothing else has to stand in for it.
     const [live, setLive] = useState(() => model !== null && !lowEnd());
@@ -154,6 +161,27 @@ export function Garment3D({
                 return;
             }
 
+            const garment = gltf.scene.clone(true);
+            // The mapping code is only downloaded for an order that has a design.
+            const print = artworkUrl
+                ? await import('@/lib/garment-artwork')
+                      .then(({ dressGarment }) =>
+                          dressGarment(garment, model, {
+                              url: artworkUrl,
+                              sheet: artworkSheet,
+                              patternedSleeves,
+                          }),
+                      )
+                      .catch(() => null)
+                : null;
+
+            if (cancelled) {
+                print?.dispose();
+                renderer.dispose();
+
+                return;
+            }
+
             const build = mode === 'build';
 
             renderer.localClippingEnabled = true;
@@ -178,7 +206,6 @@ export function Garment3D({
             scene.add(rim);
 
             const group = new THREE.Group();
-            const garment = gltf.scene.clone(true);
             const box = new THREE.Box3().setFromObject(garment);
             const size = box.getSize(new THREE.Vector3());
             const centre = box.getCenter(new THREE.Vector3());
@@ -194,7 +221,7 @@ export function Garment3D({
             const planeDone = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
             const planeTodo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
             const cloth: InstanceType<typeof THREE.MeshStandardMaterial>[] = [];
-            const owned: { dispose: () => void }[] = [];
+            const owned: { dispose: () => void }[] = print ? [print] : [];
             const meshes: InstanceType<typeof THREE.Mesh>[] = [];
 
             garment.traverse((object) => {
@@ -212,8 +239,12 @@ export function Garment3D({
 
                 const trim = TRIM_MESH.test(mesh.name);
 
-                material.color?.set(trim ? TRIM_COLOUR : latest.current.colour);
-                material.map = null;
+                const printed = trim ? null : print;
+
+                material.color?.set(
+                    trim || printed ? TRIM_COLOUR : latest.current.colour,
+                );
+                material.map = printed;
                 material.roughness = 0.88;
                 material.metalness = 0;
                 material.side = THREE.DoubleSide;
@@ -224,11 +255,15 @@ export function Garment3D({
 
                 mesh.material = material;
 
-                if (!trim) {
+                if (!trim && !printed) {
                     cloth.push(material);
                 }
 
                 owned.push(material);
+
+                if (mesh.userData.projectedGeometry) {
+                    owned.push(mesh.geometry);
+                }
 
                 if (build) {
                     const edges = new THREE.EdgesGeometry(mesh.geometry, 68);
@@ -245,10 +280,12 @@ export function Garment3D({
 
                     // The unmade part is basted paper: chalk, not the colour of the stitching.
                     const ghostMaterial = new THREE.MeshBasicMaterial({
-                        color: 0xefebdf,
+                        color: printed ? 0xffffff : 0xefebdf,
+                        map: printed,
                         transparent: true,
-                        opacity: 0.1,
-                        side: THREE.DoubleSide,
+                        opacity: printed ? 0.45 : 0.1,
+                        // One side only for a print, or the back's artwork would show through the front's.
+                        side: printed ? THREE.FrontSide : THREE.DoubleSide,
                         depthWrite: false,
                         clippingPlanes: [planeTodo],
                     });
@@ -444,8 +481,18 @@ export function Garment3D({
             handle.current = null;
             setReady(false);
         };
-        // The scene is rebuilt only when the model or the mode changes; colour and progress update in place.
-    }, [model, mode, line, zoom, angle, eager]);
+        // The scene is rebuilt only when the model, the artwork or the mode changes; colour and progress update in place.
+    }, [
+        model,
+        artworkUrl,
+        artworkSheet,
+        patternedSleeves,
+        mode,
+        line,
+        zoom,
+        angle,
+        eager,
+    ]);
 
     return (
         <div

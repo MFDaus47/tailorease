@@ -14,7 +14,7 @@ The stack is `docker-compose.prod.yml`: `web` (Caddy with automatic HTTPS, plus 
 2. Fill in every value. Generate secrets with `openssl rand -hex 16` (database password),
    `openssl rand -base64 756` (`MONGO_KEYFILE`, on one line) and, after the first build,
    `docker compose --env-file .env.production -f docker-compose.prod.yml run --rm web php artisan key:generate --show` (`APP_KEY`).
-   `APP_URL` must be the real `https://` address: passkeys are tied to it.
+   `APP_URL` must be the real `https://` address: every link the app sends is built from it.
 3. Start it: `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build`
 4. Create the first tailor: `docker compose --env-file .env.production -f docker-compose.prod.yml exec web php artisan tailor:create you@example.com`
    (it asks for the password). Seeding creates no users in production.

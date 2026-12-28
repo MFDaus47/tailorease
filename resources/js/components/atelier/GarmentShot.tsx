@@ -14,7 +14,6 @@ export function GarmentShot({
     sheet = false,
     patternedSleeves = false,
     label,
-    fill = false,
     className,
 }: {
     modelPath?: string | null;
@@ -25,8 +24,6 @@ export function GarmentShot({
     /** True when a background pattern is printed on the sleeves. */
     patternedSleeves?: boolean;
     label: string;
-    /** Fill the parent instead of the card well. Used on the dashboard stage. */
-    fill?: boolean;
     className?: string;
 }) {
     const garment = garmentFor(modelPath, product);
@@ -96,28 +93,23 @@ export function GarmentShot({
     const drawing = !shot && !failed;
     // A studio backdrop in the shirt type's colour: light behind the garments so even a shirt of the
     // same colour stands out, deeper towards the edges.
-    const backdrop = fill
-        ? undefined
-        : {
-              background: `radial-gradient(ellipse 80% 75% at 50% 42%, color-mix(in srgb, ${garment.colour} 30%, white), color-mix(in srgb, ${garment.colour} 92%, black) 100%)`,
-          };
+    const backdrop = {
+        background: `radial-gradient(ellipse 80% 75% at 50% 42%, color-mix(in srgb, ${garment.colour} 30%, white), color-mix(in srgb, ${garment.colour} 92%, black) 100%)`,
+    };
 
     return (
         <div
             ref={host}
             style={backdrop}
             className={cn(
-                'relative flex items-center justify-center overflow-hidden',
-                !fill && 'h-[240px] p-3',
+                'relative flex h-[240px] items-center justify-center overflow-hidden p-3',
                 className,
             )}
         >
-            {!fill && (
-                <span
-                    aria-hidden
-                    className="pointer-events-none absolute inset-2 border border-dashed border-white/40"
-                />
-            )}
+            <span
+                aria-hidden
+                className="pointer-events-none absolute inset-2 border border-dashed border-white/40"
+            />
             {src ? (
                 <img
                     src={src}

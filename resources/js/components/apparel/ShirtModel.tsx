@@ -1104,6 +1104,37 @@ export function printableWorldBounds(meshes: THREE.Mesh[]): WorldBounds {
     return bounds;
 }
 
+/** Point the cloth at a print sheet: the body at its front and back panels, the arms at its sleeve pieces. */
+export function mapSheetOntoGarment(
+    printable: THREE.Mesh[],
+    {
+        designUrl,
+        fit = DEFAULT_PRINT_FIT,
+        mapSleeves = false,
+        repeatSleeves = false,
+    }: {
+        designUrl: string | null;
+        fit?: PrintFit;
+        mapSleeves?: boolean;
+        repeatSleeves?: boolean;
+    },
+) {
+    const bounds = printableWorldBounds(printable);
+
+    if (!Number.isFinite(bounds.minX)) {
+        return;
+    }
+
+    const rig = mapSleeves
+        ? buildSleeveRig(printable, bounds, sleeveAspect(designUrl))
+        : null;
+    const repeat = repeatSleeves || hasPatternedSleeves(designUrl);
+
+    for (const mesh of printable) {
+        projectSheetUvs(mesh, printable, bounds, fit, mapSleeves, rig, repeat);
+    }
+}
+
 export default function ShirtModel({
     color,
     rotation,
@@ -1162,31 +1193,12 @@ export default function ShirtModel({
                 }
             });
         } else if (layout === 'sheet') {
-            const bounds = printableWorldBounds(printable);
-
-            if (Number.isFinite(bounds.minX)) {
-                const rig = mapSleeves
-                    ? buildSleeveRig(
-                          printable,
-                          bounds,
-                          sleeveAspect(designUrl ?? null),
-                      )
-                    : null;
-                const repeat =
-                    repeatSleeves || hasPatternedSleeves(designUrl ?? null);
-
-                for (const mesh of printable) {
-                    projectSheetUvs(
-                        mesh,
-                        printable,
-                        bounds,
-                        sheetFit,
-                        mapSleeves,
-                        rig,
-                        repeat,
-                    );
-                }
-            }
+            mapSheetOntoGarment(printable, {
+                designUrl: designUrl ?? null,
+                fit: sheetFit,
+                mapSleeves,
+                repeatSleeves,
+            });
         }
 
         return cloned;

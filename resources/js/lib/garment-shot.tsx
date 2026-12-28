@@ -2,9 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import ShirtModel from '@/components/apparel/ShirtModel';
-import { loadGarmentTemplate } from '@/lib/garment-template';
-import { DEFAULT_MODEL_PATH } from '@/lib/print-atlas';
-import { composeSheetPreview } from '@/lib/print-sheet';
+import { localDesignUrl, textureFor } from '@/lib/garment-artwork';
 import { canDraw3d } from '@/lib/webgl';
 
 export type GarmentShotRequest = {
@@ -35,49 +33,6 @@ function keyOf(request: GarmentShotRequest): string {
         request.sheet ? 'sheet' : 'full',
         request.patternedSleeves ? 'patterned' : '',
     ].join('|');
-}
-
-async function localDesignUrl(url: string): Promise<string | null> {
-    try {
-        const response = await fetch(url, { credentials: 'same-origin' });
-
-        if (!response.ok) {
-            return null;
-        }
-
-        return URL.createObjectURL(await response.blob());
-    } catch {
-        return null;
-    }
-}
-
-/** Studio orders already store a print sheet. An upload is composed the same way the order form does. */
-async function textureFor(
-    request: GarmentShotRequest,
-    blobUrl: string | null,
-): Promise<{ url: string | null; sheet: boolean }> {
-    if (!blobUrl) {
-        return { url: null, sheet: false };
-    }
-
-    if (request.sheet) {
-        return { url: blobUrl, sheet: true };
-    }
-
-    try {
-        const template = await loadGarmentTemplate(
-            request.modelPath || DEFAULT_MODEL_PATH,
-        ).catch(() => null);
-        const atlas = await composeSheetPreview(blobUrl, undefined, template);
-
-        if (atlas) {
-            return { url: atlas, sheet: true };
-        }
-    } catch {
-        // A photo or a single picture stays on the model's own UVs.
-    }
-
-    return { url: blobUrl, sheet: false };
 }
 
 function CaptureReady({ onReady }: { onReady: (dataUrl: string) => void }) {

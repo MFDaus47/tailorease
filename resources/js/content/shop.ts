@@ -1,22 +1,26 @@
 /**
  * Shop facts and policy wording shown on the public pages (/help/*).
  *
- * TODO(reezal): every line below is placeholder wording written for the demo, not confirmed by
- * Reezal. Replace the address, phone, email, hours, times, deadlines and policies with the real
- * ones. This is the only file to edit.
+ * TODO(reezal): the address is the one Firdaus gave (28 Dec 2026). Everything else below is placeholder wording for
+ * the demo, not confirmed by Reezal: phone, email, hours, times, deadlines and policies. This is the only file to edit.
+ *
+ * The placeholder phone cannot reach a stranger: a real 011 number has eight digits after the 011, and this one has
+ * seven. The placeholder email is on the project's own domain for the same reason.
  */
+const ADDRESS =
+    "6575, Jalan Kluang, Kampung Parit Jelutong, 86400 Parit Raja, Johor Darul Ta'zim";
+
 export const SHOP = {
     name: 'Reezal Apparels & Services',
-    address:
-        'No. 12, Jalan Jahit 1, Taman Perindustrian Maju, 43000 Kajang, Selangor',
-    phone: '+60 12-345 6789',
-    email: 'hello@reezalapparel.example',
+    address: ADDRESS,
+    phone: '011-274 6583',
+    email: 'reezalapparels@mfdaus.dev',
     hours: [
         ['Monday to Friday', '10:00 am to 6:00 pm'],
         ['Saturday', '10:00 am to 2:00 pm'],
         ['Sunday and public holidays', 'Closed'],
     ] as [string, string][],
-    mapUrl: 'https://www.google.com/maps/search/?api=1&query=Kajang+Selangor',
+    mapUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`,
 };
 
 export type Section = { title: string; body: string[] };
