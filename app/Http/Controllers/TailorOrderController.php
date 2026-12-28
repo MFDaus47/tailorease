@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
+use App\Support\Amendments;
 use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderCsv;
@@ -62,6 +64,10 @@ class TailorOrderController extends Controller
         $payments = Payment::query()->awaitingTailor()->orderBy('created_at')->limit(10)->get();
         $paymentOrders = Order::with('customer')->whereIn('_id', $payments->pluck('order_id')->all())->get()->keyBy(fn (Order $order) => (string) $order->id);
 
+        // An open request holds its order back, so it is listed until the shop answers.
+        $changes = OrderAmendment::query()->where('status', OrderAmendment::PENDING)->orderBy('created_at')->limit(20)->pluck('order_id')->all();
+        $ready = collect($this->present(Order::with('customer')->where('status', 'ready')->orderBy('due_date')->limit(30)));
+
         return Inertia::render('TailorDashboard', [
             'decide' => $this->present(Order::with('customer')->where('status', 'pending')->orderBy('created_at')->limit(20)),
             'payments' => $payments
@@ -77,10 +83,12 @@ class TailorOrderController extends Controller
             'paymentsTotal' => Payment::query()->awaitingTailor()->count(),
             'overdue' => $this->present($active()->where('due_date', '<', $day($today))->orderBy('due_date')->limit(30)),
             'dueSoon' => $this->present($active()->where('due_date', '>=', $day($today))->where('due_date', '<=', $day(Carbon::parse($today)->addDays(7)->toDateString()))->orderBy('due_date')->limit(30)),
-            'owed' => collect($this->present(Order::with('customer')->where('status', 'ready')->orderBy('due_date')->limit(30)))
-                ->filter(fn (array $order) => $order['owed'] > 0)
+            'changes' => $this->present(Order::with('customer')->whereIn('_id', $changes)->orderBy('due_date')),
+            'parcels' => $ready
+                ->filter(fn (array $order) => $order['fulfilment'] === 'delivery' && $order['dispatchedAt'] === null && $order['owed'] <= 0)
                 ->values()
                 ->all(),
+            'owed' => $ready->filter(fn (array $order) => $order['owed'] > 0)->values()->all(),
             // Cancelled orders where the shop said "refund" and has not sent the money yet.
             'refunds' => Order::with('customer')->where('status', 'cancelled')->where('refund_due_sen', '>', 0)->whereNull('refunded_at')
                 ->orderBy('updated_at')->limit(30)->get()
@@ -142,6 +150,10 @@ class TailorOrderController extends Controller
         // The deposit moves the order when its payment is verified, never by hand.
         if ($next === 'deposit_paid') {
             return $this->refuse('Verify the deposit payment to mark the deposit paid.');
+        }
+
+        if (filled($order->open_amendment_id) && in_array($next, Amendments::BLOCKED_MOVES, true)) {
+            return $this->refuse('Answer the change request on this order first.');
         }
 
         $note = null;
@@ -318,6 +330,12 @@ class TailorOrderController extends Controller
         $body = $reason
             ? "{$reference} was rejected. {$reason}"
             : "{$reference} is now {$status}.";
+
+        if ($order->status === 'ready') {
+            $body = $order->fulfilment === 'delivery'
+                ? "{$reference} is ready. Pay any balance so the shop can send it."
+                : "{$reference} is ready to collect. Your pickup code is {$order->pickup_code}.";
+        }
 
         Notifier::to(
             (string) $order->customer_id,

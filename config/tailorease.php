@@ -8,6 +8,9 @@ return [
     'min_lead_days' => 5,
     'max_lead_days' => 180,
 
+    // How long after production starts a customer may still ask to change quantities.
+    'amendment_window_hours' => 48,
+
     // Printed on quotations, invoices and receipts, and shown on the privacy notice. Set these in .env before
     // going live. One that is empty is left out.
     'shop' => [

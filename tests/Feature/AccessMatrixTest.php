@@ -4,6 +4,7 @@ use App\Models\AppNotification;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sticker;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\Storage;
  * A person with the wrong role gets a 403.
  */
 
-/** @return array{a: User, b: User, tailor: User, order: Order, design: Design, payment: Payment, notification: AppNotification, product: Product, sticker: Sticker} */
+/** @return array{a: User, b: User, tailor: User, order: Order, design: Design, payment: Payment, notification: AppNotification, product: Product, sticker: Sticker, amendment: OrderAmendment} */
 function accessWorld(): array
 {
     $a = User::factory()->create();
@@ -63,6 +64,7 @@ function accessWorld(): array
         ]),
         'product' => numbersProduct(),
         'sticker' => Sticker::create(['name' => 'Star', 'category' => 'Shapes', 'image_path' => '/stickers/star.svg', 'active' => true]),
+        'amendment' => OrderAmendment::create(['order_id' => (string) $order->id, 'requested_by' => (string) $a->id, 'reason' => 'More', 'status' => 'pending', 'sizes' => [['M' => 2]]]),
     ];
 }
 
@@ -93,6 +95,12 @@ function accessRows(): array
         'order-tracking' => ['get', 'order-tracking', $order, [], 'no', 'ok', 'no', 'ok'],
         'orders.invoice' => ['get', 'orders.invoice', $order, [], 'no', 'ok', 'no', 'ok'],
         'orders.cancel' => ['post', 'orders.cancel', $order, [], 'no', 'ok', 'no', 'ok'],
+        'orders.amendments.store' => ['post', 'orders.amendments.store', $order, [], 'no', 'ok', 'no', 'no'],
+        'amendments.accept' => ['post', 'amendments.accept', fn ($w) => ['amendment' => $w['amendment']->id], [], 'no', 'ok', 'no', 'no'],
+        'amendments.decline' => ['post', 'amendments.decline', fn ($w) => ['amendment' => $w['amendment']->id], [], 'no', 'ok', 'no', 'no'],
+        'amendments.withdraw' => ['post', 'amendments.withdraw', fn ($w) => ['amendment' => $w['amendment']->id], [], 'no', 'ok', 'no', 'ok'],
+        'amendments.approve' => ['post', 'amendments.approve', fn ($w) => ['amendment' => $w['amendment']->id], [], 'no', 'no', 'no', 'ok'],
+        'amendments.reject' => ['post', 'amendments.reject', fn ($w) => ['amendment' => $w['amendment']->id], ['reason' => 'No'], 'no', 'no', 'no', 'ok'],
         'orders.checkout' => ['get', 'orders.checkout', $order, [], 'no', 'ok', 'no', 'no'],
         'orders.payments.store' => ['post', 'orders.payments.store', $order, [], 'no', 'ok', 'no', 'no'],
         'chip.callback' => ['post', 'chip.callback', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
@@ -150,6 +158,13 @@ function accessRows(): array
         'users.enable' => ['post', 'users.enable', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'users.verification' => ['post', 'users.verification', fn ($w) => ['user' => $w['b']->id], [], 'no', 'no', 'no', 'ok'],
         'tailor.dashboard' => ['get', 'tailor.dashboard', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'pay.done' => ['get', 'pay.done', fn () => [], [], 'ok', 'ok', 'ok', 'ok'],
+        'collect' => ['post', 'collect', fn () => [], [], 'no', 'no', 'no', 'ok'],
+        'orders.dispatch' => ['post', 'orders.dispatch', $order, [], 'no', 'no', 'no', 'ok'],
+        'orders.received' => ['post', 'orders.received', $order, [], 'no', 'ok', 'no', 'no'],
+        'payments.qr' => ['post', 'payments.qr', $order, [], 'no', 'no', 'no', 'ok'],
+        'payments.qr-check' => ['post', 'payments.qr-check', $order, [], 'no', 'no', 'no', 'ok'],
+        'payments.qr-cancel' => ['post', 'payments.qr-cancel', $order, [], 'no', 'no', 'no', 'ok'],
     ];
 }
 

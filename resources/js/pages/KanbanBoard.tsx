@@ -25,6 +25,7 @@ type Order = {
     due_date: string | null;
     status: OrderStatus;
     hasDesign: boolean;
+    changeRequest: 'pending' | 'awaiting_customer' | null;
 };
 
 const COLUMNS: {
@@ -192,28 +193,51 @@ export default function KanbanBoard({ orders = [] }: { orders?: Order[] }) {
                                                 />
                                             </div>
                                         )}
-                                        {column.next && (
+                                        {order.changeRequest && (
                                             <button
+                                                type="button"
                                                 onClick={() =>
-                                                    moveForward(
-                                                        order,
-                                                        column.next as
-                                                            | OrderStatus
-                                                            | 'completed',
+                                                    router.visit(
+                                                        `/order-tracking/${order.id}`,
                                                     )
                                                 }
-                                                disabled={moving !== null}
-                                                className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-input text-xs font-medium hover:bg-muted disabled:opacity-50"
+                                                className={`mt-2 min-h-11 w-full rounded-md px-2 text-xs font-semibold ${order.changeRequest === 'pending' ? 'bg-you-bg text-you' : 'bg-shop-bg text-shop'}`}
                                             >
-                                                {moving === order.id
-                                                    ? 'Moving…'
-                                                    : column.action}{' '}
-                                                <ChevronRight
-                                                    size={11}
-                                                    aria-hidden
-                                                />
+                                                {order.changeRequest ===
+                                                'pending'
+                                                    ? 'Change requested. Answer it'
+                                                    : 'Waiting for the customer on a change'}
                                             </button>
                                         )}
+                                        {column.next &&
+                                            !(
+                                                order.changeRequest &&
+                                                (column.next ===
+                                                    'in_production' ||
+                                                    column.next ===
+                                                        'quality_check')
+                                            ) && (
+                                                <button
+                                                    onClick={() =>
+                                                        moveForward(
+                                                            order,
+                                                            column.next as
+                                                                | OrderStatus
+                                                                | 'completed',
+                                                        )
+                                                    }
+                                                    disabled={moving !== null}
+                                                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-md border border-input text-xs font-medium hover:bg-muted disabled:opacity-50"
+                                                >
+                                                    {moving === order.id
+                                                        ? 'Moving…'
+                                                        : column.action}{' '}
+                                                    <ChevronRight
+                                                        size={11}
+                                                        aria-hidden
+                                                    />
+                                                </button>
+                                            )}
                                     </div>
                                 ))}
                                 {columnOrders.length === 0 && (

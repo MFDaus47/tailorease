@@ -1,6 +1,7 @@
 import { Box, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
 import ShirtPreview from '@/components/apparel/ShirtPreview';
+import { GarmentShot } from '@/components/atelier/GarmentShot';
 import {
     Dialog,
     DialogContent,
@@ -145,7 +146,7 @@ export default function DesignPreview({
     label?: string;
     files?: DesignFileLink[];
     groups?: DesignFileGroup[];
-    /** When given, the link under the picture shows the design on a 3D shirt. */
+    /** When given, the picture is a 3D garment still and the link under it opens a shirt you can turn. */
     mockup?: Mockup;
     /** True when the picture is a studio design's print sheet. */
     sheet?: boolean;
@@ -185,7 +186,24 @@ export default function DesignPreview({
 
     return (
         <div className="space-y-2">
-            {image ? (
+            {mockup && image ? (
+                <button
+                    type="button"
+                    onClick={() => setShow3d(true)}
+                    className="block w-full text-left"
+                >
+                    <GarmentShot
+                        modelPath={mockup.modelPath}
+                        product={label}
+                        colour={mockup.color}
+                        designUrl={src}
+                        sheet={mockup.sheet}
+                        patternedSleeves={mockup.patternedSleeves}
+                        label={label}
+                        className="rounded border border-border"
+                    />
+                </button>
+            ) : image ? (
                 <button
                     type="button"
                     onClick={() => setOpen(true)}
@@ -276,7 +294,7 @@ export default function DesignPreview({
                     </DialogContent>
                 </Dialog>
             )}
-            {image && (
+            {image && !mockup && (
                 <Dialog open={open} onOpenChange={setOpen}>
                     <DialogContent className="sm:max-w-4xl">
                         <DialogHeader>

@@ -7,16 +7,21 @@ use App\Http\Requests\StoreOrderRequest;
 use App\Models\Design;
 use App\Models\Message;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Rules\IsUploadKind;
+use App\Support\Amendments;
+use App\Support\ChipPayments;
 use App\Support\Documents;
+use App\Support\Money;
 use App\Support\Notifier;
 use App\Support\OrderFilters;
 use App\Support\OrderFormatter;
 use App\Support\OrderPricing;
 use App\Support\OrderStatus;
 use App\Support\PaymentFormatter;
+use App\Support\QrCode;
 use App\Support\RasterizerBusy;
 use App\Support\Shop;
 use App\Support\StoredFile;
@@ -69,7 +74,7 @@ class OrderController extends Controller
             ->all();
 
         return Inertia::render('CustomerDashboard', [
-            'orders' => $this->withModels($orders),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders)),
             // For the garment each order is drawn with, and the "make another" shelf.
             'products' => ProductController::shelf(),
         ]);
@@ -133,7 +138,67 @@ class OrderController extends Controller
                 ->map(fn (Payment $payment) => PaymentFormatter::present($payment))
                 ->all(),
             'viewer' => $this->viewer($request, $order),
+            'amendments' => OrderAmendment::query()
+                ->where('order_id', (string) $order->id)
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (OrderAmendment $amendment) => Amendments::present($amendment))
+                ->all(),
+            'amendable' => $this->amendable($request, $order),
+            // Only the customer sees their code. The tailor types what they are shown.
+            'pickupCode' => (string) $order->customer_id === (string) $request->user()->id && $order->status === 'ready'
+                ? $order->pickup_code
+                : null,
+            'paymentQr' => $this->paymentQr($request, $order),
         ]);
+    }
+
+    /**
+     * What the change-request form needs, or null when this person cannot send one now.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function amendable(Request $request, Order $order): ?array
+    {
+        if ((string) $order->customer_id !== (string) $request->user()->id || $request->user()->isTailor() || Amendments::problem($order) !== null) {
+            return null;
+        }
+
+        $closes = Amendments::closesAt($order);
+
+        return [
+            'closesAt' => $closes ? Shop::format($closes, 'd M Y, g:i a') : null,
+            // Sen, so the page adds up exactly as the server does.
+            'lines' => array_map(fn (array $line) => [
+                'product' => $line['product_name'],
+                'sizes' => array_map(
+                    fn (string $size, int $price) => ['size' => $size, 'quantity' => $line['sizes'][$size], 'priceSen' => $price],
+                    array_map(strval(...), array_keys($line['prices'])),
+                    array_values($line['prices']),
+                ),
+            ], Amendments::lines($order)),
+            'deliveryFeeSen' => (int) $order->delivery_fee_sen,
+            'totalSen' => (int) $order->total_sen,
+            'paidSen' => Amendments::paidSen($order),
+        ];
+    }
+
+    /**
+     * The QR for an unpaid online payment, for the tailor's screen.
+     *
+     * @return array{image: string, kind: string, amount: float}|null
+     */
+    private function paymentQr(Request $request, Order $order): ?array
+    {
+        if ($request->user()?->getAttribute('role') !== 'tailor') {
+            return null;
+        }
+
+        $payment = Payment::query()->where('order_id', (string) $order->id)->where('method', 'chip')->where('status', Payment::PENDING)->first();
+
+        return $payment && filled($payment->chip_checkout_url)
+            ? ['image' => QrCode::dataUri((string) $payment->chip_checkout_url), 'kind' => (string) $payment->kind, 'amount' => Money::toRm((int) $payment->amount_sen)]
+            : null;
     }
 
     public function myOrders(Request $request): Response
@@ -145,7 +210,7 @@ class OrderController extends Controller
             ->withQueryString();
 
         return Inertia::render('MyOrders', [
-            'orders' => $this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all()),
+            'orders' => OrderFormatter::withDesigns($this->withModels($orders->getCollection()->map(fn (Order $order) => OrderFormatter::forCustomer($order))->values()->all())),
             'pagination' => OrderFilters::pageInfo($orders),
             'filters' => $filters->toArray(),
         ]);
@@ -852,6 +917,12 @@ class OrderController extends Controller
                 || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance'))
             ),
             'canEdit' => $owns && ! $isTailor && OrderStatus::canEdit($status),
+            'canShowPaymentQr' => $isTailor && ChipPayments::enabled() && (
+                ($status === 'accepted' && ! $this->hasLivePayment($order, 'deposit', exceptChip: true))
+                || ($status === 'ready' && ! $this->hasLivePayment($order, 'balance', exceptChip: true))
+            ),
+            'canDispatch' => $isTailor && $status === 'ready' && $order->fulfilment === 'delivery',
+            'canConfirmReceived' => $owns && ! $isTailor && $status === 'ready' && (bool) $order->dispatched_at,
             'documentTitle' => Documents::isInvoice($order) ? 'Invoice' : 'Quotation',
             // The one step a tailor may take by hand. Accept, reject and the deposit have their own actions.
             'advanceTo' => $isTailor && in_array($status, ['deposit_paid', 'in_production', 'quality_check', 'ready'], true)
@@ -862,8 +933,11 @@ class OrderController extends Controller
         ];
     }
 
-    private function hasLivePayment(Order $order, string $kind): bool
+    /** With `exceptChip`, an online payment nobody has paid yet does not count: it can be shown again. */
+    private function hasLivePayment(Order $order, string $kind, bool $exceptChip = false): bool
     {
-        return Payment::query()->where('active_key', $order->id.':'.$kind)->exists();
+        $payment = Payment::query()->where('active_key', $order->id.':'.$kind)->first();
+
+        return $payment !== null && ! ($exceptChip && $payment->method === 'chip' && $payment->status === Payment::PENDING);
     }
 }

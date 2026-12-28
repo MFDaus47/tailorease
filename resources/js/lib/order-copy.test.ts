@@ -39,6 +39,13 @@ describe('orderCopy', () => {
         expect(orderCopy({ ...order, status: 'rejected' }).action?.href).toBe(
             '/orders/abc/edit',
         );
+        expect(
+            orderCopy({
+                ...order,
+                status: 'in_production',
+                changeRequest: 'awaiting_customer',
+            }).headline,
+        ).toContain('needs your answer');
         expect(orderCopy({ ...order, status: 'completed' }).action?.href).toBe(
             '/order-form?product=p1',
         );

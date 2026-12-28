@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Design;
 use App\Models\Order;
+use App\Models\OrderAmendment;
 use App\Models\Payment;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -220,16 +221,27 @@ class OrderFormatter
             'refundDue' => Money::toRm((int) $order->refund_due_sen),
             'forfeited' => Money::toRm((int) $order->forfeited_sen),
             'refundedAt' => $order->refunded_at ? Shop::format($order->refunded_at, 'j M Y') : null,
+            'trackingNumber' => $order->tracking_number ?: null,
+            'dispatchedAt' => $order->dispatched_at ? Shop::format($order->dispatched_at, 'j M Y') : null,
+            'dispatchPhotos' => array_map(
+                fn (mixed $photo, int $index) => StoredFile::versioned('/orders/'.$order->id.'/files/dispatch.'.$index, ((array) $photo)['path'] ?? null),
+                $photos = array_values((array) $order->dispatch_photos),
+                array_keys($photos),
+            ),
             'history' => self::history($order),
+            // `pending` waits for the tailor, `awaiting_customer` for the customer, null when nothing is open.
+            'changeRequest' => filled($order->open_amendment_id)
+                ? OrderAmendment::query()->find($order->open_amendment_id)?->status
+                : null,
             'notes' => $order->notes ?: null,
             'hasDesign' => (bool) $order->has_design,
             'designId' => $order->design_id ? (string) $order->design_id : null,
-            'designPreview' => self::fileUrl($order, 'preview', $order->design_file_path),
+            'designPreview' => StoredFile::versioned(self::fileUrl($order, 'preview', $order->design_file_path), $order->design_file_path),
             'designPrint' => self::fileUrl($order, 'print', $order->design_print_path),
             'designFront' => self::fileUrl($order, 'front', $order->design_front_path),
             'designBack' => self::fileUrl($order, 'back', $order->design_back_path),
             'designVector' => self::fileUrl($order, 'vector', $order->design_vector_path),
-            'designVectorRaster' => self::fileUrl($order, 'raster', $order->design_vector_raster_path),
+            'designVectorRaster' => StoredFile::versioned(self::fileUrl($order, 'raster', $order->design_vector_raster_path), $order->design_vector_raster_path),
             'designVectorPages' => $order->design_vector_pages ? (int) $order->design_vector_pages : null,
             'designLayout' => self::layoutUrl($order),
             'designPanels' => self::panels($order),

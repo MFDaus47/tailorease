@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import AppLogoIcon from '@/components/app-logo-icon';
 import { productPicture } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 
@@ -52,9 +53,10 @@ export default function ProductDetail({ product }: { product: Product }) {
             <main className="mx-auto max-w-5xl px-5 py-8 text-foreground">
                 <Link
                     href="/"
-                    className="inline-flex min-h-11 items-center text-sm font-semibold underline"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
                 >
-                    {name}
+                    <AppLogoIcon className="size-8 flex-none" />
+                    <span className="underline">{name}</span>
                 </Link>
 
                 <div className="mt-4 grid gap-8 md:grid-cols-2">

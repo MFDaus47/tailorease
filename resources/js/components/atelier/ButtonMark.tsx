@@ -10,8 +10,9 @@ const HOLES = [
 ] as const;
 
 /**
- * A four-hole button. It is the shop's mark and the stop on the order thread:
- * sewn = brass with red thread across, now = being sewn (the thread draws in), todo = not yet.
+ * A four-hole button. It is the stop on the order thread, and the mark on
+ * primary actions: sewn = brass with red thread across, now = being sewn
+ * (the thread draws in), todo = not yet.
  */
 export function ButtonMark({
     state = 'sewn',

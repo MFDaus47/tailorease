@@ -4,9 +4,11 @@ namespace App\Models;
 
 use App\Exceptions\InvalidOrderTransition;
 use App\Exceptions\StaleOrderTransition;
+use App\Support\Amendments;
 use App\Support\OrderNumber;
 use App\Support\OrderNumbers;
 use App\Support\OrderStatus;
+use App\Support\PickupCode;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +38,13 @@ use MongoDB\Laravel\Eloquent\Model;
  * @property int|null $forfeited_sen
  * @property Carbon|null $refunded_at
  * @property string|null $refunded_by
+ * @property string|null $pickup_code
+ * @property string|null $tracking_number
+ * @property mixed $dispatch_photos
+ * @property Carbon|null $dispatched_at
+ * @property string|null $dispatch_unpaid_reason
+ * @property string|null $open_amendment_id
+ * @property Carbon|null $amended_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property string|null $product_id
@@ -102,6 +111,11 @@ class Order extends Model
         'status',
         'status_history',
         'rejection_reason',
+        'pickup_code',
+        'tracking_number',
+        'dispatch_photos',
+        'dispatched_at',
+        'dispatch_unpaid_reason',
     ];
 
     protected $attributes = [
@@ -120,6 +134,8 @@ class Order extends Model
         'refund_due_sen' => 'integer',
         'forfeited_sen' => 'integer',
         'refunded_at' => 'datetime',
+        'dispatched_at' => 'datetime',
+        'amended_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -131,6 +147,11 @@ class Order extends Model
 
             if (empty($order->status_history)) {
                 $order->status_history = [self::historyEntry(null, (string) ($order->status ?: 'pending'), (string) $order->customer_id, 'customer')];
+            }
+
+            // Seeders and imports can create an order that is already waiting at the counter.
+            if ($order->status === 'ready' && $order->fulfilment !== 'delivery' && ! filled($order->pickup_code)) {
+                $order->pickup_code = PickupCode::next();
             }
         });
 
@@ -196,9 +217,22 @@ class Order extends Model
             throw new InvalidOrderTransition($from, $to);
         }
 
-        $changed = static::query()
+        if ($to === 'ready' && $this->fulfilment !== 'delivery') {
+            $extra['pickup_code'] = PickupCode::next();
+        } elseif (in_array($to, ['completed', 'cancelled'], true)) {
+            $extra['pickup_code'] = null;
+        }
+
+        $query = static::query()
             ->where('_id', $this->getKey())
-            ->where('status', $from)
+            ->where('status', $from);
+
+        // An unanswered change request holds the order back, so nothing is made from old quantities.
+        if (in_array($to, Amendments::BLOCKED_MOVES, true)) {
+            $query->whereNull('open_amendment_id');
+        }
+
+        $changed = $query
             ->toBase()
             ->update([
                 '$set' => [...$extra, 'status' => $to, 'updated_at' => new UTCDateTime(now())],

@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { DueBadge, StatusPill } from '@/components/orders/order-ui';
 import PaymentsCard from '@/components/orders/PaymentsCard';
@@ -30,6 +30,8 @@ type Props = {
     overdue: Row[];
     dueSoon: Row[];
     owed: Row[];
+    changes: Row[];
+    parcels: Row[];
     refunds: (Row & { refundDue: number })[];
     stats: { statusCounts: Record<string, number> };
 };
@@ -175,6 +177,56 @@ function DecideTicket({
     );
 }
 
+/** A customer at the counter shows six digits; this opens their order. */
+function CollectForm() {
+    const form = useForm({ code: '' });
+
+    return (
+        <form
+            className="rounded-md border border-border bg-card p-3"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.post('/collect');
+            }}
+        >
+            <label
+                htmlFor="pickup-code"
+                className="text-sm font-semibold text-foreground"
+            >
+                Pickup code
+            </label>
+            <div className="mt-1 flex gap-2">
+                <input
+                    id="pickup-code"
+                    value={form.data.code}
+                    onChange={(event) =>
+                        form.setData(
+                            'code',
+                            event.target.value.replace(/\D/g, '').slice(0, 6),
+                        )
+                    }
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="6 digits"
+                    className="min-h-11 w-40 rounded-md border border-input bg-[var(--field)] px-3 font-mono text-lg tracking-widest text-foreground"
+                />
+                <button
+                    type="submit"
+                    disabled={form.data.code.length !== 6 || form.processing}
+                    className="btn-secondary"
+                >
+                    Open order
+                </button>
+            </div>
+            {form.errors.code && (
+                <p role="alert" className="mt-1 text-sm text-destructive">
+                    {form.errors.code}
+                </p>
+            )}
+        </form>
+    );
+}
+
 export default function TailorDashboard({
     decide,
     payments,
@@ -182,6 +234,8 @@ export default function TailorDashboard({
     overdue,
     dueSoon,
     owed,
+    changes,
+    parcels,
     refunds,
     stats,
 }: Props) {
@@ -215,6 +269,8 @@ export default function TailorDashboard({
         !overdue.length &&
         !dueSoon.length &&
         !owed.length &&
+        !changes.length &&
+        !parcels.length &&
         !refunds.length;
 
     return (
@@ -228,6 +284,8 @@ export default function TailorDashboard({
                 </p>
             </header>
 
+            <CollectForm />
+
             {decide.length > 0 && (
                 <Section title="Needs your decision" count={decide.length}>
                     <ul className="space-y-2">
@@ -237,6 +295,16 @@ export default function TailorDashboard({
                                 order={order}
                                 onReject={setRejectTarget}
                             />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {changes.length > 0 && (
+                <Section title="Change requests" count={changes.length}>
+                    <ul className="space-y-2">
+                        {changes.map((order) => (
+                            <Ticket key={order.id} order={order} />
                         ))}
                     </ul>
                 </Section>
@@ -274,6 +342,16 @@ export default function TailorDashboard({
                 <Section title="Due this week" count={dueSoon.length}>
                     <ul className="space-y-2">
                         {dueSoon.map((order) => (
+                            <Ticket key={order.id} order={order} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
+
+            {parcels.length > 0 && (
+                <Section title="Parcels to send" count={parcels.length}>
+                    <ul className="space-y-2">
+                        {parcels.map((order) => (
                             <Ticket key={order.id} order={order} />
                         ))}
                     </ul>

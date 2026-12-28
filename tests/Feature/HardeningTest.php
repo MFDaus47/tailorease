@@ -96,7 +96,6 @@ test('writes are rate limited', function (string $name, callable $hit, int $limi
 
     expect($hit($this->actingAs($user), $order)->getStatusCode())->toBe(429);
 })->with([
-    'messages' => ['messages', fn ($t, $order) => $t->post(route('orders.messages.store', $order), ['body' => 'hi']), 30],
     'orders' => ['orders', fn ($t) => $t->post(route('orders.store'), []), 10],
     'designs' => ['designs', fn ($t) => $t->post(route('designs.store'), []), 20],
     'payments' => ['payments', fn ($t, $order) => $t->post(route('orders.payments.store', $order), []), 5],

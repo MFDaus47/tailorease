@@ -1,4 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import AppLogoIcon from '@/components/app-logo-icon';
 
 /** Whatever the shop has not filled in yet arrives as null. */
 type Shop = Record<'name' | 'address' | 'phone' | 'email', string | null>;
@@ -91,9 +92,10 @@ export default function Privacy({
             <main className="mx-auto max-w-3xl px-5 py-8 text-foreground">
                 <Link
                     href="/"
-                    className="inline-flex min-h-11 items-center text-sm font-semibold underline"
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold"
                 >
-                    {name}
+                    <AppLogoIcon className="size-8 flex-none" />
+                    <span className="underline">{name}</span>
                 </Link>
 
                 <h1 className="mt-4 font-display text-4xl leading-tight font-bold">

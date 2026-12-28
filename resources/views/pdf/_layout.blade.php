@@ -25,6 +25,9 @@
             <h1>{{ $title }}</h1>
             <div class="muted">No. {{ $number }}</div>
             <div class="muted">Date {{ $date }}</div>
+            @if($amended ?? null)
+                <div class="muted">Amended {{ $amended }}</div>
+            @endif
         </td>
         <td class="right">
             <div class="strong">{{ $shop['name'] }}</div>

@@ -30,6 +30,12 @@ class OrderPolicy
         return $this->ownCustomer($user, $order);
     }
 
+    /** Ask to change quantities, and answer the tailor's new terms. */
+    public function amend(User $user, Order $order): Response
+    {
+        return $this->ownCustomer($user, $order);
+    }
+
     /** Cancel: the tailor any order, a customer their own. Whether the status allows it is OrderStatus's call. */
     public function cancel(User $user, Order $order): Response
     {
@@ -38,6 +44,12 @@ class OrderPolicy
 
     /** Pay, and see the payment pages. */
     public function pay(User $user, Order $order): Response
+    {
+        return $this->ownCustomer($user, $order);
+    }
+
+    /** Say a sent parcel arrived. */
+    public function receive(User $user, Order $order): Response
     {
         return $this->ownCustomer($user, $order);
     }

@@ -38,6 +38,8 @@ class Documents
             'number' => $invoice ? self::invoiceNumber($order) : 'QT-'.substr((string) $order->number, 3),
             'date' => Shop::today()->format('j M Y'),
             'due_date' => $order->due_date?->format('j M Y'),
+            // Says the paper replaces an earlier one with different quantities.
+            'amended' => $order->amended_at ? Shop::format($order->amended_at, 'j M Y') : null,
             'lines' => self::lines($order),
             'delivery_fee_sen' => (int) $order->delivery_fee_sen,
             'total_sen' => $total,

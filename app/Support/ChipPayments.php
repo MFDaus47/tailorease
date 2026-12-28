@@ -36,9 +36,10 @@ class ChipPayments
      *
      * @throws \Throwable when CHIP cannot be reached or refuses; the caller removes the payment
      */
-    public static function start(Payment $payment, Order $order): void
+    public static function start(Payment $payment, Order $order, ?string $back = null): void
     {
-        $back = route('orders.payments.chip-return', $order);
+        // A QR is paid on a phone that may not be signed in, so it gets its own return page.
+        $back ??= route('orders.payments.chip-return', $order);
         $callback = route('chip.callback');
 
         $purchase = self::http()->post('purchases/', [
@@ -111,6 +112,16 @@ class ChipPayments
             self::settle($payment);
         } elseif (in_array($status, self::DEAD, true)) {
             self::reject($payment, "Not completed on CHIP ({$status}).");
+        }
+    }
+
+    /** Stops a purchase being paid later. Best effort: a late payment is still caught by settle(). */
+    public static function cancel(Payment $payment): void
+    {
+        try {
+            self::http()->post("purchases/{$payment->chip_purchase_id}/cancel/");
+        } catch (ConnectionException $e) {
+            Log::warning('chip.cancel_failed', ['payment_id' => (string) $payment->id, 'error' => $e->getMessage()]);
         }
     }
 

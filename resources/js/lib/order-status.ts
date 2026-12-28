@@ -116,12 +116,27 @@ export type Standing = {
     fulfilment?: string;
     /** A payment that does not count yet: `shop` is waiting for the shop to confirm it, `online` was started and not finished. */
     paymentPending?: 'shop' | 'online' | null;
+    /** The day a delivery order was handed to the courier, or null while it is still at the shop. */
+    dispatchedAt?: string | null;
+    /** An open change request: `pending` waits for the shop, `awaiting_customer` for the customer. */
+    changeRequest?: 'pending' | 'awaiting_customer' | null;
 };
 
 /** Where the status alone would give the wrong answer: a payment on its way, a paid balance, or a delivery. */
 function exception(order: Standing, role: Role): [Who, string] | null {
     const tailor = role === 'tailor';
     const delivery = order.fulfilment === 'delivery';
+
+    // The order is held until a change request is settled, so that comes before anything else.
+    if (order.changeRequest === 'awaiting_customer') {
+        return tailor
+            ? ['other', 'Waiting for the customer to answer the new terms']
+            : ['you', 'Answer the shop’s new terms'];
+    }
+
+    if (order.changeRequest === 'pending' && tailor) {
+        return ['you', 'Answer the change request'];
+    }
 
     if (order.status === 'accepted' || order.status === 'ready') {
         if (order.paymentPending === 'shop') {
@@ -143,10 +158,22 @@ function exception(order: Standing, role: Role): [Who, string] | null {
         return null;
     }
 
+    // A parcel can leave before it is paid, when the shop gave a reason.
+    if (delivery && order.dispatchedAt) {
+        return order.owed === 0
+            ? [
+                  'other',
+                  tailor ? 'Sent. Waiting to arrive' : 'On its way to you',
+              ]
+            : tailor
+              ? ['other', 'Sent. Waiting for the balance']
+              : ['you', 'On its way. Pay the balance'];
+    }
+
     if (order.owed === 0) {
         return tailor
             ? delivery
-                ? ['you', 'Deliver it, then mark it completed']
+                ? ['you', 'Send the parcel']
                 : null
             : delivery
               ? ['other', 'Paid. The shop delivers it next']

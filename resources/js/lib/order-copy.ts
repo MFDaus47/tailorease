@@ -39,6 +39,15 @@ export function orderCopy(order: CopyOrder): Copy {
               }
             : open;
 
+    // Nothing moves until the customer answers, so that comes before the status.
+    if (order.changeRequest === 'awaiting_customer') {
+        return {
+            headline: `${title} needs your answer.`,
+            say: 'The shop can make your change, with new terms. Accept or decline them.',
+            action: open,
+        };
+    }
+
     switch (order.status) {
         case 'pending':
             return {
@@ -74,12 +83,20 @@ export function orderCopy(order: CopyOrder): Copy {
             };
         case 'ready':
             return {
-                headline: `${title} is ready.`,
-                say: checking
-                    ? `The shop is checking your payment, then ${delivery ? 'it delivers your order' : 'you can collect it'}.`
-                    : order.owed > 0
-                      ? `Pay the balance and ${delivery ? 'the shop delivers it' : 'collect it from the shop'}.`
-                      : `It is paid in full. ${delivery ? 'The shop delivers it next' : 'Collect it from the shop'}.`,
+                headline: order.dispatchedAt
+                    ? `${title} is on its way.`
+                    : `${title} is ready.`,
+                say: order.dispatchedAt
+                    ? checking
+                        ? 'The shop has sent it and is checking your payment.'
+                        : order.owed > 0
+                          ? 'The shop has sent it. Pay the balance, then confirm here when it arrives.'
+                          : 'The shop has sent it. Confirm here when it arrives.'
+                    : checking
+                      ? `The shop is checking your payment, then ${delivery ? 'it delivers your order' : 'you can collect it'}.`
+                      : order.owed > 0
+                        ? `Pay the balance and ${delivery ? 'the shop delivers it' : 'collect it from the shop'}.`
+                        : `It is paid in full. ${delivery ? 'The shop delivers it next' : 'Collect it from the shop'}.`,
                 action: payAction('balance'),
             };
         case 'completed':
