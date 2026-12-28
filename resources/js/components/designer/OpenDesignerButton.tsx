@@ -18,6 +18,8 @@ interface OpenDesignerButtonProps {
     trimColor?: string;
     /** Where the designer sends the customer after Save. The server keeps only local paths. */
     returnTo?: string;
+    /** Opens the designer at Name & number, for the team list of this order line. */
+    teamLine?: number;
     label?: string;
     variant?: 'primary' | 'outline';
     disabled?: boolean;
@@ -41,6 +43,7 @@ export default function OpenDesignerButton({
     original,
     trimColor,
     returnTo,
+    teamLine,
     label,
     variant = 'primary',
     disabled = false,
@@ -77,6 +80,11 @@ export default function OpenDesignerButton({
 
         if (modelPath) {
             params.set('model', modelPath);
+        }
+
+        if (teamLine !== undefined) {
+            params.set('part', 'kit');
+            params.set('line', String(teamLine));
         }
 
         if (rasterUrls.length > 0) {

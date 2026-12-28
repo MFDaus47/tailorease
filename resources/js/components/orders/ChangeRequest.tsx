@@ -10,6 +10,14 @@ import {
 } from '@/components/ui/dialog';
 import { formatMytDate } from '@/lib/datetime';
 import { formatRM } from '@/lib/money';
+import {
+    checkPlayers,
+    comparePlayers,
+    countSizes,
+    realPlayers,
+} from '@/lib/team-list';
+import type { Player } from '@/lib/team-list';
+import TeamListEditor from './TeamListEditor';
 
 type Figures = {
     quantity: number;
@@ -37,6 +45,9 @@ export type ChangeRequest = {
         product: string;
         before: Record<string, number>;
         after: Record<string, number>;
+        /** Both empty when the line has no team list. */
+        playersBefore: Player[];
+        players: Player[];
     }>;
     before: Figures;
     after: Figures;
@@ -48,6 +59,8 @@ export type Amendable = {
     lines: Array<{
         product: string;
         sizes: Array<{ size: string; quantity: number; priceSen: number }>;
+        /** The team list. Empty when the line was ordered by quantity. */
+        players: Player[];
     }>;
     deliveryFeeSen: number;
     totalSen: number;
@@ -90,7 +103,9 @@ function Changes({ request }: { request: ChangeRequest }) {
                     (size) => (line.before[size] ?? 0) !== line.after[size],
                 );
 
-                return changed.length === 0 ? null : (
+                const team = comparePlayers(line.playersBefore, line.players);
+
+                return changed.length + team.length === 0 ? null : (
                     <div key={index}>
                         <p className="font-medium text-foreground">
                             {line.product}
@@ -105,6 +120,13 @@ function Changes({ request }: { request: ChangeRequest }) {
                                 </li>
                             ))}
                         </ul>
+                        {team.length > 0 && (
+                            <ul className="mt-1 max-h-60 space-y-0.5 overflow-y-auto">
+                                {team.map((change, row) => (
+                                    <li key={row}>{change}</li>
+                                ))}
+                            </ul>
+                        )}
                     </div>
                 );
             })}
@@ -428,6 +450,14 @@ function ChangeForm({
             ),
         ),
     );
+    // One team list per line, or null where the line was ordered by quantity.
+    const [teams, setTeams] = useState<Array<Player[] | null>>(() =>
+        start.lines.map((line) =>
+            line.players.length > 0 ? line.players : null,
+        ),
+    );
+    const codesOf = (index: number) =>
+        start.lines[index].sizes.map((s) => s.size);
     const [reason, setReason] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -443,8 +473,18 @@ function ChangeForm({
             ),
         start.deliveryFeeSen,
     );
-    const changed = start.lines.some((line, index) =>
-        line.sizes.some((s) => number(values[index][s.size]) !== s.quantity),
+    const changed = start.lines.some(
+        (line, index) =>
+            line.sizes.some(
+                (s) => number(values[index][s.size]) !== s.quantity,
+            ) ||
+            JSON.stringify(realPlayers(teams[index] ?? [])) !==
+                JSON.stringify(realPlayers(line.players)),
+    );
+    const badList = teams.some(
+        (team, index) =>
+            team !== null &&
+            checkPlayers(team, codesOf(index)).blocking.length > 0,
     );
     const invalid = values.some((sizes) =>
         Object.values(sizes).some(
@@ -460,11 +500,13 @@ function ChangeForm({
     );
     const problem = invalid
         ? 'Use whole numbers from 0 to 1000.'
-        : emptyLine
-          ? 'Keep at least one piece of each product.'
-          : totalSen < amendable.paidSen
-            ? `The new total cannot be less than the ${rm(amendable.paidSen)} you have paid.`
-            : null;
+        : badList
+          ? 'Fix the team list first.'
+          : emptyLine
+            ? 'Keep at least one piece of each product.'
+            : totalSen < amendable.paidSen
+              ? `The new total cannot be less than the ${rm(amendable.paidSen)} you have paid.`
+              : null;
 
     const submit = (event: React.FormEvent) => {
         event.preventDefault();
@@ -473,7 +515,11 @@ function ChangeForm({
         router.post(
             `/orders/${orderId}/amendments`,
             {
-                items: values.map((sizes) => ({ sizes })),
+                items: values.map((sizes, index) => {
+                    const team = teams[index];
+
+                    return team ? { players: realPlayers(team) } : { sizes };
+                }),
                 reason: reason.trim(),
             },
             {
@@ -493,7 +539,44 @@ function ChangeForm({
                     <legend className="mb-2 text-sm font-medium text-foreground">
                         {line.product}
                     </legend>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    {teams[index] && (
+                        <div>
+                            <TeamListEditor
+                                players={teams[index]}
+                                codes={codesOf(index)}
+                                onChange={(players) => {
+                                    const counts = countSizes(
+                                        players,
+                                        codesOf(index),
+                                    );
+                                    setTeams((current) =>
+                                        current.map((team, i) =>
+                                            i === index ? players : team,
+                                        ),
+                                    );
+                                    // The total below is worked out from the quantities.
+                                    setValues((current) =>
+                                        current.map((sizes, i) =>
+                                            i === index
+                                                ? Object.fromEntries(
+                                                      Object.entries(
+                                                          counts,
+                                                      ).map(([size, count]) => [
+                                                          size,
+                                                          String(count),
+                                                      ]),
+                                                  )
+                                                : sizes,
+                                        ),
+                                    );
+                                }}
+                            />
+                        </div>
+                    )}
+                    <div
+                        hidden={teams[index] !== null}
+                        className="grid grid-cols-3 gap-2 sm:grid-cols-6"
+                    >
                         {line.sizes.map((s) => (
                             <label
                                 key={s.size}
@@ -599,7 +682,9 @@ export function RequestChange({
         <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <p className="text-sm font-semibold text-foreground">
-                    Need different quantities?
+                    {amendable.lines.some((line) => line.players.length > 0)
+                        ? 'Need to change the team list?'
+                        : 'Need different quantities?'}
                 </p>
                 <p className="text-xs text-muted-foreground">
                     {amendable.closesAt
@@ -619,8 +704,8 @@ export function RequestChange({
                     <DialogHeader>
                         <DialogTitle>Request a change</DialogTitle>
                         <DialogDescription>
-                            Enter the quantities you want. Prices stay the same
-                            as on your order.
+                            Enter what you want instead. Prices stay the same as
+                            on your order.
                         </DialogDescription>
                     </DialogHeader>
                     <ChangeForm

@@ -80,6 +80,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('tailor')->group(function () {
         Route::inertia('print-lab', 'PrintLab')->name('print-lab');
         Route::get('orders/{order}/print.ai', [FileController::class, 'ai'])->middleware('throttle:20,1,print-file')->name('orders.ai');
+        // "Download all" asks for one after another, so a full team needs more room than the single file.
+        Route::get('orders/{order}/players/{line}/{player}/print.ai', [FileController::class, 'playerAi'])->whereNumber(['line', 'player'])->middleware('throttle:120,1,player-file')->name('orders.players.ai');
         Route::get('incoming', [TailorOrderController::class, 'incoming'])->name('incoming');
         Route::post('incoming/{order}/accept', [TailorOrderController::class, 'accept'])->name('incoming.accept');
         Route::post('incoming/{order}/reject', [TailorOrderController::class, 'reject'])->name('incoming.reject');

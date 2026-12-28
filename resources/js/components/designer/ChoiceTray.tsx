@@ -7,7 +7,6 @@ import { CLOTH_COLOURS, clothName } from '../../lib/studio-parts';
 import type { StudioPart } from '../../lib/studio-parts';
 import { buildLook, STUDIO_TEMPLATES } from '../../lib/studio-templates';
 import type { Look } from '../../lib/studio-templates';
-import type { TeamKit } from '../../lib/team-kit';
 import type {
     BackgroundElement,
     DesignElement,
@@ -16,9 +15,11 @@ import type {
 import AssetLibrary from './AssetLibrary';
 import type { LibrarySticker } from './AssetLibrary';
 import BackgroundChoices from './BackgroundChoices';
+import KitChoices from './KitChoices';
+import type { KitChoicesProps } from './KitChoices';
 import { PatternArt } from './PatternArt';
 
-interface ChoiceTrayProps {
+interface ChoiceTrayProps extends KitChoicesProps {
     part: StudioPart;
     template: GarmentTemplate | null;
     shirtColor: string;
@@ -46,9 +47,6 @@ interface ChoiceTrayProps {
     onAddLine: () => void;
     stickers: LibrarySticker[];
     onAddSticker: (sticker: { id: string; name: string; svg: string }) => void;
-    /** The name and number already on the back, if any. */
-    kit: TeamKit | null;
-    onAddTeamKit: (kit: TeamKit) => void;
 }
 
 const SHAPES: { id: ShapeType; label: string }[] = [
@@ -59,8 +57,6 @@ const SHAPES: { id: ShapeType; label: string }[] = [
     { id: 'diamond', label: 'Diamond' },
     { id: 'hexagon', label: 'Hexagon' },
 ];
-
-const KIT_FONTS = ['Bebas Neue', 'Oswald', 'Montserrat', 'Poppins'] as const;
 
 /** What a browser can draw and the shop can print. Naming them also makes an iPhone hand over a JPG, not a HEIC. */
 const PICTURES = [
@@ -76,9 +72,6 @@ const MAX_PICTURE_MB = 25;
 
 const big =
     'flex min-h-14 min-w-20 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold text-foreground transition-colors hover:border-primary/60 hover:bg-foreground/10';
-
-const field =
-    'w-full rounded-md border border-input bg-background px-2.5 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/25';
 
 /** A tiny shirt drawn in the look's own colours, so a template is chosen by eye. */
 function LookThumb({ look }: { look: Look }) {
@@ -133,7 +126,12 @@ export default function ChoiceTray(props: ChoiceTrayProps) {
     return (
         <section
             aria-label={part.label}
-            className="max-h-[42vh] shrink-0 overflow-y-auto border-t border-border bg-card px-4 py-3 md:max-h-[34vh]"
+            className={`shrink-0 overflow-y-auto border-t border-border bg-card px-4 py-3 ${
+                part.kind === 'kit' && props.team?.players
+                    ? // A list needs height more than width, so on a wide screen it stands beside the shirt.
+                      'max-h-[52vh] lg:max-h-none lg:w-[27rem] lg:border-t-0 lg:border-l'
+                    : 'max-h-[42vh] md:max-h-[34vh]'
+            }`}
         >
             {part.kind === 'colour' && <ColourChoices {...props} part={part} />}
             {part.kind === 'style' && <StyleChoices {...props} />}
@@ -493,78 +491,5 @@ function ArtChoices({
                 </div>
             )}
         </div>
-    );
-}
-
-function KitChoices({ kit: worn, onAddTeamKit }: ChoiceTrayProps) {
-    const [kit, setKit] = useState<TeamKit>(
-        () => worn ?? { name: '', number: '10', fontFamily: 'Bebas Neue' },
-    );
-    // A font picked under Fine-tune stays in the list, so the box never shows a different one.
-    const fonts = [...new Set<string>([...KIT_FONTS, kit.fontFamily])];
-
-    return (
-        <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-                event.preventDefault();
-                onAddTeamKit(kit);
-            }}
-        >
-            <h2 className="text-base font-bold text-foreground">
-                Name and number{' '}
-                <span className="ml-2 text-sm font-normal text-muted-foreground">
-                    Goes on the back, centred.
-                </span>
-            </h2>
-            <div className="grid gap-2 sm:grid-cols-[1fr_96px_160px_auto]">
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                    Name
-                    <input
-                        className={field}
-                        value={kit.name}
-                        maxLength={16}
-                        placeholder="Surname"
-                        onChange={(event) =>
-                            setKit({ ...kit, name: event.target.value })
-                        }
-                    />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                    Number
-                    <input
-                        className={field}
-                        value={kit.number}
-                        maxLength={3}
-                        inputMode="numeric"
-                        onChange={(event) =>
-                            setKit({ ...kit, number: event.target.value })
-                        }
-                    />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                    Lettering
-                    <select
-                        className={field}
-                        value={kit.fontFamily}
-                        onChange={(event) =>
-                            setKit({ ...kit, fontFamily: event.target.value })
-                        }
-                    >
-                        {fonts.map((font) => (
-                            <option key={font} value={font}>
-                                {font}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <button
-                    type="submit"
-                    className="self-end rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:brightness-110"
-                >
-                    {worn ? 'Update the back' : 'Add to back'}
-                </button>
-            </div>
-        </form>
     );
 }
