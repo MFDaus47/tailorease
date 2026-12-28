@@ -18,6 +18,7 @@ import { useState, useRef, useEffect } from 'react';
 import ShirtPreview from '@/components/apparel/ShirtPreview';
 import OpenDesignerButton from '@/components/designer/OpenDesignerButton';
 import TeamListEditor from '@/components/orders/TeamListEditor';
+import TeamListSummary from '@/components/orders/TeamListSummary';
 import {
     Dialog,
     DialogContent,
@@ -63,7 +64,6 @@ import {
 import type { BulkSize, ProductSize } from '@/lib/sizes';
 import { teamKitOf, withPlayer } from '@/lib/team-kit';
 import {
-    blankPlayer,
     checkPlayers,
     countSizes,
     isBlank,
@@ -336,8 +336,9 @@ function OrderItemCard({
     isOnly,
     onSizeChange,
     onPlayersChange,
-    onPreviewPlayer,
-    previewing,
+    ownFile,
+    designed,
+    openDesigner,
     onRemove,
 }: {
     item: OrderItem;
@@ -345,9 +346,11 @@ function OrderItemCard({
     isOnly: boolean;
     onSizeChange: (uid: string, size: BulkSize, val: number) => void;
     onPlayersChange: (uid: string, players: Player[] | null) => void;
-    /** Left out when the design has no sample name or number to swap. */
-    onPreviewPlayer?: (row: number) => void;
-    previewing: number | null;
+    /** The artwork is an uploaded file, which never opens in the designer, so its team list is typed here. */
+    ownFile: boolean;
+    designed: boolean;
+    /** The button to this line's team list in the designer. */
+    openDesigner: React.ReactNode;
     onRemove: (uid: string) => void;
 }) {
     const { product, sizes, players } = item;
@@ -432,18 +435,7 @@ function OrderItemCard({
                                 setSetAside(players ?? []);
                             }
 
-                            onPlayersChange(
-                                item.uid,
-                                !team
-                                    ? null
-                                    : setAside.length > 0
-                                      ? setAside
-                                      : [
-                                            blankPlayer(),
-                                            blankPlayer(),
-                                            blankPlayer(),
-                                        ],
-                            );
+                            onPlayersChange(item.uid, team ? setAside : null);
                         }}
                         className={`min-h-11 rounded-md border px-4 text-sm ${(players !== null) === team ? 'border-primary bg-card font-semibold text-foreground ring-1 ring-primary' : 'border-border bg-muted text-foreground'}`}
                     >
@@ -457,15 +449,23 @@ function OrderItemCard({
                 </p>
             </div>
 
-            {players !== null && (
-                <TeamListEditor
-                    players={players}
-                    codes={codes}
-                    onChange={(next) => onPlayersChange(item.uid, next)}
-                    onPreview={onPreviewPlayer}
-                    previewing={previewing}
-                />
-            )}
+            {players !== null &&
+                (ownFile ? (
+                    <div className="px-5 py-4">
+                        <TeamListEditor
+                            players={players}
+                            codes={codes}
+                            onChange={(next) => onPlayersChange(item.uid, next)}
+                        />
+                    </div>
+                ) : (
+                    <TeamListSummary
+                        players={players}
+                        codes={codes}
+                        designed={designed}
+                        action={openDesigner}
+                    />
+                ))}
 
             {/* Size rows */}
             <div className="divide-y divide-border" hidden={players !== null}>
@@ -1295,6 +1295,8 @@ export default function OrderForm({
                 productId: item.product.id,
                 sizes: item.sizes,
                 players: item.players,
+                name: item.product.name,
+                codes: sizeCodes(item.product.sizes),
             })),
             hadFile: upload !== null,
         });
@@ -1650,18 +1652,25 @@ export default function OrderForm({
                             isOnly={orderItems.length === 1}
                             onSizeChange={handleSizeChange}
                             onPlayersChange={handlePlayersChange}
-                            onPreviewPlayer={
-                                sampleKit
-                                    ? (row) => {
-                                          setShownPlayer([item.uid, row]);
-                                          setShowPreview(true);
-                                      }
-                                    : undefined
-                            }
-                            previewing={
-                                shownPlayer?.[0] === item.uid
-                                    ? shownPlayer[1]
-                                    : null
+                            ownFile={studio === null && fileName !== null}
+                            designed={studio !== null}
+                            openDesigner={
+                                <OpenDesignerButton
+                                    {...designerProps}
+                                    teamLine={index}
+                                    label={
+                                        realPlayers(item.players ?? []).length >
+                                        0
+                                            ? 'Edit in the designer'
+                                            : 'Add players in the designer'
+                                    }
+                                    variant={
+                                        realPlayers(item.players ?? []).length >
+                                        0
+                                            ? 'outline'
+                                            : 'primary'
+                                    }
+                                />
                             }
                             onRemove={handleRemoveItem}
                         />
@@ -2126,17 +2135,19 @@ export default function OrderForm({
                                         </div>
                                         <p className="mt-2 text-xs text-muted-foreground">
                                             {!sampleKit.name
-                                                ? 'Your design has a number on the back but no name, so names will not be printed. Add a sample name in the designer if you want them.'
+                                                ? 'Your design has a number on the back but no name, so names will not be printed. You can change that in the designer.'
                                                 : !sampleKit.number
-                                                  ? 'Your design has a name on the back but no number, so numbers will not be printed. Add a sample number in the designer if you want them.'
+                                                  ? 'Your design has a name on the back but no number, so numbers will not be printed. You can change that in the designer.'
                                                   : 'Names print in capitals. A long name gets smaller to fit the back.'}
                                         </p>
                                     </>
                                 ) : (
                                     <p className="rounded-md border border-border bg-muted px-3 py-2.5 text-sm text-foreground">
                                         {studio
-                                            ? 'Your design has no name and number on the back yet. Open it in the designer and use Name and number to add a sample player. Each shirt then gets its own.'
-                                            : 'To see and print each player’s name and number, make the design in the designer and add a sample name and number on the back. With an uploaded file, the shop gets your list and adds them by hand.'}
+                                            ? 'Your design has no name and number on the back yet. Open the team list in the designer to add them.'
+                                            : fileName
+                                              ? 'The shop gets your list with your file, and adds the names and numbers by hand.'
+                                              : 'Design the shirt in the designer to see each player’s name and number on it.'}
                                     </p>
                                 )}
                             </div>

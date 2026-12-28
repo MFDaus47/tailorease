@@ -2,7 +2,6 @@ import {
     AlertTriangle,
     ClipboardPaste,
     Download,
-    Eye,
     FileSpreadsheet,
     Plus,
     Trash2,
@@ -26,11 +25,11 @@ const TEMPLATE = '/downloads/team-list-template.xlsx';
 const field =
     'h-11 w-full min-w-0 rounded-md border border-input bg-[var(--field)] px-2.5 text-sm text-foreground focus:border-ring focus:ring-2 focus:ring-ring/20 focus:outline-none';
 const columns =
-    'grid grid-cols-[minmax(0,1fr)_3.5rem_4.75rem_2.75rem] items-center gap-2 sm:grid-cols-[2rem_minmax(0,1fr)_5rem_6rem_2.75rem]';
+    'grid grid-cols-[minmax(0,1fr)_3.5rem_4.75rem_2.75rem] items-center gap-2 @lg:grid-cols-[2rem_minmax(0,1fr)_5rem_6rem_2.75rem]';
 
 /** The table behind a team order: type players in, paste them, or read them out of an Excel file. */
 export default function TeamListEditor({
-    players,
+    players: given,
     codes,
     onChange,
     onPreview,
@@ -40,10 +39,15 @@ export default function TeamListEditor({
     /** The sizes this product is sold in. */
     codes: string[];
     onChange: (players: Player[]) => void;
-    /** Shows one player's shirt. Left out where there is no shirt to show. */
+    /** Told which player is being worked on, to show their shirt. */
     onPreview?: (row: number) => void;
     previewing?: number | null;
 }) {
+    // An empty list starts with a few rows to type in.
+    const players =
+        given.length > 0
+            ? given
+            : [blankPlayer(), blankPlayer(), blankPlayer()];
     const id = useId();
     const fileInput = useRef<HTMLInputElement>(null);
     const table = useRef<HTMLDivElement>(null);
@@ -128,7 +132,7 @@ export default function TeamListEditor({
 
     return (
         <div
-            className="space-y-4 px-5 py-4"
+            className="@container space-y-4"
             onDragOver={(event) => event.preventDefault()}
             onDrop={(event) => {
                 event.preventDefault();
@@ -273,107 +277,99 @@ export default function TeamListEditor({
                 </div>
             )}
 
-            {players.length > 0 && (
-                <div ref={table} role="group" aria-label="Team list">
-                    <div
-                        aria-hidden
-                        className={`${columns} pb-1.5 text-xs font-medium text-muted-foreground`}
-                    >
-                        <span className="hidden sm:block" />
-                        <span>Name on shirt</span>
-                        <span>No.</span>
-                        <span>Size</span>
-                        <span />
-                    </div>
-                    <ol className="space-y-2">
-                        {players.map((player, row) => (
-                            <li key={row} className={columns}>
-                                {onPreview && !isBlank(player) ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => onPreview(row)}
-                                        aria-pressed={previewing === row}
-                                        aria-label={`Show the shirt of player ${row + 1}`}
-                                        className={`hidden h-8 w-8 items-center justify-center rounded-md sm:flex ${previewing === row ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
-                                    >
-                                        <Eye size={15} />
-                                    </button>
-                                ) : (
-                                    <span className="hidden text-center font-mono text-xs text-muted-foreground sm:block">
-                                        {row + 1}
-                                    </span>
-                                )}
-                                <input
-                                    data-name
-                                    value={player.name}
-                                    maxLength={MAX_NAME}
-                                    onChange={(event) =>
-                                        edit(row, { name: event.target.value })
-                                    }
-                                    aria-label={`Player ${row + 1} name`}
-                                    placeholder="Name"
-                                    autoComplete="off"
-                                    className={field}
-                                />
-                                <input
-                                    value={player.number}
-                                    inputMode="numeric"
-                                    maxLength={3}
-                                    onChange={(event) =>
-                                        edit(row, {
-                                            number: event.target.value.replace(
-                                                /\D/g,
-                                                '',
-                                            ),
-                                        })
-                                    }
-                                    aria-label={`Player ${row + 1} number`}
-                                    placeholder="0"
-                                    autoComplete="off"
-                                    className={`${field} text-center font-mono`}
-                                />
-                                <select
-                                    value={player.size}
-                                    onChange={(event) =>
-                                        edit(row, { size: event.target.value })
-                                    }
-                                    onKeyDown={(event) => {
-                                        if (
-                                            event.key === 'Enter' &&
-                                            row === players.length - 1
-                                        ) {
-                                            event.preventDefault();
-                                            add();
-                                        }
-                                    }}
-                                    aria-label={`Player ${row + 1} size`}
-                                    aria-invalid={problemRows.has(row)}
-                                    className={`${field} aria-invalid:border-destructive`}
-                                >
-                                    <option value="">Size</option>
-                                    {codes.map((code) => (
-                                        <option key={code}>{code}</option>
-                                    ))}
-                                </select>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        onChange(
-                                            players.filter(
-                                                (_, index) => index !== row,
-                                            ),
-                                        )
-                                    }
-                                    aria-label={`Remove player ${row + 1}`}
-                                    className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                >
-                                    <Trash2 size={15} />
-                                </button>
-                            </li>
-                        ))}
-                    </ol>
+            <div ref={table} role="group" aria-label="Team list">
+                <div
+                    aria-hidden
+                    className={`${columns} pb-1.5 text-xs font-medium text-muted-foreground`}
+                >
+                    <span className="hidden @lg:block" />
+                    <span>Name on shirt</span>
+                    <span>No.</span>
+                    <span>Size</span>
+                    <span />
                 </div>
-            )}
+                <ol className="space-y-2">
+                    {players.map((player, row) => (
+                        <li
+                            key={row}
+                            className={`${columns} ${previewing === row ? 'rounded-md ring-2 ring-primary ring-offset-2 ring-offset-card' : ''}`}
+                            onFocus={() => onPreview?.(row)}
+                        >
+                            <span
+                                className={`hidden text-center font-mono text-xs @lg:block ${previewing === row ? 'font-bold text-foreground' : 'text-muted-foreground'}`}
+                            >
+                                {row + 1}
+                            </span>
+                            <input
+                                data-name
+                                value={player.name}
+                                maxLength={MAX_NAME}
+                                onChange={(event) =>
+                                    edit(row, { name: event.target.value })
+                                }
+                                aria-label={`Player ${row + 1} name`}
+                                placeholder="Name"
+                                autoComplete="off"
+                                className={field}
+                            />
+                            <input
+                                value={player.number}
+                                inputMode="numeric"
+                                maxLength={3}
+                                onChange={(event) =>
+                                    edit(row, {
+                                        number: event.target.value.replace(
+                                            /\D/g,
+                                            '',
+                                        ),
+                                    })
+                                }
+                                aria-label={`Player ${row + 1} number`}
+                                placeholder="0"
+                                autoComplete="off"
+                                className={`${field} text-center font-mono`}
+                            />
+                            <select
+                                value={player.size}
+                                onChange={(event) =>
+                                    edit(row, { size: event.target.value })
+                                }
+                                onKeyDown={(event) => {
+                                    if (
+                                        event.key === 'Enter' &&
+                                        row === players.length - 1
+                                    ) {
+                                        event.preventDefault();
+                                        add();
+                                    }
+                                }}
+                                aria-label={`Player ${row + 1} size`}
+                                aria-invalid={problemRows.has(row)}
+                                className={`${field} aria-invalid:border-destructive`}
+                            >
+                                <option value="">Size</option>
+                                {codes.map((code) => (
+                                    <option key={code}>{code}</option>
+                                ))}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    onChange(
+                                        players.filter(
+                                            (_, index) => index !== row,
+                                        ),
+                                    )
+                                }
+                                aria-label={`Remove player ${row + 1}`}
+                                className="flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            >
+                                <Trash2 size={15} />
+                            </button>
+                        </li>
+                    ))}
+                </ol>
+            </div>
 
             <button
                 type="button"

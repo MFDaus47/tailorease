@@ -44,7 +44,7 @@ import type {
     PrintZone,
 } from '../types/designer';
 
-function generateId() {
+export function generateId() {
     return `el_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 

@@ -6,6 +6,13 @@ import { safeFrame } from './panel-space';
 
 export type TeamKit = { name: string; number: string; fontFamily: string };
 
+/** What stands on the back of a team design until each player's own lettering takes its place. */
+export const SAMPLE_KIT: TeamKit = {
+    name: 'PLAYER',
+    number: '10',
+    fontFamily: 'Bebas Neue',
+};
+
 type Line = 'Name' | 'Number';
 
 const isLine = (element: DesignElement, line: Line): element is TextElement =>

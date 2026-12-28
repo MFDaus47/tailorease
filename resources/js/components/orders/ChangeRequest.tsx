@@ -540,7 +540,7 @@ function ChangeForm({
                         {line.product}
                     </legend>
                     {teams[index] && (
-                        <div className="-mx-5">
+                        <div>
                             <TeamListEditor
                                 players={teams[index]}
                                 codes={codesOf(index)}
