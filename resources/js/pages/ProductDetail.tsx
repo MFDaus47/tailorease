@@ -65,7 +65,7 @@ export default function ProductDetail({ product }: { product: Product }) {
                         <img
                             src={productPicture(product)}
                             alt={product.name}
-                            className="absolute inset-0 h-full w-full scale-[1.1] object-contain"
+                            className="absolute inset-0 h-full w-full object-contain"
                         />
                     </div>
 

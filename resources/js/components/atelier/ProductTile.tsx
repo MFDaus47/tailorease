@@ -40,7 +40,7 @@ export function ProductTile({
                     alt=""
                     loading="lazy"
                     draggable={false}
-                    className="absolute inset-0 h-full w-full scale-[1.14] object-contain transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:scale-[1.2]"
+                    className="absolute inset-0 h-full w-full object-contain transition-transform duration-500 ease-out group-hover:-translate-y-1 group-hover:scale-[1.04]"
                 />
             </div>
             <p className="mt-3 font-display text-xl leading-tight font-bold">

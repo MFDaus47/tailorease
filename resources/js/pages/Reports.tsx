@@ -384,7 +384,7 @@ export default function Reports({
                         'No accepted orders yet'
                     ) : (
                         <>
-                            {acceptedOrders}{' '}
+                            {acceptedOrders} accepted{' '}
                             {acceptedOrders === 1 ? 'order' : 'orders'}
                             {averageOrder !== null &&
                                 ` · about ${formatRM(averageOrder)} each`}

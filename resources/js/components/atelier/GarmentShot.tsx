@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ButtonMark } from '@/components/atelier/ButtonMark';
 import { garmentFor } from '@/lib/garments';
 import { cn } from '@/lib/utils';
 
@@ -123,7 +124,10 @@ export function GarmentShot({
                         drawing && 'motion-safe:animate-pulse',
                     )}
                 />
-            ) : null}
+            ) : garment.model ? null : (
+                // No 3D model, so there is nothing to take a picture of. The shop's mark, not an empty box.
+                <ButtonMark className="relative size-20" />
+            )}
         </div>
     );
 }
