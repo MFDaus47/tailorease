@@ -67,8 +67,9 @@ composer ci:check       # the npm checks plus composer test
 
 ## Conventions that bite
 
-- User-visible feedback is `Inertia::flash('toast', [...])`. `->with('success', ...)` flashes are not displayed anywhere.
-- Business-rule refusals a person can trigger in the UI redirect back with an error toast instead of throwing an error page.
+- User-visible feedback is `Inertia::flash('toast', [...])`; a `->with('success', ...)` flash also shows as a toast.
+- Business-rule refusals a person can trigger in the UI redirect back with an error toast instead of an error page. `ErrorPage::refusal()` does this for every 409, 419, 422 and 429 of an Inertia form or button, so throw the exception with a readable message.
+- An inline `throttle:30,1` shares one count per person with every other unnamed limit. Give it a name as the third part: `throttle:30,1,users`.
 - Tests fake the `public` and `local` disks before every feature test ([tests/Pest.php](tests/Pest.php)), so they never write to real storage. Factories write whole sen.
 - `phpstan.neon` ignores only MongoDB Blueprint methods and options in migrations and `?->` on `Order::customer`; do not add more ignores or a baseline.
 - `.cursor/`, `.kilo/` and `.playwright-mcp/` are gitignored local tooling; do not commit them.
