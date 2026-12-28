@@ -42,7 +42,8 @@ Files deleted from the repo are not deleted on the server.
 **Many visitors at once.** That server's compose file comes from the development one, so check how it starts the app. `php artisan serve`
 handles **one request at a time** unless it is told otherwise: while it reads an uploaded `.ai` or builds a PDF, everybody else waits.
 Set `PHP_CLI_SERVER_WORKERS=4` under the app's `environment` and add `--no-reload` after `artisan serve` (without it the workers are ignored).
-The app believes the visitor's address and `https` only from a web server on a private address, such as Caddy on the same machine.
+The app believes the visitor's address and `https` only from a web server on a private address, such as Caddy on the same machine, and from
+Cloudflare in front of it. `APP_URL` must start with `https://`: it keeps every link on https.
 
 ## Backups
 `backup:run` runs every night at 02:30 Malaysian time (the scheduler service). It stores two files in the bucket

@@ -2,6 +2,8 @@
 
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 test('security headers are on every page', function () {
     $user = User::factory()->create();
@@ -140,6 +142,47 @@ test('addresses are written as https when the proxy says so, and a stranger cann
     'the proxy as Docker shows it' => ['172.18.0.1', 'https://shop.test'],
     'someone who skips the proxy' => ['198.51.100.20', 'http://direct.test'],
 ]);
+
+test('the visitor is found behind Cloudflare, and nobody else can claim an address', function (string $sender, array $headers, string $visitor) {
+    Route::get('/_visitor', fn (Request $request) => $request->ip());
+
+    $this->withServerVariables(['REMOTE_ADDR' => $sender])->withHeaders($headers)
+        ->get('/_visitor')
+        ->assertContent($visitor);
+})->with([
+    'Cloudflare, then the web server' => ['172.18.0.1', ['X-Forwarded-For' => '172.71.26.33', 'CF-Connecting-IP' => '203.0.113.7'], '203.0.113.7'],
+    'Cloudflare, then a web server that keeps the list' => ['172.18.0.1', ['X-Forwarded-For' => '203.0.113.7, 172.71.26.33', 'CF-Connecting-IP' => '203.0.113.7'], '203.0.113.7'],
+    'Cloudflare straight to the app' => ['172.71.26.33', ['CF-Connecting-IP' => '203.0.113.7'], '203.0.113.7'],
+    'Cloudflare for a visitor on IPv6' => ['172.18.0.1', ['X-Forwarded-For' => '2400:cb00::1', 'CF-Connecting-IP' => '2001:db8::7'], '2001:db8::7'],
+    'someone who skips Cloudflare' => ['172.18.0.1', ['X-Forwarded-For' => '198.51.100.20', 'CF-Connecting-IP' => '203.0.113.7'], '198.51.100.20'],
+    'something that is not an address' => ['172.18.0.1', ['X-Forwarded-For' => '172.71.26.33', 'CF-Connecting-IP' => 'nobody'], '172.71.26.33'],
+]);
+
+test('a live site on https stays on https, whatever the web server in front says', function () {
+    config(['app.url' => 'https://shop.test']);
+    app()->detectEnvironment(fn () => 'production');
+
+    $this->withServerVariables(['REMOTE_ADDR' => '172.18.0.1'])
+        ->withHeaders(['X-Forwarded-Proto' => 'http'])
+        ->get('http://shop.test/dashboard')
+        ->assertRedirect('https://shop.test/login');
+});
+
+test('a server that says it is on https is believed over the header', function () {
+    $this->withServerVariables(['REMOTE_ADDR' => '172.18.0.1', 'HTTPS' => 'on'])
+        ->withHeaders(['X-Forwarded-Proto' => 'http'])
+        ->get('https://shop.test/dashboard')
+        ->assertRedirect('https://shop.test/login');
+});
+
+test('a server can name its own web servers to trust', function () {
+    config(['trustedproxy.proxies' => '*']);
+
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.20'])
+        ->withHeaders(['X-Forwarded-Proto' => 'https', 'X-Forwarded-For' => '203.0.113.7'])
+        ->get('http://shop.test/dashboard')
+        ->assertRedirect('https://shop.test/login');
+});
 
 test('other pages are not throttled by the register limit', function () {
     for ($i = 0; $i < 8; $i++) {
