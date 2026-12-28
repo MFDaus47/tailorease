@@ -7,6 +7,7 @@ import { garmentFor } from '@/lib/garments';
 import { formatRM } from '@/lib/money';
 import { orderCopy } from '@/lib/order-copy';
 import type { CopyOrder } from '@/lib/order-copy';
+import { orderPreviewSrc } from '@/lib/order-label';
 import {
     STATUS_LABEL,
     THREAD,
@@ -23,6 +24,10 @@ export type StageOrder = CopyOrder & {
     modelPath?: string | null;
     /** The cloth colour picked in the studio, when the order has a studio design. */
     designColor?: string | null;
+    designPreview?: string | null;
+    designVectorRaster?: string | null;
+    designSheet?: boolean;
+    designPatternedSleeves?: boolean;
 };
 
 /**
@@ -41,6 +46,7 @@ export function OrderStage({
     const copy = orderCopy(order);
     const pay = payNow(order);
     const garment = garmentFor(order.modelPath, order.product);
+    const design = orderPreviewSrc(order);
     const step = threadIndex(order.status);
     const building = step >= 0 && step < THREAD.length - 1;
     // This page is the order, so "Open order" would only link to itself.
@@ -65,11 +71,28 @@ export function OrderStage({
                     <Garment3D
                         model={garment.model}
                         poster={garment.poster}
-                        posterOffColour={Boolean(order.designColor)}
-                        colour={order.designColor || garment.colour}
+                        colour={
+                            order.designColor ||
+                            (design ? '#ffffff' : garment.colour)
+                        }
+                        artwork={
+                            design
+                                ? {
+                                      url: design,
+                                      sheet: order.designSheet,
+                                      patternedSleeves:
+                                          order.designPatternedSleeves,
+                                  }
+                                : null
+                        }
+                        // The poster is a plain shirt: with a design it only stands in, greyed, when 3D cannot run.
+                        posterOffColour={Boolean(design || order.designColor)}
+                        posterClass={
+                            design ? 'opacity-40 grayscale' : undefined
+                        }
                         mode={building ? 'build' : 'sway'}
                         progress={madeFraction(order.status)}
-                        zoom={1.1}
+                        zoom={0.98}
                         label={`${order.product}, shown as far as it has been made`}
                         className="absolute inset-0"
                     />

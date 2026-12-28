@@ -47,10 +47,9 @@ function ProductCard({
                 <Garment3D
                     model={garment.model}
                     poster={picture}
-                    posterClass="scale-[1.1]"
                     colour={garment.colour}
                     eager
-                    zoom={1.04}
+                    zoom={1.17}
                     label={`${product.name}, turning`}
                     className="absolute inset-0"
                 />
@@ -60,7 +59,7 @@ function ProductCard({
                     alt={product.name}
                     loading="lazy"
                     draggable={false}
-                    className="absolute inset-0 h-full w-full scale-[1.1] object-contain"
+                    className="absolute inset-0 h-full w-full object-contain"
                 />
             )}
         </div>

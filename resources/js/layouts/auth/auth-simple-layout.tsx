@@ -1,9 +1,7 @@
-import { Link } from '@inertiajs/react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Garment3D } from '@/components/atelier/Garment3D';
 import { BackLink } from '@/components/layouts/BackLink';
 import { garmentFor } from '@/lib/garments';
-import { home } from '@/routes';
 import type { AuthLayoutProps } from '@/types';
 
 /** Each sign-in page shows a different garment, picked from its title so it stays the same on every visit. */
@@ -36,15 +34,12 @@ export default function AuthSimpleLayout({
     return (
         <div className="grid min-h-svh lg:grid-cols-[1.05fr_1fr]">
             <aside className="dark relative hidden overflow-hidden bg-stage texture-lamp text-foreground lg:sticky lg:top-0 lg:block lg:h-svh">
-                <Link
-                    href={home()}
-                    className="absolute top-8 left-10 z-10 flex items-center gap-2.5"
-                >
+                <div className="absolute top-8 left-10 z-10 flex items-center gap-2.5">
                     <AppLogoIcon className="size-9" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease
                     </span>
-                </Link>
+                </div>
                 <div
                     aria-hidden
                     className="absolute inset-0 motion-lamp bg-[radial-gradient(ellipse_65%_50%_at_50%_46%,rgba(255,224,168,0.24),transparent_70%)]"
@@ -73,15 +68,12 @@ export default function AuthSimpleLayout({
                         className="absolute top-5 left-5"
                     />
                 )}
-                <Link
-                    href={home()}
-                    className="flex items-center gap-2.5 lg:hidden"
-                >
+                <div className="flex items-center gap-2.5 lg:hidden">
                     <AppLogoIcon className="size-9" />
                     <span className="font-display text-2xl leading-none font-bold tracking-tight">
                         Tailor-Ease
                     </span>
-                </Link>
+                </div>
 
                 <div className="w-full max-w-sm space-y-8">
                     <div className="space-y-2">

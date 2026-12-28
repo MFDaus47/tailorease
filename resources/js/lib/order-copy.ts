@@ -1,5 +1,4 @@
 import { formatRM } from './money';
-import { orderTitle } from './order-label';
 import { payNow } from './order-status';
 import type { Standing } from './order-status';
 
@@ -21,9 +20,11 @@ export type Copy = {
     action?: { label: string; href: string };
 };
 
-/** One sentence about where the order stands, and the one thing to do next. */
+/**
+ * One sentence about where the order stands, and the one thing to do next. The order's name is never the subject:
+ * a name such as "Team jerseys" would make "Team jerseys is accepted". The page shows the name beside it.
+ */
 export function orderCopy(order: CopyOrder): Copy {
-    const title = orderTitle(order);
     const open = { label: 'Open order', href: `/order-tracking/${order.id}` };
     const pay = payNow(order);
     const checking = order.paymentPending === 'shop';
@@ -42,7 +43,7 @@ export function orderCopy(order: CopyOrder): Copy {
     // Nothing moves until the customer answers, so that comes before the status.
     if (order.changeRequest === 'awaiting_customer') {
         return {
-            headline: `${title} needs your answer.`,
+            headline: 'Your order needs your answer.',
             say: 'The shop can make your change, with new terms. Accept or decline them.',
             action: open,
         };
@@ -51,13 +52,13 @@ export function orderCopy(order: CopyOrder): Copy {
     switch (order.status) {
         case 'pending':
             return {
-                headline: `${title} is with the shop.`,
+                headline: 'Your order is with the shop.',
                 say: 'The shop is reviewing it. We tell you the moment they decide.',
                 action: open,
             };
         case 'accepted':
             return {
-                headline: `${title} is accepted.`,
+                headline: 'Your order is accepted.',
                 say: checking
                     ? 'The shop is checking your deposit, then it starts cutting.'
                     : 'Pay the deposit and the shop starts cutting.',
@@ -65,27 +66,27 @@ export function orderCopy(order: CopyOrder): Copy {
             };
         case 'deposit_paid':
             return {
-                headline: `Deposit received for ${title}.`,
+                headline: 'Your deposit is in.',
                 say: 'The shop will start sewing soon.',
                 action: open,
             };
         case 'in_production':
             return {
-                headline: `${title} is being sewn.`,
+                headline: 'Your order is being sewn.',
                 say: 'Next, the shop checks every piece.',
                 action: open,
             };
         case 'quality_check':
             return {
-                headline: `${title} is being checked.`,
+                headline: 'Your order is being checked.',
                 say: 'Almost there. We tell you when it is ready.',
                 action: open,
             };
         case 'ready':
             return {
                 headline: order.dispatchedAt
-                    ? `${title} is on its way.`
-                    : `${title} is ready.`,
+                    ? 'Your order is on its way.'
+                    : 'Your order is ready.',
                 say: order.dispatchedAt
                     ? checking
                         ? 'The shop has sent it and is checking your payment.'
@@ -102,8 +103,8 @@ export function orderCopy(order: CopyOrder): Copy {
         case 'completed':
             return {
                 headline: delivery
-                    ? `${title} was delivered.`
-                    : `You collected ${title}.`,
+                    ? 'Your order was delivered.'
+                    : 'You collected your order.',
                 say: 'Need more? Order it again, or make something new.',
                 action: order.productId
                     ? {
@@ -114,7 +115,7 @@ export function orderCopy(order: CopyOrder): Copy {
             };
         case 'rejected':
             return {
-                headline: `The shop could not take ${title}.`,
+                headline: 'The shop could not take your order.',
                 say: order.rejectionReason
                     ? `The shop says: ${order.rejectionReason.replace(/[.\s]+$/, '')}. Change the order and send it again.`
                     : 'Change the order and send it again.',
@@ -125,7 +126,7 @@ export function orderCopy(order: CopyOrder): Copy {
             };
         default:
             return {
-                headline: `${title} was cancelled.`,
+                headline: 'Your order was cancelled.',
                 say: 'Nothing more to do on this one.',
                 action: { label: 'Make a new order', href: '/catalog' },
             };
