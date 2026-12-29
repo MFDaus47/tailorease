@@ -22,7 +22,7 @@ jobs:
       DEPLOY_PATH: /srv/apps/mfdaus
       SITE_URL: https://tailorease.mfdaus.dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up SSH
         run: |
